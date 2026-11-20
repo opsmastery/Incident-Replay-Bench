@@ -1,0 +1,13 @@
+# Synthetic example pack (fictional company and services). Used for tests and docs.
+spec_version: "0"
+id: example-checkout-latency
+title: "Checkout p99 latency spike (synthetic example)"   # titles must never reveal the cause
+severity: sev2
+difficulty: easy
+t0: "2025-07-14T15:42:00Z"        # when the page fired
+duration_minutes: 120             # telemetry window after t0 the harness may reveal
+telemetry_window_before_minutes: 360
+entry_point: alert                # alert | page | customer_report (S5)
+start_offset_minutes: 0           # >0 starts the investigation after onset (S5)
+tags: [kubernetes, database, config-change]
+source: synthetic

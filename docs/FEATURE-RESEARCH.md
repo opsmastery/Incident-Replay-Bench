@@ -1,0 +1,64 @@
+# Feature research: what else Replay Bench should do
+
+Researched Nov 20, 2026. Sources at the bottom.
+
+## The headline: we are not the first SRE benchmark
+
+There are already at least eight academic or industry benchmarks for SRE agents. That changes positioning, not the plan.
+
+| Benchmark | Who | Approach | What we can learn |
+| --- | --- | --- | --- |
+| AIOpsLab | Microsoft Research et al. (MLSys '25) | Deploys live microservices, injects faults, orchestrates agent evaluation | Fault-injection taxonomy; detection → localization → RCA → mitigation stages |
+| ITBench | IBM Research (ICML '25) | SRE, CISO and FinOps scenarios; SRE scenarios based on real incidents in IBM's SaaS products | Early results: agents solved only 11.4% of SRE scenarios |
+| ITBench-AA | Artificial Analysis + IBM (May 2026) | 59 Kubernetes SRE tasks (40 public, 19 held-out); snapshot of alerts, events, traces, metrics, logs, topology | Scores **sets of root-cause entities** with average precision at full recall; held-out split |
+| OpenRCA | Xu et al. (2025) | Historical telemetry, passive RCA | Telemetry datasets we could import as packs |
+| Cloud-OpsBench | CUHK (Feb 2026) | "State snapshot" deterministic digital twin; 452 fault cases, 40 root-cause types | Snapshot replay is a recognized paradigm; **process-centric** (trajectory) evaluation |
+| SREGym | Clark et al. (May 2026) | Live benchmark, high-fidelity failure scenarios, built to be extensible | Extensibility matters; bespoke designs are hard to extend |
+| ORCA-bench | Traversal + Cornell/Columbia (Jul 2026) | Starts from ambiguous user-facing reports, hours after onset; telemetry + source code | **Hallucination rate**; multiple plausible root causes; source-code access matters |
+| SRE-World | NeurIPS 2026 | Live K8s cluster, fault under sustained load, operator shell, time budget | Dual-gate grading: fix must hold SLOs through a soak *and* be safe |
+| Incident-Arena | 2026 | 20 human-made realistic SRE tasks | Hand-built realism shows big headroom for agents |
+
+Also notable: Datadog describes evaluating Bits AI SRE the same way we plan to: incidents labelled by human responders, archived telemetry replayed to the agent, an LLM judge scoring conclusions on several criteria. That validates the method, and shows vendors build this internally where no outsider can check it.
+
+## Features to add, ranked
+
+| # | Feature | Why (evidence) | Priority | Sprint |
+| --- | --- | --- | --- | --- |
+| 1 | **Reliability metric pass^k** alongside mean and spread | Agents with good single-run success drop sharply when they must succeed on every run (τ-bench). Single-run pass@1 on SWE-bench varied by up to 6 points by run choice | MVP | S4 |
+| 2 | **Hallucination rate**: named root cause matches none of the plausible causes | ORCA-bench found the weakest model hallucinated in 40% of reports. Buyers care more about confident wrong answers than misses | MVP | S4 |
+| 3 | **Multiple plausible root causes** in `truth.yaml`, scored as a set (precision/recall) | ITBench-AA scores sets of root-cause entities; ORCA-bench scores "all plausible root causes" | MVP | S0 (spec), S4 |
+| 4 | **Trajectory (process) scoring** from the full tool-call trace, not just the final answer | Final-answer-only grading can be gamed and hides unsafe or wasteful paths | MVP | S2 (record), S4 (score) |
+| 5 | **Harness card**: disclose model, prompt, tool set, limits and settings with every scorecard | Researchers argue agent comparisons are invalid without disclosing the harness | MVP | S3 |
+| 6 | **Entry-point variants**: start from a page, an alert, or a vague customer report; optional time offset (start N hours after onset) | ORCA-bench starts from ambiguous reports hours after onset; that's how real incidents start | v1 | S5 |
+| 7 | **Source-code / repo tool** in the mock MCP server (read-only snapshot at incident time) | Removing source-code access degraded every metric in ORCA-bench | v1 | Post-MVP |
+| 8 | **Importers** for ITBench snapshots and OpenRCA telemetry into pack format (license permitting) | Instant public library of hundreds of scenarios; makes us the common format | v1 | S5 spike |
+| 9 | **Failure-mode taxonomy** tagging on transcripts (wrong hypothesis anchoring, tool misuse, gave up, hallucinated evidence) | Berkeley's MAST analysis of ITBench traces found structured failure signatures | v1 | Post-MVP |
+| 10 | **Statistical rigor**: bootstrap confidence intervals; difficulty calibration that flags packs every agent passes or fails | Packs every agent solves, or none solves, add noise | v1 | S4 (CIs), later (calibration) |
+| 11 | **Contamination controls**: held-out packs, pack rotation, canary strings in public packs | ITBench-AA and SWE-Bench Pro use held-out splits; public tasks leak into training | v1 | S5 |
+| 12 | **Mitigation scoring (optional live mode)**: agent's proposed fix applied in a sandbox and checked against SLOs through a soak | SRE-World's dual-gate grading. Later and optional: our core stays replay-only | Later | Post-MVP |
+| 13 | **Human-in-the-loop channel**: a scripted "on-call human" the agent can ask questions, answers drawn from the postmortem | Open question in the spec; real agents ask clarifying questions | Later | Post-MVP |
+| 14 | **Cost-per-correct-diagnosis** as a headline number | Efficiency trade-offs matter: a slightly less accurate agent can be far cheaper per task | MVP | S4 |
+
+## Changes made to the plan because of this research
+
+- `truth.yaml` v0 supports a **set** of plausible root causes, not one (S0).
+- Scorecard adds pass^k, hallucination rate, cost per correct diagnosis and bootstrap CIs (S4).
+- Every run writes a **harness card** (S3).
+- New S5 tasks: entry-point variants, canary strings, an ITBench/OpenRCA import spike.
+
+## Sources
+
+- [AIOpsLab (Microsoft Research)](https://www.microsoft.com/en-us/research/publication/aiopslab-a-holistic-framework-for-evaluating-ai-agents-for-enabling-autonomous-cloud)
+- [ITBench (ICML 2025)](https://icml.cc/virtual/2025/oral/47199) and [ITBench GitHub](https://github.com/itbench-hub/ITBench)
+- [ITBench-AA launch (Artificial Analysis)](https://artificialanalysis.ai/de/articles/itbench-aa-launch)
+- [Cloud-OpsBench (arXiv 2603.00468)](https://arxiv.org/html/2603.00468)
+- [SREGym (arXiv 2605.07161)](https://arxiv.org/abs/2605.07161)
+- [ORCA-bench (alphaXiv 2607.28545)](https://www.alphaxiv.org/abs/2607.28545)
+- [SRE-World (NeurIPS 2026)](https://neurips.cc/virtual/2026/173084)
+- [Incident-Arena (arXiv 2610.00648)](https://arxiv.org/pdf/2610.00648)
+- [Datadog: Building Bits AI SRE](https://www.datadoghq.com/blog/building-bits-ai-sre.md)
+- [τ-bench (arXiv 2406.12045)](https://arxiv.org/pdf/2406.12045)
+- [A Trust Layer for Agent Evaluation (arXiv 2610.07274)](https://arxiv.org/pdf/2610.07274)
+- [Stop Comparing LLM Agents Without Disclosing the Harness (arXiv 2605.23950)](https://arxiv.org/pdf/2605.23950)
+- [MLflow: Benchmarking AI agent performance](https://mlflow.org/articles/tags/how-to-benchmark-ai-agents/)
+- [Trajectory-opaque grading (arXiv 2604.06132)](https://arxiv.org/html/2604.06132v3)

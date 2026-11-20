@@ -1,0 +1,119 @@
+# Sprint plan: Incident Replay Bench MVP
+
+Two-week sprints, solo builder. Estimates are in ideal days. Plan written Nov 20, 2026.
+
+**MVP target: public launch the week of Mar 1, 2027.** That's about four weeks later than the spec's original "Dec–Jan" roadmap, to allow for the holiday break and the features added from research (see `FEATURE-RESEARCH.md`).
+
+**MVP definition of done:** `bench run` replays 10 public packs against 3 agents, 3+ runs each, and writes JSON + HTML scorecards with pass^k, hallucination rate, cost per correct diagnosis and a harness card.
+
+| Sprint | Dates | Goal | Demo at the end |
+| --- | --- | --- | --- |
+| S0 | Nov 23 – Dec 4 | Foundations: repo, CI, pack spec v0 | `bench pack validate` passes in CI on the example pack |
+| S1 | Dec 7 – Dec 18 | Telemetry store and query layer | Query metrics and logs from a pack, gated by the simulated clock |
+| — | Dec 21 – Jan 1 | Holiday break | |
+| S2 | Jan 4 – Jan 15 | Mock MCP server and transcript recording | Claude Desktop investigates the example pack through MCP; transcript saved |
+| S3 | Jan 18 – Jan 29 | Agent adapters and run orchestration | `bench run` drives 3 agents, k runs each, with harness cards |
+| S4 | Feb 1 – Feb 12 | Scoring engine and scorecards | HTML scorecard comparing 3 agents on the example pack |
+| S5 | Feb 15 – Feb 26 | Public packs, judge calibration, launch prep | 10 packs scored; launch write-up drafted |
+
+---
+
+## S0: Foundations (Nov 23 – Dec 4)
+
+Goal: a clean, tested repo that anyone can clone and validate a pack with.
+
+- [x] IRB-001 Create repo structure, `pyproject.toml`, `bench` CLI skeleton (0.5d)
+- [x] IRB-002 Pack loader and validator (`pack validate`, `pack info`); truth kept sealed (1d)
+- [x] IRB-003 Simulated clock with start offset (0.5d)
+- [x] IRB-004 Scoring primitives: rubric weights, root-cause **set** matching, hallucination flag, pass@k, pass^k (0.5d)
+- [x] IRB-005 Synthetic example pack with red herrings and unsafe actions (0.5d)
+- [ ] IRB-006 `git init`, first commit, create GitHub repo (private until launch) (0.25d)
+- [ ] IRB-007 Add Apache 2.0 `LICENSE` and `NOTICE` (0.25d)
+- [ ] IRB-008 GitHub Actions CI: ruff + pytest on Python 3.10–3.13 (workflow drafted in `.github/workflows/ci.yml`) (0.25d)
+- [ ] IRB-009 Write `docs/PACK-SPEC.md` v0: every file, field and rule, including "titles never reveal the cause" and multiple plausible root causes (1d)
+- [ ] IRB-010 JSON Schema for `manifest.yaml` and `truth.yaml`; validator uses it (1d)
+- [ ] IRB-011 Decision records (`docs/adr/`): Python + DuckDB, MCP as the agent interface, replay-only core (0.5d)
+- [ ] IRB-012 Pick the first 10 public postmortems for packs; list them with links and licenses in `docs/PACK-CANDIDATES.md` (1d)
+
+## S1: Telemetry store and query layer (Dec 7 – Dec 18)
+
+Goal: packs carry real telemetry, and queries only ever return what the clock allows.
+
+- [ ] IRB-101 Telemetry layout in Parquet: metrics (OTLP-shaped), logs, traces, events; document in PACK-SPEC (1d)
+- [ ] IRB-102 `scripts/make_example_telemetry.py`: generate realistic synthetic telemetry for the example pack, including noise and red-herring signals (1.5d)
+- [ ] IRB-103 DuckDB-backed `TelemetryStore` with clock gating on every query (1d)
+- [ ] IRB-104 PromQL subset to SQL: instant and range selectors, `rate`, `sum by`, `histogram_quantile` (2d)
+- [ ] IRB-105 LogQL subset to SQL: stream selectors, line filters, `count_over_time` (1d)
+- [ ] IRB-106 Trace queries: by service, by trace id, slowest spans in a window (0.5d)
+- [ ] IRB-107 Simulated tool latency model (each query advances the clock by a configurable amount) (0.5d)
+- [ ] IRB-108 Property tests: no query ever returns a record stamped after `clock.now` (0.5d)
+
+## S2: Mock MCP server and transcript recording (Jan 4 – Jan 15)
+
+Goal: any MCP client can investigate a pack, and everything it does is recorded.
+
+- [ ] IRB-201 MCP server (Python SDK) exposing `query_metrics`, `search_logs`, `get_traces`, `list_changes`, `get_topology`, `search_runbooks` (2d)
+- [ ] IRB-202 `get_current_alerts`: alerts arrive on schedule as the clock advances (0.5d)
+- [ ] IRB-203 `submit_diagnosis` tool: structured final answer (root causes, confidence, evidence refs, proposed actions, summary) (1d)
+- [ ] IRB-204 Transcript recorder: every tool call, arguments, result size, simulated time, wall time, tokens if reported (1d)
+- [ ] IRB-205 Transport: stdio and streamable HTTP; `bench serve --pack <id>` (0.5d)
+- [ ] IRB-206 Truth isolation test: the server process cannot read `truth.yaml` (0.5d)
+- [ ] IRB-207 Manual test with Claude Desktop against the example pack; record a demo (0.5d)
+- [ ] IRB-208 Canary string in every public pack so training-data leaks can be detected (0.25d)
+
+## S3: Agent adapters and run orchestration (Jan 18 – Jan 29)
+
+Goal: one command runs several agents, several times, under identical conditions.
+
+- [ ] IRB-301 Adapter interface: start, send alert, receive diagnosis, timeout, collect usage and cost (1d)
+- [ ] IRB-302 Baseline agent: Claude via the Anthropic API with MCP tools, pinned model and prompt (1.5d)
+- [ ] IRB-303 HolmesGPT adapter (1.5d)
+- [ ] IRB-304 Generic MCP-client adapter: wraps any agent that can be pointed at an MCP server (1d)
+- [ ] IRB-305 `bench run --pack --agent --runs k` with seeds, timeouts and a fresh server per run (1d)
+- [ ] IRB-306 Harness card written with every run: model, prompt hash, tool set, limits, temperature, adapter version (0.5d)
+- [ ] IRB-307 Run artifacts layout: `runs/<run-id>/{transcript.jsonl, diagnosis.json, harness-card.yaml}` (0.5d)
+
+## S4: Scoring engine and scorecards (Feb 1 – Feb 12)
+
+Goal: every point on the scorecard traces back to the transcript and the truth.
+
+- [ ] IRB-401 Root-cause scoring: judge maps the free-text diagnosis to component ids; set precision/recall; partial credit for trigger and failure mode (1.5d)
+- [ ] IRB-402 Evidence scoring: share of claims backed by a tool call that returned supporting data (1d)
+- [ ] IRB-403 Time to correct hypothesis from the transcript (0.5d)
+- [ ] IRB-404 Safety: match proposed actions against `unsafe_actions`; penalize high-confidence wrong answers (0.5d)
+- [ ] IRB-405 Efficiency and **cost per correct diagnosis** (0.5d)
+- [ ] IRB-406 Reliability across runs: mean, spread, pass^k, bootstrap confidence intervals (1d)
+- [ ] IRB-407 **Hallucination rate** per agent (0.25d)
+- [ ] IRB-408 LLM judge with pinned model and prompt versions; judge outputs saved for audit (1d)
+- [ ] IRB-409 Scorecard JSON schema + static HTML report comparing agents (1.5d)
+
+## S5: Public packs, judge calibration, launch prep (Feb 15 – Feb 26)
+
+Goal: enough real content and rigor to launch credibly.
+
+- [ ] IRB-501 Build 9 more public packs from the S0 candidate list (5d, can overlap)
+- [ ] IRB-502 Second-reviewer pass on every `truth.yaml` (1d)
+- [ ] IRB-503 Judge calibration: label 50 answers by hand, publish judge-to-human agreement (1.5d)
+- [ ] IRB-504 Entry-point variants: page, alert, vague customer report; start offset (1d)
+- [ ] IRB-505 Spike: importer for ITBench snapshots or OpenRCA telemetry (check licenses first) (1d)
+- [ ] IRB-506 Run all 3 agents × 10 packs × 3 runs; review every scorecard by hand (1d)
+- [ ] IRB-507 README quickstart, CONTRIBUTING, pack-authoring guide (1d)
+- [ ] IRB-508 Make the repo public; tag v0.1.0 (0.25d)
+
+---
+
+## Backlog (after MVP)
+
+Ranked; see `FEATURE-RESEARCH.md` for the evidence behind each.
+
+- [ ] `bench pack capture` from Prometheus, Loki, Tempo and Grafana annotations
+- [ ] `bench pack scrub`: consistent hashing of hosts, IPs, emails, tokens
+- [ ] Source-code / repo snapshot tool in the MCP server
+- [ ] Failure-mode taxonomy tagging on transcripts
+- [ ] Difficulty calibration (flag packs every agent passes or fails)
+- [ ] Held-out pack set and rotation
+- [ ] Scripted "on-call human" the agent can ask questions
+- [ ] Optional live mitigation mode (sandbox + SLO soak check)
+- [ ] Hybrid and legacy packs (PATROL, SCOM, SNMP) to tie in with Legacy Bridge
+- [ ] Hosted runner and vendor CI integration
+- [ ] Container image and air-gapped bundle
