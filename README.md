@@ -36,4 +36,4 @@ docs/FEATURE-RESEARCH.md   prior art and features to add
 
 ## License
 
-Apache 2.0 (license file added in Sprint 0).
+Apache 2.0. See `LICENSE`.

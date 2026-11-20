@@ -1,0 +1,86 @@
+# CLAUDE.md: Incident Replay Bench
+
+Standing instructions for every Claude Code session in this repo. Read this first, every time.
+
+## What this project is
+
+Incident Replay Bench replays real past incidents against AI SRE agents and scores how well they find the root cause. An **incident pack** freezes an incident (telemetry, topology, changes, alert) plus a sealed `truth.yaml`. The **harness** serves the pack to an agent through mock MCP tools on a **simulated clock**. The **scorer** grades the agent's transcript against the truth.
+
+Source of truth for design: `docs/SPEC.md`. Plan and task list: `docs/SPRINTS.md`. Prior art and feature rationale: `docs/FEATURE-RESEARCH.md`.
+
+## Commands
+
+```bash
+uv venv && source .venv/bin/activate
+uv pip install -e ".[dev]"          # add ,telemetry or ,mcp extras when a task needs them
+pytest -q                            # all tests must pass before any commit
+ruff check . && ruff format --check .
+bench pack validate packs/example-checkout-latency
+```
+
+## Layout
+
+```
+src/replay_bench/
+  pack.py      pack loading/validation; load_truth() is for the scorer ONLY
+  clock.py     SimulatedClock: hides anything stamped after clock.now
+  scoring.py   rubric weights, root-cause set matching, pass@k / pass^k
+  cli.py       `bench` entry point (argparse)
+packs/         incident packs; example-checkout-latency is synthetic
+tests/         pytest, one test file per module
+docs/          SPEC, SPRINTS, FEATURE-RESEARCH, PACK-SPEC (when written), adr/, DEVLOG
+```
+
+## Invariants: never break these
+
+1. **Truth is sealed.** Nothing that an agent can reach (MCP server, tool results, `pack info`, logs shown to the agent) may read or echo `truth.yaml`. Only scoring code calls `load_truth()`. Every new agent-facing surface gets a test proving truth does not leak.
+2. **The clock gates everything.** Every agent-visible query filters by `clock.now`. No tool may return data stamped after the current simulated time. Add a test for each new tool.
+3. **Replay only.** The harness never connects an agent to a live system, never executes a proposed remediation, and never makes network calls during a run except to the agent under test.
+4. **Deterministic and reproducible.** Same pack + same agent config + same seed gives the same harness behavior. No wall-clock time, randomness without a seed, or unordered iteration in anything that affects results.
+5. **Show the work.** Every score must be traceable to transcript entries and truth fields. No opaque numbers.
+6. **Pack titles and agent-visible fields never reveal the root cause.**
+7. **No invented ground truth.** Never write a `truth.yaml` for a real incident from memory. Public packs must cite the postmortem URL in `manifest.yaml` (`source:`) and set `review: pending` until a human reviews it.
+8. **No business content in this repo.** Pricing, customers, market and go-to-market material lives outside the repo. Do not add it, and do not read or write `../business/`.
+
+## Conventions
+
+- Python 3.10+, type hints on public functions, dataclasses over dicts for internal models.
+- Keep the core dependency set small (`pyyaml` today). Heavier deps go in optional extras (`telemetry`, `mcp`). Adding any new dependency needs a one-line justification in the PR.
+- Tests first or alongside: every task adds or updates tests. Prefer small, fast unit tests; use the example pack as a fixture.
+- Public behavior changes update docs in the same PR (`README.md`, `docs/PACK-SPEC.md`, CLI help).
+- Pack format changes bump `PACK_SPEC_VERSION` only when they break existing packs; note it in the PR.
+- Architecture decisions that are hard to reverse get a short ADR in `docs/adr/NNNN-title.md`.
+
+## How to work a task (autonomous sessions)
+
+1. **Pick the task.** If the session prompt names a task ID (e.g. `IRB-103`), do that one. Otherwise take the first unchecked `[ ]` task in the earliest sprint in `docs/SPRINTS.md` whose prerequisites are done. Skip tasks that need a human (see "Stop and ask"), and say why.
+2. **Branch.** `git checkout -b feat/IRB-XXX-short-slug` from the latest `main`. Never commit directly to `main`.
+3. **Plan briefly.** Write a 3–6 line plan as the first entry for this task in `docs/DEVLOG.md`: goal, files to touch, tests to add, acceptance check.
+4. **Build in small steps.** Write tests, implement, run `pytest -q` and `ruff check .` after each step.
+5. **Definition of done:**
+   - acceptance criteria in the task line are met
+   - all tests and ruff pass
+   - invariants above still hold, with tests for any new agent-facing surface
+   - docs updated
+   - task checkbox ticked in `docs/SPRINTS.md`
+   - DEVLOG entry finished: what changed, what's left, any follow-up tasks (add those to the backlog in SPRINTS.md)
+6. **Commit.** Conventional, imperative messages that reference the task: `feat(clock): gate trace queries by simulated time (IRB-106)`.
+7. **Push and open a PR** titled `IRB-XXX: <task title>`, with a body covering summary, how it was tested, invariants checked, and follow-ups. Do not merge your own PR.
+8. **One task per PR.** If a task turns out larger than about 2 ideal days, split it: finish a coherent slice, open the PR, and add the remainder as new task IDs in SPRINTS.md.
+
+## Stop and ask a human, rather than guessing
+
+Stop, leave the branch in a clean state, write what you found in DEVLOG and the PR description (open it as a draft), and end the session if a task:
+
+- needs secrets, API keys, paid services or accounts (for example running the Claude baseline agent against the real API)
+- would change scoring semantics, rubric weights or the meaning of pack fields beyond what SPEC.md says
+- needs a `truth.yaml` for a real incident written or approved
+- conflicts with SPEC.md, or the spec is ambiguous about something that affects results
+- would weaken or remove an invariant, a test, or a safety check
+- needs a dependency with a non-permissive license (anything other than MIT, BSD, Apache 2.0 or similar)
+
+## Out of scope for autonomous sessions
+
+- Merging PRs, force-pushing, rewriting history, deleting branches other than your own
+- Changing CI to make failing checks pass
+- Making the repo public, tagging releases, publishing packages
