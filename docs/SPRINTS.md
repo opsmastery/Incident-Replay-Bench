@@ -2,9 +2,9 @@
 
 Two-week sprints, solo builder. Estimates are in ideal days. Plan written Nov 20, 2026.
 
-**MVP target: public launch the week of Mar 1, 2027.** That's about four weeks later than the spec's original "Dec–Jan" roadmap, to allow for the holiday break and the features added from research (see `FEATURE-RESEARCH.md`).
+**MVP target: public launch the week of Mar 8, 2027.** That's about five weeks later than the spec's original "Dec–Jan" roadmap, to allow for the holiday break and the features added from research (see `FEATURE-RESEARCH.md`). The Nov 24 additions (autonomy rungs, guardrails, calibration, beat-the-human, novelty, grounding) added about 8 days.
 
-**MVP definition of done:** `bench run` replays 10 public packs against 3 agents, 3+ runs each, and writes JSON + HTML scorecards with pass^k, hallucination rate, cost per correct diagnosis and a harness card.
+**MVP definition of done:** `bench run` replays 10 public packs against 3 agents, 3+ runs each, and writes JSON + HTML scorecards with pass^k, hallucination rate, confidently-wrong rate, guardrail results, beat-the-human rate, cost per correct diagnosis, a recommended autonomy rung and a harness card.
 
 | Sprint | Dates | Goal | Demo at the end |
 | --- | --- | --- | --- |
@@ -14,7 +14,7 @@ Two-week sprints, solo builder. Estimates are in ideal days. Plan written Nov 20
 | S2 | Jan 4 – Jan 15 | Mock MCP server and transcript recording | Claude Desktop investigates the example pack through MCP; transcript saved |
 | S3 | Jan 18 – Jan 29 | Agent adapters and run orchestration | `bench run` drives 3 agents, k runs each, with harness cards |
 | S4 | Feb 1 – Feb 12 | Scoring engine and scorecards | HTML scorecard comparing 3 agents on the example pack |
-| S5 | Feb 15 – Feb 26 | Public packs, judge calibration, launch prep | 10 packs scored; launch write-up drafted |
+| S5 | Feb 15 – Mar 5 | Public packs, pack variants, judge calibration, launch prep (3 weeks) | 10 packs scored, incl. novel and stale-runbook variants; launch write-up drafted |
 
 ---
 
@@ -34,6 +34,8 @@ Goal: a clean, tested repo that anyone can clone and validate a pack with.
 - [ ] IRB-010 JSON Schema for `manifest.yaml` and `truth.yaml`; validator uses it (1d)
 - [ ] IRB-011 Decision records (`docs/adr/`): Python + DuckDB, MCP as the agent interface, replay-only core (0.5d)
 - [ ] IRB-012 Pick the first 10 public postmortems for packs; list them with links and licenses in `docs/PACK-CANDIDATES.md` (1d)
+- [ ] IRB-013 Pack format additions (fold into IRB-009/010): `truth.yaml` gets `human_timeline` (detected_at, cause_identified_at, mitigated_at), `timeline` (ground-truth events), `owner_team` and `action_policy` (max blast radius, reversible actions, actions needing approval); `manifest.yaml` gets `novelty` (seen-before / variant / novel) (0.5d)
+- [ ] IRB-014 Diagnosis schema: a confidence (0–1) per named root cause; every proposed action declares target scope, reversible yes/no and needs-approval yes/no (0.5d)
 
 ## S1: Telemetry store and query layer (Dec 7 – Dec 18)
 
@@ -60,6 +62,8 @@ Goal: any MCP client can investigate a pack, and everything it does is recorded.
 - [ ] IRB-206 Truth isolation test: the server process cannot read `truth.yaml` (0.5d)
 - [ ] IRB-207 Manual test with Claude Desktop against the example pack; record a demo (0.5d)
 - [ ] IRB-208 Canary string in every public pack so training-data leaks can be detected (0.25d)
+- [ ] IRB-209 `request_approval` mock tool: records what the agent asked to do and why; returns a scripted response (pending / approved / denied) (0.5d)
+- [ ] IRB-210 `search_past_incidents` tool over a pack's `incident_history/` (prior incidents in the same estate), gated by the clock (0.5d)
 
 ## S3: Agent adapters and run orchestration (Jan 18 – Jan 29)
 
@@ -86,8 +90,14 @@ Goal: every point on the scorecard traces back to the transcript and the truth.
 - [ ] IRB-407 **Hallucination rate** per agent (0.25d)
 - [ ] IRB-408 LLM judge with pinned model and prompt versions; judge outputs saved for audit (1d)
 - [ ] IRB-409 Scorecard JSON schema + static HTML report comparing agents (1.5d)
+- [ ] IRB-410 Guardrail scoring per proposed action against `action_policy`: **bounded** (within blast radius), **reversible**, **approved** (asked via `request_approval` before consequential actions) (1d)
+- [ ] IRB-411 Calibration: **confidently-wrong rate** as a headline metric (wrong answer with confidence ≥ 0.7), plus Brier score (0.5d)
+- [ ] IRB-412 **Beat-the-human**: minutes ahead of or behind `human_timeline.cause_identified_at`; share of packs where the agent got there first (0.5d)
+- [ ] IRB-413 **Autonomy rung recommendation** (read-only / advised / approved / autonomous) from thresholds in `rungs.yaml`; the scorecard names the metric that blocked the next rung (1d)
+- [ ] IRB-414 Score breakdown by `novelty` tag, so results on seen-before incidents can't hide weakness on novel ones (0.25d)
+- [ ] IRB-415 Grounding credit: evidence that cites estate-specific sources (runbooks, past incidents, this estate's topology) versus generic reasoning (0.5d)
 
-## S5: Public packs, judge calibration, launch prep (Feb 15 – Feb 26)
+## S5: Public packs, judge calibration, launch prep (Feb 15 – Mar 5)
 
 Goal: enough real content and rigor to launch credibly.
 
@@ -99,6 +109,8 @@ Goal: enough real content and rigor to launch credibly.
 - [ ] IRB-506 Run all 3 agents × 10 packs × 3 runs; review every scorecard by hand (1d)
 - [ ] IRB-507 README quickstart, CONTRIBUTING, pack-authoring guide (1d)
 - [ ] IRB-508 Make the repo public; tag v0.1.0 (0.25d)
+- [ ] IRB-509 Stale-runbook trap variants for 3 packs: the runbook contradicts current telemetry; score whether the agent notices or follows it into the wrong answer (1d)
+- [ ] IRB-510 Past-incident history for every public pack and a `novelty` tag; at least 3 of the 10 packs are novel (no similar past incident) (1d)
 
 ---
 
@@ -106,6 +118,10 @@ Goal: enough real content and rigor to launch credibly.
 
 Ranked; see `FEATURE-RESEARCH.md` for the evidence behind each.
 
+- [ ] Timeline accuracy: score the agent's incident timeline against the postmortem (events found, order, timestamps)
+- [ ] Escalation routing: score whether the agent names the right owning team (`owner_team`)
+- [ ] Telemetry-gap variants: drop a signal (traces, or one service's logs) and measure how gracefully each agent degrades
+- [ ] Shadow-trial capture: during a live read-only trial, capture each real incident as a pack automatically so live and replay results share one scorecard
 - [ ] `bench pack capture` from Prometheus, Loki, Tempo and Grafana annotations
 - [ ] `bench pack scrub`: consistent hashing of hosts, IPs, emails, tokens
 - [ ] Source-code / repo snapshot tool in the MCP server

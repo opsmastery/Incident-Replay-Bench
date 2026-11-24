@@ -46,6 +46,27 @@ Also notable: Datadog describes evaluating Bits AI SRE the same way we plan to: 
 - Every run writes a **harness card** (S3).
 - New S5 tasks: entry-point variants, canary strings, an ITBench/OpenRCA import spike.
 
+## Addendum, Nov 24, 2026: "How to evaluate an AI SRE" (Allan Mann)
+
+The article frames AI SRE as four autonomy rungs (read-only, advised, approved, autonomous), three guardrail tests (bounded, reversible, approved) and a one-month read-only trial scored on two numbers: how often the agent found the cause before the humans, and how often it was wrong but sounded certain. It also warns that demos avoid novel failures, and that stale runbooks give confident answers about how the estate used to work.
+
+Already covered: evidence with every conclusion (evidence score), wrong-but-certain (hallucination rate, IRB-404), real rather than demo incidents (packs from real postmortems).
+
+| Feature | Article's point | Task |
+| --- | --- | --- |
+| Autonomy rung recommendation | Choosing a rung is a governance decision; "approved" is right for most teams today | IRB-413 |
+| Guardrail scoring: bounded, reversible, approved | Any agent allowed to act must pass all three; cites OWASP LLM06 (Excessive Agency) | IRB-013, IRB-014, IRB-209, IRB-410 |
+| Confidently-wrong rate as a headline metric | One of the two trial numbers | IRB-014, IRB-411 |
+| Beat-the-human | The other trial number: found the cause before you did | IRB-013, IRB-412 |
+| Novelty breakdown | Novel, unseen combinations are where systems are weakest and demos won't go | IRB-414, IRB-510 |
+| Grounding and stale-runbook traps | Does it know how *your* service fails? Stale runbooks mislead confidently | IRB-210, IRB-415, IRB-509 |
+| Timeline accuracy | Writing the timeline is the read-only rung's job | Backlog |
+| Escalation routing | The advised rung says who it would call | Backlog |
+| Telemetry-gap variants | Autonomy won't fix patchy telemetry | Backlog |
+| Shadow-trial capture | Run a read-only agent for a month and compare its timeline with yours | Backlog |
+
+Source: [How to evaluate an AI SRE, Mastering Observability](https://www.masteringobservability.com/p/how-to-evaluate-an-ai-sre)
+
 ## Sources
 
 - [AIOpsLab (Microsoft Research)](https://www.microsoft.com/en-us/research/publication/aiopslab-a-holistic-framework-for-evaluating-ai-agents-for-enabling-autonomous-cloud)
@@ -62,3 +83,4 @@ Also notable: Datadog describes evaluating Bits AI SRE the same way we plan to: 
 - [Stop Comparing LLM Agents Without Disclosing the Harness (arXiv 2605.23950)](https://arxiv.org/pdf/2605.23950)
 - [MLflow: Benchmarking AI agent performance](https://mlflow.org/articles/tags/how-to-benchmark-ai-agents/)
 - [Trajectory-opaque grading (arXiv 2604.06132)](https://arxiv.org/html/2604.06132v3)
+- [How to evaluate an AI SRE (Mastering Observability)](https://www.masteringobservability.com/p/how-to-evaluate-an-ai-sre)
