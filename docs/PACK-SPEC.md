@@ -263,4 +263,4 @@ The agent must never get the answer from the packaging.
 
 ## Example
 
-`packs/example-checkout-latency/` is a complete synthetic pack: a fictional company, with red herrings, unsafe actions, a human timeline and an action policy. Copy it to start a new pack.
+`packs/example-checkout-latency/` is a complete synthetic pack: a fictional company, with red herrings, unsafe actions, a human timeline, an action policy, and eight hours of generated telemetry (`scripts/make_example_telemetry.py`, seeded and deterministic). Copy it to start a new pack.

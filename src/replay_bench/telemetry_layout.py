@@ -93,6 +93,15 @@ def _require_pyarrow():
     return pa, pq
 
 
+def parquet_checks_available() -> bool:
+    """True when pyarrow is installed, so Parquet telemetry can be validated."""
+    try:
+        import pyarrow  # noqa: F401
+    except ImportError:
+        return False
+    return True
+
+
 def arrow_schema(table: str):
     """Return the pyarrow schema for a telemetry table."""
     pa, _ = _require_pyarrow()
@@ -177,10 +186,9 @@ def validate_telemetry(pack: str | Path, manifest: dict[str, Any]) -> list[str]:
     parquet_files = [folder / f"{t}.parquet" for t in TABLES if (folder / f"{t}.parquet").is_file()]
     if not parquet_files:
         return problems
-    try:
-        _, pq = _require_pyarrow()
-    except ImportError as e:
-        return [*problems, f"telemetry/: {e}"]
+    if not parquet_checks_available():
+        return problems  # core install: the CLI prints a notice that Parquet was not checked
+    _, pq = _require_pyarrow()
 
     for path in parquet_files:
         table = path.stem

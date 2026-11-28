@@ -14,6 +14,12 @@ PR: <link>
 
 ---
 
+## 2026-11-28 · IRB-102 · Example pack telemetry generator
+Plan: seeded generator writing metrics/logs/traces/events that tell the example pack's story (pool cut 15:20 → pressure → page 15:42 → revert 16:10), with noise and the two red herrings, orders-db healthy; tests for determinism and the story.
+Result: scripts/make_example_telemetry.py (seed 7): 30k metric samples, 1.4k logs, 7.7k spans, 8 events, ~550 KB committed. Byte-identical output per seed. Story tests: pool wait spikes 50× and recovers, pool max 10 only between change and revert, DB query time flat, pool-timeout errors cluster 15:20–16:15, slowest checkout spans are db.pool.acquire, no log names the cause. `pack validate` now skips Parquet checks on a core install and the CLI prints a notice. 83 tests.
+Left / follow-ups: IRB-109 (if ADR 0004 accepted) generalizes this into a scenario-driven generator.
+PR: stacked on IRB-101
+
 ## 2026-11-28 · IRB-101 · Telemetry layout in Parquet
 Plan: define metrics/logs/traces Parquet schemas and events.json schema; a writer that applies the schema and sorts rows; validation (columns, types, enums, nulls, telemetry window) wired into `pack validate`; document in PACK-SPEC; CI installs the telemetry extra.
 Result: `replay_bench.telemetry_layout` (TABLES, CLOCK_COLUMN, arrow_schema, write_table, validate_telemetry); `events.schema.json`. Metrics are long-format samples with a labels map, histograms as Prometheus `_bucket`/`le`; spans are gated on `end_time`. write_table output is byte-stable. DuckDB reads the map labels (test). 72 tests.

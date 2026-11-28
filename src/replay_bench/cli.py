@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import argparse
 import sys
+from pathlib import Path
 
 from . import PACK_SPEC_VERSION, __version__
 from .pack import PackError, load_pack, validate_pack
+from .telemetry_layout import parquet_checks_available
 
 
 def _cmd_pack_validate(args: argparse.Namespace) -> int:
@@ -16,6 +18,8 @@ def _cmd_pack_validate(args: argparse.Namespace) -> int:
             print(f"FAIL  {p}")
         return 1
     print(f"OK    {args.path} is a valid pack (spec v{PACK_SPEC_VERSION})")
+    if not parquet_checks_available() and any(Path(args.path, "telemetry").glob("*.parquet")):
+        print('NOTE  Parquet telemetry not checked; install "incident-replay-bench[telemetry]"')
     return 0
 
 

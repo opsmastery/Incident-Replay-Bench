@@ -42,7 +42,7 @@ Goal: a clean, tested repo that anyone can clone and validate a pack with.
 Goal: packs carry real telemetry, and queries only ever return what the clock allows.
 
 - [x] IRB-101 Telemetry layout in Parquet: metrics (OTLP-shaped), logs, traces, events; document in PACK-SPEC (1d)
-- [ ] IRB-102 `scripts/make_example_telemetry.py`: generate realistic synthetic telemetry for the example pack, including noise and red-herring signals (1.5d)
+- [x] IRB-102 `scripts/make_example_telemetry.py`: generate realistic synthetic telemetry for the example pack, including noise and red-herring signals (1.5d)
 - [ ] IRB-103 DuckDB-backed `TelemetryStore` with clock gating on every query (1d)
 - [ ] IRB-104 PromQL subset to SQL: instant and range selectors, `rate`, `sum by`, `histogram_quantile` (2d)
 - [ ] IRB-105 LogQL subset to SQL: stream selectors, line filters, `count_over_time` (1d)
