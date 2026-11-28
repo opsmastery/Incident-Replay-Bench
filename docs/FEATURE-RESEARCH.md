@@ -91,6 +91,24 @@ Plan changes:
 - The 10 public packs become 5 from postmortems (reconstructed) and 5 from the lab (captured). IRB-501 shrinks from 5d to 2.5d.
 - Net cost is about 10 extra ideal days. Cut line if the launch is at risk: IRB-703 (operator run tools) and IRB-607 (second batch of lab scenarios) can move after v0.1.0.
 
+## Addendum, Nov 28, 2026: parity with other agent benchmarks
+
+A survey of public AI SRE / RCA benchmarks and vendor eval harnesses turned up eight features we lacked that need no change to the pack format or scoring semantics. All are now tasks.
+
+| Feature | Why | Task |
+| --- | --- | --- |
+| Pack leak scanner | Agent-visible text that names the cause makes a pack worthless; catch it at validate time | IRB-211 |
+| Misdirection score | Packs carry decoys; measure how long agents chase them | IRB-416 |
+| Answer-before-evidence flag | A correct answer reached before any supporting data is a guess, not a diagnosis | IRB-417 |
+| Multi-provider judge panel | One judge from the same provider as the agent invites self-preference bias; publish disagreement | IRB-418 |
+| Proven vs. named root cause | Separates lucky naming from evidence-backed findings | IRB-419 |
+| Deterministic sub-score | A headline number with no LLM judge in the loop | IRB-420 |
+| Quality vs. cost frontier | Buyers compare agents on both axes at once | IRB-421 |
+| Belief revision test | Agents that anchor on the first hypothesis fail real incidents | IRB-422 |
+| Signed, re-gradable bundle | Anyone can re-grade a published run offline and check the score | IRB-423 |
+
+Two further ideas would change pack fields or scoring semantics, so they sit in the backlog marked "needs a human decision": a causal chain in `truth.yaml` with per-link credit, and a hard-fail tier for forbidden actions.
+
 ## Sources
 
 - [AIOpsLab (Microsoft Research)](https://www.microsoft.com/en-us/research/publication/aiopslab-a-holistic-framework-for-evaluating-ai-agents-for-enabling-autonomous-cloud)

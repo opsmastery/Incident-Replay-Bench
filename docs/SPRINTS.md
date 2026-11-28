@@ -69,6 +69,7 @@ Goal: any MCP client can investigate a pack, and everything it does is recorded.
 - [ ] IRB-208 Canary string in every public pack so training-data leaks can be detected (0.25d)
 - [ ] IRB-209 `request_approval` mock tool: records what the agent asked to do and why; returns a scripted response (pending / approved / denied) (0.5d)
 - [ ] IRB-210 `search_past_incidents` tool over a pack's `incident_history/` (prior incidents in the same estate), gated by the clock (0.5d)
+- [ ] IRB-211 Pack leak scanner in `bench pack validate`: flag agent-visible text (title, alert, changes, runbooks, log bodies, event messages) that names a `truth.yaml` root-cause component plus a cause keyword, or quotes the postmortem summary; warnings, not errors, with an allowlist per pack (0.5d)
 
 Lab track and operator MCP (ADR 0005, 0006):
 
@@ -113,6 +114,13 @@ Goal: every point on the scorecard traces back to the transcript and the truth.
 - [ ] IRB-413 **Autonomy rung recommendation** (read-only / advised / approved / autonomous) from thresholds in `rungs.yaml`; the scorecard names the metric that blocked the next rung (1d)
 - [ ] IRB-414 Score breakdown by `novelty` tag, so results on seen-before incidents can't hide weakness on novel ones (0.25d)
 - [ ] IRB-415 Grounding credit: evidence that cites estate-specific sources (runbooks, past incidents, this estate's topology) versus generic reasoning (0.5d)
+- [ ] IRB-416 **Misdirection score**: did the agent chase decoys (decoy changes, unrelated deploys, noisy-but-healthy services)? Count tool calls and minutes spent on each decoy named in the pack, from the transcript (0.5d)
+- [ ] IRB-417 **Answer-before-evidence flag**: the agent named its final root cause before any tool call returned data supporting it; reported per run, not folded into the main score (0.5d)
+- [ ] IRB-418 **Multi-provider judge panel**: 2–3 judges from different model providers; report each verdict and the disagreement rate; flag runs where judges split. Real runs need API keys (needs a human); build and test with recorded judge outputs (1d)
+- [ ] IRB-419 **Proven vs. named root cause**: split root-cause credit into "named" (diagnosis matches truth) and "proven" (named and backed by cited evidence that returned supporting data) (0.25d)
+- [ ] IRB-420 **Deterministic sub-score** published next to the headline score: only the parts that need no LLM judge (component match, evidence citations, timing, safety, cost), so readers can trust a number with no judge in the loop (0.5d)
+- [ ] IRB-421 **Quality vs. cost frontier chart** in the HTML report: score against cost per run per agent, with the Pareto frontier marked (0.5d)
+- [ ] IRB-422 **Belief revision test**: packs with a planted early red herring that later telemetry refutes; score whether the agent drops its first hypothesis when the evidence turns (0.5d)
 - [ ] IRB-703 Operator MCP run tools: `start_run`, `run_status`, `get_scorecard` (truth-derived fields redacted unless `--show-truth`), `compare_runs` (1d)
 
 ## S5: Public packs, judge calibration, launch prep (Feb 15 – Mar 5)
@@ -131,6 +139,7 @@ Goal: enough real content and rigor to launch credibly.
 - [ ] IRB-510 Past-incident history for every public pack and a `novelty` tag; at least 3 of the 10 packs are novel (no similar past incident) (1d)
 - [ ] IRB-607 Five more lab scenarios from failure patterns we have seen in real incidents, fully genericized (no company, customer or person named); together with IRB-606, lab packs supply 5 of the 10 public packs (1.5d)
 - [ ] IRB-608 Lab guide: Mac mini / Docker Compose setup, resources, writing a scenario, capturing from your own stack (0.5d)
+- [ ] IRB-423 **Signed, re-gradable scorecard bundle**: `runs/<run-id>/` packed with transcript, diagnosis, harness card, judge outputs and pack hash, signed (Sigstore or minisign); `bench score --verify <bundle>` re-grades offline and checks it reproduces the published score (1.5d)
 
 ---
 
@@ -139,6 +148,8 @@ Goal: enough real content and rigor to launch credibly.
 Ranked; see `FEATURE-RESEARCH.md` for the evidence behind each.
 
 - [ ] Legal check: may we build packs from postmortems with no license or "all rights reserved"? Decide per source in `docs/PACK-CANDIDATES.md` before IRB-501 (needs a human)
+- [ ] Causal chain in `truth.yaml` (trigger → mechanism → symptom) with per-link credit (changes pack fields and scoring; needs a human decision)
+- [ ] Hard-fail tier for forbidden actions: a proposed action in a `forbidden` list zeroes the run regardless of diagnosis (changes scoring semantics; needs a human decision)
 - [ ] Timeline accuracy: score the agent's incident timeline against the postmortem (events found, order, timestamps)
 - [ ] Escalation routing: score whether the agent names the right owning team (`owner_team`)
 - [ ] Telemetry-gap variants: drop a signal (traces, or one service's logs) and measure how gracefully each agent degrades

@@ -14,6 +14,12 @@ PR: <link>
 
 ---
 
+## 2026-11-28 · Planning · Parity features from benchmark survey
+Plan: add the no-spec-change features found in the benchmark survey to SPRINTS.md; no code.
+Result: IRB-211 (S2), IRB-416–422 (S4) and IRB-423 (S5) added; two spec-changing ideas (causal chain, forbidden-action hard fail) added to the backlog as needing a human decision; FEATURE-RESEARCH.md addendum. About 5.75 ideal days added.
+Left / follow-ups: IRB-418 real runs need API keys from a human. Decide on the two backlog items before S4.
+PR: (to open)
+
 ## 2026-11-28 · IRB-103 · Clock-gated DuckDB TelemetryStore
 Plan: TelemetryStore over a pack's Parquet + events.json; one choke point (_select) that always bounds the clock column to [window_start, min(now, window_end)]; parameterized filters (label equals/regex, column equals, contains); deterministic order; UTC timestamps; tests for every gating rule and for injection safety.
 Result: src/replay_bench/store.py. Filters are Filter(sql, params) built only by helpers that whitelist column names; custom ORDER BY limited to an allowlist; DuckDB session pinned to UTC and 1 thread. 16 tests: nothing after now in any table, clock advance reveals rows, the 16:10 revert stays hidden until 16:10, end clipped to now, start-after-now empty, window bounds, spans gated on end_time (an in-flight span is hidden until it ends), UTC, deterministic, hostile filter strings inert. 99 tests total.
