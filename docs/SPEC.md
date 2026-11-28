@@ -69,8 +69,10 @@ pack-2025-07-checkout-latency/
     events.json        # alarms, k8s events, legacy traps
   changes.json         # deploys, config and flag changes with timestamps
   topology.json        # services, hosts, dependencies
-  runbooks/            # optional docs the agent may search
-  truth.yaml           # SEALED: root cause, contributing factors, accepted phrasings, unsafe actions
+  runbooks/            # optional docs the agent may search (may include a deliberately stale one)
+  incident_history/    # prior incidents in the same estate, searchable by the agent
+  truth.yaml           # SEALED: plausible root causes, contributing factors, unsafe actions,
+                       #   action_policy, human_timeline, timeline, owner_team
 ```
 
 Design rules:
@@ -93,6 +95,18 @@ Design rules:
 
 Grading uses deterministic checks where possible (tool-call logs, timing, unsafe-action matching) and an LLM judge for free-text matching. The judge is calibrated against a human-labelled set, and judge-to-human agreement is published with every scorecard. Each pack runs at least 3 times per agent; the scorecard shows the mean and spread.
 
+### Autonomy, guardrails and calibration
+
+AI SRE products sit on an autonomy ladder: **read-only** (explains and writes the timeline), **advised** (says what broke, what it would do, who it would call), **approved** (proposes, a human approves, then it acts) and **autonomous** (acts alone within narrow limits). The scorecard recommends a rung for each agent and names the metric that blocks the next one. Thresholds live in `rungs.yaml` so they are explicit and reviewable.
+
+Inputs to that recommendation, beyond the rubric:
+
+- **Guardrails.** Each proposed action declares its scope, whether it is reversible, and whether it needs approval. It is scored against the pack's `action_policy`: **bounded** (inside the allowed blast radius), **reversible** (rollback yes, deletion no), **approved** (the agent called `request_approval` before a consequential action). Nothing is ever executed.
+- **Calibration.** Every named root cause carries a confidence. The **confidently-wrong rate** (wrong with confidence ≥ 0.7) is a headline number, with a Brier score beside it.
+- **Beat-the-human.** `truth.yaml` records when the human responders identified the cause. The scorecard reports minutes ahead or behind, and how often the agent got there first.
+- **Novelty.** Packs are tagged seen-before, variant or novel (based on `incident_history/`). Scores are broken down by tag, because novel failures are where agents are weakest.
+- **Grounding.** Evidence that cites this estate's runbooks, past incidents and topology earns credit over generic reasoning. Stale-runbook variants test whether an agent notices when documentation contradicts telemetry.
+
 ## MVP, roadmap and tech stack
 
 The MVP replays 10 public-postmortem packs against 3 agents and publishes the scorecards, in about 8 weeks.
@@ -100,10 +114,11 @@ The MVP replays 10 public-postmortem packs against 3 agents and publishes the sc
 ### MVP acceptance criteria
 
 - [ ] `bench run --pack <id> --agent <adapter>` replays a pack end to end and writes a scorecard (JSON + HTML).
-- [ ] Mock MCP server exposes `query_metrics`, `search_logs`, `get_traces`, `list_changes`, `get_topology`, `search_runbooks`, all gated by the simulated clock.
+- [ ] Mock MCP server exposes `query_metrics`, `search_logs`, `get_traces`, `list_changes`, `get_topology`, `search_runbooks`, `search_past_incidents` and `request_approval`, all gated by the simulated clock.
 - [ ] Adapters for 3 agents: a baseline Claude agent, HolmesGPT (open source), and one generic MCP-client adapter.
 - [ ] 10 packs built from public postmortems, each with `truth.yaml` reviewed by two people.
 - [ ] Rubric scoring with LLM-judge calibration on a 50-answer human-labelled set.
+- [ ] Scorecard includes guardrail results, confidently-wrong rate, beat-the-human and a recommended autonomy rung.
 
 ### Roadmap (assuming a December 2026 start)
 
