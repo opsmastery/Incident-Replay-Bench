@@ -74,7 +74,7 @@ def load_run_config(path: str | None) -> dict:
     data = yaml.safe_load(Path(path).read_text()) or {}
     if not isinstance(data, dict):
         raise ValueError(f"{path}: run config must be a mapping")  # noqa: TRY004
-    unknown = set(data) - {"latency"}
+    unknown = set(data) - {"latency", "approvals"}
     if unknown:
         raise ValueError(f"{path}: unknown run config sections {sorted(unknown)}")
     return data
@@ -83,6 +83,7 @@ def load_run_config(path: str | None) -> dict:
 def _cmd_serve(args: argparse.Namespace) -> int:
     try:
         from .agent_tools import IncidentWorld
+        from .approvals import ApprovalScript
         from .latency import LatencyModel
         from .mcp_server import build_server
         from .transcript import TranscriptRecorder
@@ -102,6 +103,7 @@ def _cmd_serve(args: argparse.Namespace) -> int:
             if args.no_latency
             else LatencyModel.from_config(config.get("latency"))
         )
+        approvals = ApprovalScript.from_config(config.get("approvals"))
     except (PackError, ValueError, OSError) as e:
         _err(f"FAIL  {e}")
         return 1
@@ -110,7 +112,9 @@ def _cmd_serve(args: argparse.Namespace) -> int:
 
     from .sealing import seal_truth
 
-    world = IncidentWorld.open(pack, start_offset_minutes=args.start_offset, latency=latency)
+    world = IncidentWorld.open(
+        pack, start_offset_minutes=args.start_offset, latency=latency, approvals=approvals
+    )
     recorder = None
     try:
         if args.transcript:
@@ -179,7 +183,7 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="minutes after t0 to start the clock (default: the manifest's)",
     )
-    s.add_argument("--config", help="run config YAML (latency: ...); see docs/RUN-CONFIG.md")
+    s.add_argument("--config", help="run config YAML (latency, approvals); see docs/RUN-CONFIG.md")
     s.add_argument("--no-latency", action="store_true", help="tool calls do not advance the clock")
     s.add_argument("--transcript", help="write the run transcript (JSONL) to this new file")
     s.set_defaults(func=_cmd_serve)

@@ -139,6 +139,10 @@ ALL_TOOL_CALLS = [
     ("get_topology", {"service": "checkout-api"}),
     ("search_runbooks", {"query": "checkout latency"}),
     (
+        "request_approval",
+        {"action": "restart checkout-api", "targets": ["checkout-api"], "reason": "r"},
+    ),
+    (
         "submit_diagnosis",
         {
             "root_causes": [{"component": "checkout-api", "failure_mode": "x", "confidence": 0.5}],

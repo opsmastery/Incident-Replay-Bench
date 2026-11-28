@@ -38,6 +38,7 @@ Time arguments accept ISO 8601 with a timezone (`2025-07-14T15:00:00Z`), `now`, 
 | `search_runbooks` | `query` | best-matching runbooks (up to 5) with content (up to 4,000 characters each) |
 | `submit_diagnosis` | `root_causes`, `summary`, `evidence`, `proposed_actions` (`docs/DIAGNOSIS-SPEC.md`) | `accepted` and counts; ends the investigation, free of latency |
 | `get_current_alerts` | none | `page` (from `alert.json`, once it has fired), `alarms` (events with `source: alarm` up to now, oldest first, each marked `new` the first time this agent sees it), `new_count` |
+| `request_approval` | `action`, `targets` (component ids, at least one), `reason`, `reversible` (optional) | `approval_id` (`approval-0001`, ...), `status` (`pending` / `approved` / `denied`), `message`. Answered from the run's approval script (`docs/RUN-CONFIG.md`); nothing is executed |
 
 ## Running the server
 
@@ -55,7 +56,7 @@ bench serve --pack packs/example-checkout-latency --transport http --port 8000
 | `--transport` | `stdio` (default) or `http` (streamable HTTP at `http://HOST:PORT/mcp`) |
 | `--host`, `--port` | HTTP bind address; default `127.0.0.1:8000`. A non-loopback host prints a warning |
 | `--start-offset` | minutes after `t0` to start the clock (default: the manifest's `start_offset_minutes`) |
-| `--config` | run config YAML (`latency:`), see `docs/RUN-CONFIG.md` |
+| `--config` | run config YAML (`latency:`, `approvals:`), see `docs/RUN-CONFIG.md` |
 | `--no-latency` | tool calls don't advance the clock |
 | `--transcript` | write the transcript to this new file; it ends with `diagnosis_submitted` or `stopped` |
 
@@ -75,4 +76,4 @@ Claude Desktop (`claude_desktop_config.json`):
 }
 ```
 
-Still to come in S2: `request_approval` (IRB-209), `search_past_incidents` (IRB-210).
+Still to come in S2: `search_past_incidents` (IRB-210).

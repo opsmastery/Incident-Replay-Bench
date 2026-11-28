@@ -14,6 +14,12 @@ PR: <link>
 
 ---
 
+## 2026-11-28 · IRB-209 · request_approval mock tool
+Plan: `approvals.py` with `ApprovalScript` built from a new run config section `approvals:` (default response, reply delay, first-match rules on action substring and/or targets, optional note); `IncidentWorld.request_approval(action, targets, reason, reversible)` records an `ApprovalRequest` and returns `approval_id`, `status`, `message`; the reply delay advances the clock, scaled with latency. MCP tool, CLI `--config` wiring, script recorded in run_start. Tests: script parsing and errors, rule order, determinism, recording, bad requests, delay, transcript, closed investigation, default replies independent of truth.
+Result: as planned. The script lives in the run config, not the pack: truth is sealed, and an answer keyed to `action_policy` would hint at the cause. Default is `pending` for everything. 345 tests.
+Left / follow-ups: IRB-410 scores "approved" from `world.approval_requests` / transcript calls before submit_diagnosis. Whether a `denied` reply should cost points if the agent proposes the action anyway is a scoring decision for IRB-410 (needs a human call).
+PR: stacked on IRB-208
+
 ## 2026-11-28 · IRB-208 · Canary string in every public pack
 Plan: `canary.py` (fixed sentence + per-pack GUID, `make_canary`, `canary_guid`, `find_canaries`, `add_canary`); optional `canary` field in the manifest and truth schemas; validator rejects malformed canaries and a mismatch between the two files; `bench pack canary` appends the line without touching comments; example pack gets one. Tests: every repo pack has a valid, unique canary; agents never see it (agent manifest, pack info, all 8 tool results, MCP instructions).
 Result: as planned. The canary lives in manifest.yaml (harness-only) and truth.yaml (sealed), so a GUID in agent output means memorisation. uuid4 is used only at authoring time, never during a run. PACK-SPEC gains a Canary section; CLAUDE.md layout lists canary.py. 315 tests.

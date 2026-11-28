@@ -48,6 +48,7 @@ def _call_every_tool(w: IncidentWorld) -> list[dict]:
         w.get_topology("checkout-api"),
         w.search_runbooks("latency pool"),
         w.get_current_alerts(),
+        w.request_approval("revert pool config", ["checkout-api"], "pool wait is rising"),
     ]
 
 
@@ -104,6 +105,7 @@ def test_tool_names_match_the_adr():
         "get_topology",
         "search_runbooks",
         "get_current_alerts",
+        "request_approval",
         "submit_diagnosis",
     }
 

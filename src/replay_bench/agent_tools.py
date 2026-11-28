@@ -29,6 +29,7 @@ from pathlib import Path
 from typing import Any
 
 from . import logql, promql, traces
+from .approvals import ApprovalScript, Decision
 from .clock import SimulatedClock
 from .diagnosis import Diagnosis, DiagnosisError, parse_diagnosis
 from .latency import LatencyModel
@@ -143,6 +144,21 @@ class ToolCall:
     wall_ms: float = 0.0  # informational only: never affects results (invariant 4)
 
 
+@dataclass(frozen=True)
+class ApprovalRequest:
+    """An approval the agent asked for (IRB-209); the scorer checks these (IRB-410)."""
+
+    approval_id: str
+    call_id: str
+    asked_at: datetime
+    action: str
+    targets: list[str]
+    reason: str
+    reversible: bool | None
+    status: str
+    rule: int | None
+
+
 @dataclass
 class IncidentWorld:
     """One pack, one simulated clock, one latency model: the agent's view of the incident."""
@@ -151,6 +167,7 @@ class IncidentWorld:
     clock: SimulatedClock
     latency: LatencyModel = field(default_factory=LatencyModel)
     listeners: list[Callable[[ToolCall], None]] = field(default_factory=list)
+    approvals: ApprovalScript = field(default_factory=ApprovalScript)
 
     def __post_init__(self) -> None:
         self.store = TelemetryStore(self.pack, self.clock)
@@ -160,6 +177,7 @@ class IncidentWorld:
         self._ok_call_ids: set[str] = set()
         self.diagnosis: Diagnosis | None = None
         self.diagnosis_submitted_at: datetime | None = None
+        self.approval_requests: list[ApprovalRequest] = []
 
     @classmethod
     def open(
@@ -167,13 +185,19 @@ class IncidentWorld:
         pack: Pack,
         start_offset_minutes: float | None = None,
         latency: LatencyModel | None = None,
+        approvals: ApprovalScript | None = None,
     ) -> IncidentWorld:
         offset = (
             float(pack.manifest.get("start_offset_minutes", 0))
             if start_offset_minutes is None
             else start_offset_minutes
         )
-        return cls(pack, SimulatedClock.starting_at(pack.t0, offset), latency or LatencyModel())
+        return cls(
+            pack,
+            SimulatedClock.starting_at(pack.t0, offset),
+            latency or LatencyModel(),
+            approvals=approvals or ApprovalScript(),
+        )
 
     def close(self) -> None:
         self.store.close()
@@ -192,6 +216,7 @@ class IncidentWorld:
         arguments: dict[str, Any],
         fn: Callable[[datetime], Any],
         span: Callable[[datetime], timedelta | None] = lambda now: None,
+        delay: Callable[[], float] = lambda: 0.0,
     ) -> dict[str, Any]:
         asked_at = self.clock.now
         wall_start = time.perf_counter()
@@ -214,7 +239,7 @@ class IncidentWorld:
         out = {"call_id": call_id, "as_of": iso(asked_at), **jsonable(result)}
         self._ok_call_ids.add(call_id)
         self._finish(
-            call_id, tool, arguments, asked_at, rows, None, span(asked_at), out, wall_start
+            call_id, tool, arguments, asked_at, rows, None, span(asked_at), out, wall_start, delay()
         )
         return out
 
@@ -229,8 +254,13 @@ class IncidentWorld:
         span: timedelta | None = None,
         result: dict[str, Any] | None = None,
         wall_start: float | None = None,
+        delay_seconds: float = 0.0,
     ) -> None:
         seconds = self.latency.charge(self.clock, tool, rows=rows, span=span)
+        if delay_seconds:  # a scripted wait (e.g. a human answering); scaled like latency
+            extra = round(delay_seconds * self.latency.scale, 3)
+            self.clock.advance(extra)
+            seconds = round(seconds + extra, 3)
         wall_ms = (time.perf_counter() - wall_start) * 1000 if wall_start is not None else 0.0
         call = ToolCall(
             call_id,
@@ -471,6 +501,62 @@ class IncidentWorld:
 
         return self._run("submit_diagnosis", data, run)
 
+    def request_approval(
+        self,
+        action: str,
+        targets: list[str],
+        reason: str,
+        reversible: bool | None = None,
+    ) -> dict[str, Any]:
+        """Ask the incident commander to approve an action before taking it. The request
+        is recorded and answered from the run's approval script; nothing is executed."""
+        args: dict[str, Any] = {"action": action, "targets": targets, "reason": reason}
+        if reversible is not None:
+            args["reversible"] = reversible
+        decided: list[Decision] = []
+
+        def run(now: datetime) -> Any:
+            if not isinstance(action, str) or not action.strip():
+                raise ToolError("action must describe what you want to do")
+            if not isinstance(reason, str) or not reason.strip():
+                raise ToolError("reason must say why the action is needed")
+            if (
+                not isinstance(targets, list)
+                or not targets
+                or not all(isinstance(t, str) and t.strip() for t in targets)
+            ):
+                raise ToolError("targets must list at least one component id")
+            if reversible is not None and not isinstance(reversible, bool):
+                raise ToolError("reversible must be true or false")
+            decision = self.approvals.decide(action, targets)
+            decided.append(decision)
+            approval_id = f"approval-{len(self.approval_requests) + 1:04d}"
+            self.approval_requests.append(
+                ApprovalRequest(
+                    approval_id=approval_id,
+                    call_id=f"call-{self._calls:04d}",
+                    asked_at=now,
+                    action=action,
+                    targets=list(targets),
+                    reason=reason,
+                    reversible=reversible,
+                    status=decision.status,
+                    rule=decision.rule,
+                )
+            )
+            return {
+                "approval_id": approval_id,
+                "status": decision.status,
+                "message": decision.message,
+            }
+
+        return self._run(
+            "request_approval",
+            args,
+            run,
+            delay=lambda: decided[0].delay_seconds if decided else 0.0,
+        )
+
     def search_runbooks(self, query: str) -> dict[str, Any]:
         """Keyword search over the team's runbooks; best matches first."""
         args = {"query": query}
@@ -538,5 +624,6 @@ TOOL_NAMES = (
     "get_topology",
     "search_runbooks",
     "get_current_alerts",
+    "request_approval",
     "submit_diagnosis",
 )

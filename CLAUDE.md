@@ -39,6 +39,7 @@ src/replay_bench/
   transcript.py   TranscriptRecorder: JSONL record of every call; deterministic_view()
   sealing.py      seal_truth(): audit hook so an agent-facing process can't open truth.yaml
   canary.py       training-data canary in manifest/truth; find_canaries() for agent output
+  approvals.py    ApprovalScript: scripted replies for request_approval (from run config)
   clock.py     SimulatedClock: hides anything stamped after clock.now
   scoring.py   rubric weights, root-cause set matching, pass@k / pass^k
   cli.py       `bench` entry point (argparse)
