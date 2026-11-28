@@ -47,6 +47,7 @@ def _call_every_tool(w: IncidentWorld) -> list[dict]:
         w.get_topology(),
         w.get_topology("checkout-api"),
         w.search_runbooks("latency pool"),
+        w.get_current_alerts(),
     ]
 
 
@@ -102,6 +103,7 @@ def test_tool_names_match_the_adr():
         "list_changes",
         "get_topology",
         "search_runbooks",
+        "get_current_alerts",
     }
 
 
@@ -289,3 +291,52 @@ def test_query_errors_become_tool_errors(world):
         world.get_traces(trace_id="nope")
     with pytest.raises(ToolError, match="ISO 8601"):
         world.query_metrics("db_pool_wait_seconds", start="last tuesday")
+
+
+# -- IRB-202: alerts arrive on schedule ---------------------------------------------------
+
+
+def test_alerts_at_the_page(world):
+    res = world.get_current_alerts()
+    assert res["page"]["name"] == "CheckoutLatencyP99High"
+    assert res["page"]["timestamp"] == "2025-07-14T15:42:00Z"
+    assert [a["message"] for a in res["alarms"]] == ["CheckoutLatencyP99High firing"]
+    assert res["alarms"][0]["new"] is True
+    assert res["new_count"] == 1
+
+
+def test_alarms_are_new_only_once(world):
+    world.get_current_alerts()
+    again = world.get_current_alerts()
+    assert again["new_count"] == 0
+    assert [a["new"] for a in again["alarms"]] == [False]
+
+
+def test_later_alarms_arrive_as_the_clock_moves(world):
+    world.get_current_alerts()
+    world.clock.advance(33 * 60)  # 16:15, one minute before the alert resolves
+    assert world.get_current_alerts()["new_count"] == 0
+    world.clock.advance(60)
+    res = world.get_current_alerts()
+    assert [(a["message"], a["new"]) for a in res["alarms"]] == [
+        ("CheckoutLatencyP99High firing", False),
+        ("CheckoutLatencyP99High resolved", True),
+    ]
+
+
+def test_no_page_before_it_fires():
+    with IncidentWorld.open(PACK, start_offset_minutes=-10, latency=LatencyModel.off()) as w:
+        res = w.get_current_alerts()
+    assert res["page"] is None
+    assert res["alarms"] == []
+
+
+def test_non_alarm_events_are_not_alerts(world):
+    sources = {a["source"] for a in world.get_current_alerts()["alarms"]}
+    assert sources == {"alarm"}
+
+
+def test_alerts_cost_time():
+    with IncidentWorld.open(PACK) as w:
+        w.get_current_alerts()
+        assert w.clock.now == T0 + timedelta(seconds=0.5)

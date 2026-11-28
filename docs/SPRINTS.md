@@ -60,7 +60,7 @@ Lab track (ADR 0005), runs alongside this sprint:
 Goal: any MCP client can investigate a pack, and everything it does is recorded.
 
 - [x] IRB-201 MCP server (Python SDK) exposing `query_metrics`, `search_logs`, `get_traces`, `list_changes`, `get_topology`, `search_runbooks` (2d)
-- [ ] IRB-202 `get_current_alerts`: alerts arrive on schedule as the clock advances (0.5d)
+- [x] IRB-202 `get_current_alerts`: alerts arrive on schedule as the clock advances (0.5d)
 - [ ] IRB-203 `submit_diagnosis` tool: structured final answer (root causes, confidence, evidence refs, proposed actions, summary) (1d)
 - [ ] IRB-204 Transcript recorder: every tool call, arguments, result size, simulated time, wall time, tokens if reported (1d)
 - [ ] IRB-205 Transport: stdio and streamable HTTP; `bench serve --pack <id>` (0.5d)

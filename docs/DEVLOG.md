@@ -14,6 +14,12 @@ PR: <link>
 
 ---
 
+## 2026-11-28 · IRB-202 · get_current_alerts
+Plan: no pack format change: the page is alert.json, follow-up alerts are events.json entries with `source: alarm`; the tool returns the page once fired plus alarms up to now, marking each `new` the first time this agent sees it. Tests for arrival over time, new-once semantics, no page before t0, latency.
+Result: `IncidentWorld.get_current_alerts` and the MCP tool; PACK-SPEC notes that alarm events schedule follow-up alerts; AGENT-TOOLS updated. 262 tests.
+Left / follow-ups: no firing/resolved state is inferred from message text; if packs need explicit alert state, add optional `alert_name`/`state` fields to events (format change, needs sign-off).
+PR: stacked on IRB-201
+
 ## 2026-11-28 · IRB-201 · Agent-facing MCP server
 Plan: IncidentWorld in plain Python (pack + clock + store + latency) with the six ADR tools; JSON-safe results with `as_of`; ToolError for agent mistakes; listeners hook for the transcript recorder; thin MCP layer (SDK 2.x MCPServer) registering the tools with ordinary-sounding descriptions. Tests: every tool, truth isolation (AST check, file-open guard, no truth text in results), clock gating, latency ordering, determinism, and an in-process MCP client.
 Result: `agent_tools.py`, `mcp_server.py`, `docs/AGENT-TOOLS.md`. `mcp` extra pinned to `>=2.3,<3` (MIT; 2.x renamed FastMCP to MCPServer) and added to the CI install so the server tests run. Timestamps without a timezone are rejected as agent input. 256 tests.

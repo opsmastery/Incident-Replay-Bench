@@ -21,8 +21,8 @@ from .pack import agent_visible_manifest
 
 INSTRUCTIONS = """\
 You are on call. An alert has fired for a production incident. Use these tools to
-investigate: metrics (PromQL), logs (LogQL), traces, recent changes, service topology and
-runbooks. Every result includes `as_of`, the current time. Times accept ISO 8601 with a
+investigate: current alerts, metrics (PromQL), logs (LogQL), traces, recent changes,
+service topology and runbooks. Every result includes `as_of`, the current time. Times accept ISO 8601 with a
 timezone, 'now' or 'now-30m'. Data from the future does not exist yet; time moves on as
 you work.
 """
@@ -127,6 +127,19 @@ def build_server(world: IncidentWorld) -> MCPServer:
         content."""
         return call(world.search_runbooks, query=query)
 
-    for fn in (query_metrics, search_logs, get_traces, list_changes, get_topology, search_runbooks):
+    def get_current_alerts() -> dict[str, Any]:
+        """The page that opened this incident and every alarm that has fired or resolved so
+        far, oldest first. Alarms you have not seen before are marked `new`."""
+        return call(world.get_current_alerts)
+
+    for fn in (
+        query_metrics,
+        search_logs,
+        get_traces,
+        list_changes,
+        get_topology,
+        search_runbooks,
+        get_current_alerts,
+    ):
         server.add_tool(fn, name=fn.__name__, structured_output=True)
     return server

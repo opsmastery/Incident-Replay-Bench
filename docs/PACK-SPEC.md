@@ -170,6 +170,8 @@ A JSON list, validated by [`events.schema.json`](../src/replay_bench/schemas/eve
 | `service` | no | Related service |
 | `severity` | no | Severity as the source reported it |
 
+Events with `source: alarm` are also what `get_current_alerts` delivers: they arrive as the simulated clock reaches them, so a pack schedules follow-up alerts (new symptoms, resolutions, noisy unrelated alarms) by adding alarm events.
+
 ### Provenance
 
 Each pack must record where its telemetry came from: `reconstructed` (from a postmortem, ADR 0004), `captured` (from a live stack, including the lab, ADR 0005) or `imported` (from another dataset). The `telemetry_provenance` manifest field arrives with IRB-602.

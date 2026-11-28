@@ -17,6 +17,7 @@ Bad arguments raise :class:`ToolError` with a message meant for the agent.
 
 from __future__ import annotations
 
+import json
 import math
 import re
 from collections.abc import Callable
@@ -147,6 +148,7 @@ class IncidentWorld:
     def __post_init__(self) -> None:
         self.store = TelemetryStore(self.pack, self.clock)
         self._runbooks = _load_runbooks(Path(self.pack.path) / "runbooks")
+        self._alarms_seen: set[str] = set()
 
     @classmethod
     def open(
@@ -360,6 +362,36 @@ class IncidentWorld:
 
         return self._run("get_topology", args, run)
 
+    def get_current_alerts(self) -> dict[str, Any]:
+        """The page that started the incident and every alarm that has fired or resolved by
+        now, oldest first. Alarms this agent has not been shown before are marked ``new``."""
+
+        def run(now: datetime) -> Any:
+            page = None
+            alert = self.pack.alert
+            if parse_ts(alert["timestamp"]) <= now:
+                page = {**alert, "timestamp": parse_ts(alert["timestamp"])}
+            alarms = []
+            for e in self.store.events():  # clock-gated, sorted
+                if e.get("source") != "alarm":
+                    continue
+                key = _alarm_key(e)
+                alarms.append(
+                    {
+                        **e,
+                        "timestamp": parse_ts(e["timestamp"]),
+                        "new": key not in self._alarms_seen,
+                    }
+                )
+                self._alarms_seen.add(key)
+            return {
+                "page": page,
+                "alarms": alarms,
+                "new_count": sum(1 for a in alarms if a["new"]),
+            }
+
+        return self._run("get_current_alerts", {}, run)
+
     def search_runbooks(self, query: str) -> dict[str, Any]:
         """Keyword search over the team's runbooks; best matches first."""
         args = {"query": query}
@@ -392,6 +424,10 @@ class IncidentWorld:
         return self._run("search_runbooks", args, run)
 
 
+def _alarm_key(event: dict[str, Any]) -> str:
+    return json.dumps(jsonable(event), sort_keys=True)
+
+
 def _span(start: str | None, end: str | None, now: datetime) -> timedelta | None:
     try:
         s, e = parse_time(start, now), parse_time(end, now)
@@ -422,4 +458,5 @@ TOOL_NAMES = (
     "list_changes",
     "get_topology",
     "search_runbooks",
+    "get_current_alerts",
 )
