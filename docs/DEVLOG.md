@@ -14,6 +14,12 @@ PR: <link>
 
 ---
 
+## 2026-11-28 · IRB-103 · Clock-gated DuckDB TelemetryStore
+Plan: TelemetryStore over a pack's Parquet + events.json; one choke point (_select) that always bounds the clock column to [window_start, min(now, window_end)]; parameterized filters (label equals/regex, column equals, contains); deterministic order; UTC timestamps; tests for every gating rule and for injection safety.
+Result: src/replay_bench/store.py. Filters are Filter(sql, params) built only by helpers that whitelist column names; custom ORDER BY limited to an allowlist; DuckDB session pinned to UTC and 1 thread. 16 tests: nothing after now in any table, clock advance reveals rows, the 16:10 revert stays hidden until 16:10, end clipped to now, start-after-now empty, window bounds, spans gated on end_time (an in-flight span is hidden until it ends), UTC, deterministic, hostile filter strings inert. 99 tests total.
+Left / follow-ups: IRB-104/105 translate PromQL/LogQL into Filters on top of this; IRB-108 adds property tests over random clocks and queries.
+PR: stacked on IRB-102
+
 ## 2026-11-28 · IRB-102 · Example pack telemetry generator
 Plan: seeded generator writing metrics/logs/traces/events that tell the example pack's story (pool cut 15:20 → pressure → page 15:42 → revert 16:10), with noise and the two red herrings, orders-db healthy; tests for determinism and the story.
 Result: scripts/make_example_telemetry.py (seed 7): 30k metric samples, 1.4k logs, 7.7k spans, 8 events, ~550 KB committed. Byte-identical output per seed. Story tests: pool wait spikes 50× and recovers, pool max 10 only between change and revert, DB query time flat, pool-timeout errors cluster 15:20–16:15, slowest checkout spans are db.pool.acquire, no log names the cause. `pack validate` now skips Parquet checks on a core install and the CLI prints a notice. 83 tests.

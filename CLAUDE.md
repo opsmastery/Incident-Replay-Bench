@@ -27,6 +27,7 @@ src/replay_bench/
   schemas/     JSON Schemas: manifest, truth, diagnosis (shipped in the wheel)
   diagnosis.py the agent's structured final answer (parse/validate)
   telemetry_layout.py  Parquet schemas for metrics/logs/traces, write_table(), validation
+  store.py     TelemetryStore: every read clock-gated via _select(); filters are bound params
   clock.py     SimulatedClock: hides anything stamped after clock.now
   scoring.py   rubric weights, root-cause set matching, pass@k / pass^k
   cli.py       `bench` entry point (argparse)

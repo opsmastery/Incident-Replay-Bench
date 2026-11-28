@@ -1,0 +1,205 @@
+"""Clock-gated telemetry store over a pack's Parquet files (IRB-103).
+
+Every read goes through :meth:`TelemetryStore._select`, which always adds two bounds on the
+table's clock column (``telemetry_layout.CLOCK_COLUMN``):
+
+- upper: ``min(clock.now, t0 + duration_minutes)``, so nothing after the simulated present
+  is ever returned (invariant 2);
+- lower: ``t0 - telemetry_window_before_minutes``, the start of the revealed window.
+
+Callers can narrow the range but never widen it. Filters are always bound as parameters,
+never formatted into SQL, so agent-supplied strings cannot change the query. Results are
+ordered deterministically and timestamps come back as UTC datetimes (invariant 4).
+
+Needs the ``telemetry`` extra (duckdb, pyarrow).
+"""
+
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+from pathlib import Path
+from typing import Any
+
+from .clock import SimulatedClock
+from .pack import Pack, parse_ts
+from .telemetry_layout import CLOCK_COLUMN, TABLES
+
+MAX_ROWS = 10_000
+_ORDERS = {"timestamp DESC", "duration_ms DESC", "metric"}  # the only custom orders allowed
+
+
+@dataclass(frozen=True)
+class Filter:
+    """One parameterized condition: ``sql`` uses ``?`` placeholders bound to ``params``."""
+
+    sql: str
+    params: tuple = ()
+
+
+def label_equals(column: str, key: str, value: str) -> Filter:
+    """``<column>[key] = value`` for a map column (labels or attributes)."""
+    _check_column(column)
+    return Filter(f"{column}[?] = ?", (key, value))
+
+
+def label_regex(column: str, key: str, pattern: str, negate: bool = False) -> Filter:
+    """Full-match regex on a map value, as PromQL and LogQL ``=~`` / ``!~`` do."""
+    _check_column(column)
+    op = "NOT " if negate else ""
+    return Filter(f"{op}regexp_full_match(coalesce({column}[?], ''), ?)", (key, pattern))
+
+
+def column_equals(column: str, value: Any) -> Filter:
+    _check_column(column)
+    return Filter(f"{column} = ?", (value,))
+
+
+def contains(column: str, text: str, negate: bool = False) -> Filter:
+    """Substring match, as LogQL ``|=`` / ``!=`` line filters do."""
+    _check_column(column)
+    op = "NOT " if negate else ""
+    return Filter(f"{op}contains({column}, ?)", (text,))
+
+
+_ALL_COLUMNS = {c.name for cols in TABLES.values() for c in cols}
+
+
+def _check_column(column: str) -> None:
+    if column not in _ALL_COLUMNS:
+        raise ValueError(f"unknown telemetry column {column!r}")
+
+
+class TelemetryStore:
+    """Read a pack's telemetry as the agent may see it at ``clock.now``."""
+
+    def __init__(self, pack: Pack, clock: SimulatedClock) -> None:
+        import duckdb
+
+        self.pack = pack
+        self.clock = clock
+        self._con = duckdb.connect(":memory:")
+        self._con.execute("SET TimeZone = 'UTC'")
+        self._con.execute("SET threads = 1")  # deterministic execution order
+        folder = Path(pack.path) / "telemetry"
+        self._files = {t: folder / f"{t}.parquet" for t in TABLES}
+        self._events_file = folder / "events.json"
+        m = pack.manifest
+        self.window_start: datetime = pack.t0 - timedelta(
+            minutes=int(m.get("telemetry_window_before_minutes", 360))
+        )
+        self.window_end: datetime = pack.t0 + timedelta(minutes=int(m["duration_minutes"]))
+
+    # -- bounds -----------------------------------------------------------------------
+
+    def upper_bound(self) -> datetime:
+        return min(self.clock.now, self.window_end)
+
+    def _bounds(self, start: datetime | None, end: datetime | None) -> tuple[datetime, datetime]:
+        lo = max(self.window_start, start) if start else self.window_start
+        hi = min(self.upper_bound(), end) if end else self.upper_bound()
+        return lo, hi
+
+    # -- core select ------------------------------------------------------------------
+
+    def _select(
+        self,
+        table: str,
+        filters: list[Filter] | tuple[Filter, ...] = (),
+        start: datetime | None = None,
+        end: datetime | None = None,
+        order: str | None = None,
+        limit: int = MAX_ROWS,
+    ) -> list[dict[str, Any]]:
+        if table not in TABLES:
+            raise ValueError(f"unknown telemetry table {table!r}")
+        if order is not None and order not in _ORDERS:
+            raise ValueError(f"unsupported order {order!r}")
+        path = self._files[table]
+        if not path.is_file():
+            return []
+        lo, hi = self._bounds(start, end)
+        if lo > hi:
+            return []
+        clock_col = CLOCK_COLUMN[table]
+        cols = [c.name for c in TABLES[table]]
+        where = [f"{clock_col} >= ?", f"{clock_col} <= ?"]
+        params: list[Any] = [lo, hi]
+        for f in filters:
+            where.append(f"({f.sql})")
+            params.extend(f.params)
+        tie_break = ", ".join(c.name for c in TABLES[table] if c.type != "map")
+        order_sql = f"{order}, {tie_break}" if order else f"{clock_col}, {tie_break}"
+        sql = (
+            f"SELECT {', '.join(cols)} FROM read_parquet(?) "
+            f"WHERE {' AND '.join(where)} ORDER BY {order_sql} LIMIT ?"
+        )
+        rows = self._con.execute(sql, [str(path), *params, min(limit, MAX_ROWS)]).fetchall()
+        return [self._row(table, cols, r) for r in rows]
+
+    @staticmethod
+    def _row(table: str, cols: list[str], values: tuple) -> dict[str, Any]:
+        out = dict(zip(cols, values))
+        for c in TABLES[table]:
+            if c.type == "map" and out.get(c.name) is not None:
+                out[c.name] = dict(sorted(out[c.name].items()))
+        return out
+
+    # -- public reads -----------------------------------------------------------------
+
+    def metrics(
+        self,
+        metric: str | None = None,
+        filters: list[Filter] | tuple[Filter, ...] = (),
+        start: datetime | None = None,
+        end: datetime | None = None,
+        limit: int = MAX_ROWS,
+    ) -> list[dict[str, Any]]:
+        fs = [column_equals("metric", metric), *filters] if metric else list(filters)
+        return self._select("metrics", fs, start, end, limit=limit)
+
+    def metric_names(self) -> list[str]:
+        rows = self._select("metrics", order="metric")
+        return sorted({r["metric"] for r in rows})
+
+    def logs(
+        self,
+        filters: list[Filter] | tuple[Filter, ...] = (),
+        start: datetime | None = None,
+        end: datetime | None = None,
+        limit: int = 500,
+        newest_first: bool = False,
+    ) -> list[dict[str, Any]]:
+        order = "timestamp DESC" if newest_first else None
+        return self._select("logs", filters, start, end, order=order, limit=limit)
+
+    def spans(
+        self,
+        filters: list[Filter] | tuple[Filter, ...] = (),
+        start: datetime | None = None,
+        end: datetime | None = None,
+        limit: int = 500,
+        slowest_first: bool = False,
+    ) -> list[dict[str, Any]]:
+        order = "duration_ms DESC" if slowest_first else None
+        return self._select("traces", filters, start, end, order=order, limit=limit)
+
+    def events(self, start: datetime | None = None, end: datetime | None = None) -> list[dict]:
+        if not self._events_file.is_file():
+            return []
+        lo, hi = self._bounds(start, end)
+        events = json.loads(self._events_file.read_text())
+        visible = [e for e in events if lo <= parse_ts(e["timestamp"]) <= hi]
+        return sorted(
+            visible, key=lambda e: (parse_ts(e["timestamp"]), json.dumps(e, sort_keys=True))
+        )
+
+    def close(self) -> None:
+        self._con.close()
+
+    def __enter__(self) -> TelemetryStore:  # noqa: PYI034
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        self.close()
