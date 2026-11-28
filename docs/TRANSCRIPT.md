@@ -13,7 +13,7 @@ Every entry has `seq` (1, 2, ...) and `type`:
 | `tool_call` | `call_id`, `tool`, `arguments`, `asked_at` (simulated time the call ran), `latency_seconds`, `clock_after`, `result_rows`, `result_bytes`, `error` (null on success), `result` (exactly the JSON the agent received; null on error), `wall_ms` |
 | `usage` | `model`, `input_tokens`, `output_tokens`, `cache_read_tokens`, `cost_usd`, `turn`, `clock`: reported by the agent adapter, since the server never sees tokens |
 | `note` | `text`, `clock` |
-| `run_end` | `reason` (`diagnosis_submitted`, `timeout`, `budget_exhausted`, `agent_error`, `harness_error`), `detail`, `clock`, `tool_calls`, `diagnosis_submitted`, `wall_time` |
+| `run_end` | `reason` (`diagnosis_submitted`, `timeout`, `budget_exhausted`, `agent_error`, `harness_error`, `stopped`), `detail`, `clock`, `tool_calls`, `diagnosis_submitted`, `wall_time` |
 
 Rules:
 

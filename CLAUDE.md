@@ -16,6 +16,7 @@ uv pip install -e ".[dev,telemetry,mcp]"
 pytest -q                            # all tests must pass before any commit
 ruff check . && ruff format --check .
 bench pack validate packs/example-checkout-latency
+bench serve --pack example-checkout-latency   # agent-facing MCP server (stdio)
 ```
 
 ## Layout

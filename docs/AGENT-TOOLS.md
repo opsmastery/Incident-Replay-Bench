@@ -35,5 +35,40 @@ Time arguments accept ISO 8601 with a timezone (`2025-07-14T15:00:00Z`), `now`, 
 | `submit_diagnosis` | `root_causes`, `summary`, `evidence`, `proposed_actions` (`docs/DIAGNOSIS-SPEC.md`) | `accepted` and counts; ends the investigation, free of latency |
 | `get_current_alerts` | none | `page` (from `alert.json`, once it has fired), `alarms` (events with `source: alarm` up to now, oldest first, each marked `new` the first time this agent sees it), `new_count` |
 
-Still to come in S2: `request_approval` (IRB-209), `search_past_incidents` (IRB-210); transports and
-`bench serve` (IRB-205).
+## Running the server
+
+One server is one run: one pack, one simulated clock, one transcript.
+
+```bash
+pip install -e ".[mcp,telemetry]"
+bench serve --pack example-checkout-latency --transcript runs/demo/transcript.jsonl
+bench serve --pack packs/example-checkout-latency --transport http --port 8000
+```
+
+| Option | Meaning |
+| --- | --- |
+| `--pack` | pack directory, or a pack id under `packs/` |
+| `--transport` | `stdio` (default) or `http` (streamable HTTP at `http://HOST:PORT/mcp`) |
+| `--host`, `--port` | HTTP bind address; default `127.0.0.1:8000`. A non-loopback host prints a warning |
+| `--start-offset` | minutes after `t0` to start the clock (default: the manifest's `start_offset_minutes`) |
+| `--config` | run config YAML (`latency:`), see `docs/RUN-CONFIG.md` |
+| `--no-latency` | tool calls don't advance the clock |
+| `--transcript` | write the transcript to this new file; it ends with `diagnosis_submitted` or `stopped` |
+
+On stdio, stdout carries only the MCP protocol; status messages go to stderr.
+
+Claude Desktop (`claude_desktop_config.json`):
+
+```json
+{
+  "mcpServers": {
+    "observability": {
+      "command": "bench",
+      "args": ["serve", "--pack", "/path/to/packs/example-checkout-latency",
+               "--transcript", "/path/to/runs/demo/transcript.jsonl"]
+    }
+  }
+}
+```
+
+Still to come in S2: `request_approval` (IRB-209), `search_past_incidents` (IRB-210).

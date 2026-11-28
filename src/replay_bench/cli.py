@@ -38,6 +38,86 @@ def _cmd_pack_info(args: argparse.Namespace) -> int:
     return 0
 
 
+def _err(msg: str) -> None:
+    """Messages for serve go to stderr: on stdio, stdout belongs to the MCP protocol."""
+    print(msg, file=sys.stderr)
+
+
+def resolve_pack(ref: str, packs_dir: Path = Path("packs")) -> Path:
+    """A pack path, or a pack id looked up in ``packs_dir``."""
+    p = Path(ref)
+    if p.is_dir():
+        return p
+    candidate = packs_dir / ref
+    if candidate.is_dir():
+        return candidate
+    raise PackError(f"no pack at {ref!r} and no pack with that id in {packs_dir}/")
+
+
+def load_run_config(path: str | None) -> dict:
+    if not path:
+        return {}
+    import yaml
+
+    data = yaml.safe_load(Path(path).read_text()) or {}
+    if not isinstance(data, dict):
+        raise ValueError(f"{path}: run config must be a mapping")  # noqa: TRY004
+    unknown = set(data) - {"latency"}
+    if unknown:
+        raise ValueError(f"{path}: unknown run config sections {sorted(unknown)}")
+    return data
+
+
+def _cmd_serve(args: argparse.Namespace) -> int:
+    try:
+        from .agent_tools import IncidentWorld
+        from .latency import LatencyModel
+        from .mcp_server import build_server
+        from .transcript import TranscriptRecorder
+    except ImportError as e:
+        _err(
+            f"FAIL  bench serve needs the mcp and telemetry extras ({e.name} missing): "
+            'pip install "incident-replay-bench[mcp,telemetry]"'
+        )
+        return 2
+    try:
+        pack = load_pack(resolve_pack(args.pack))
+        config = load_run_config(args.config)
+        latency = (
+            LatencyModel.off()
+            if args.no_latency
+            else LatencyModel.from_config(config.get("latency"))
+        )
+    except (PackError, ValueError, OSError) as e:
+        _err(f"FAIL  {e}")
+        return 1
+    if args.transport == "http" and args.host not in {"127.0.0.1", "localhost", "::1"}:
+        _err(f"WARN  serving on {args.host}: anyone who can reach it can use this run")
+
+    world = IncidentWorld.open(pack, start_offset_minutes=args.start_offset, latency=latency)
+    recorder = None
+    try:
+        if args.transcript:
+            recorder = TranscriptRecorder(Path(args.transcript)).attach(world, __version__)
+        server = build_server(world)
+        where = "stdio" if args.transport == "stdio" else f"http://{args.host}:{args.port}/mcp"
+        _err(f"serving {pack.id} on {where}, clock starts {world.clock.now.isoformat()}")
+        if args.transport == "stdio":
+            server.run("stdio")
+        else:
+            server.run("streamable-http", host=args.host, port=args.port)
+    except KeyboardInterrupt:
+        pass
+    except FileExistsError as e:
+        _err(f"FAIL  transcript already exists: {e.filename}")
+        return 1
+    finally:
+        if recorder is not None and not recorder.ended:
+            recorder.end("diagnosis_submitted" if world.diagnosis else "stopped")
+        world.close()
+    return 0
+
+
 def _cmd_run(args: argparse.Namespace) -> int:
     print("bench run is not implemented yet (Sprint 3). See docs/SPRINTS.md.")
     return 2
@@ -56,6 +136,27 @@ def build_parser() -> argparse.ArgumentParser:
     i = pack_sub.add_parser("info", help="show a pack summary (never shows truth)")
     i.add_argument("path")
     i.set_defaults(func=_cmd_pack_info)
+
+    s = sub.add_parser(
+        "serve",
+        help="serve one pack to an agent over MCP (one server = one run)",
+        description="Serve one incident pack to an agent over MCP. The simulated clock starts "
+        "at t0 (plus any offset) and advances with each tool call. Never shows truth.",
+    )
+    s.add_argument("--pack", required=True, help="pack directory or pack id under packs/")
+    s.add_argument("--transport", choices=["stdio", "http"], default="stdio")
+    s.add_argument("--host", default="127.0.0.1", help="HTTP bind address (default loopback)")
+    s.add_argument("--port", type=int, default=8000)
+    s.add_argument(
+        "--start-offset",
+        type=float,
+        default=None,
+        help="minutes after t0 to start the clock (default: the manifest's)",
+    )
+    s.add_argument("--config", help="run config YAML (latency: ...); see docs/RUN-CONFIG.md")
+    s.add_argument("--no-latency", action="store_true", help="tool calls do not advance the clock")
+    s.add_argument("--transcript", help="write the run transcript (JSONL) to this new file")
+    s.set_defaults(func=_cmd_serve)
 
     r = sub.add_parser("run", help="replay a pack against an agent")
     r.add_argument("--pack", required=True)

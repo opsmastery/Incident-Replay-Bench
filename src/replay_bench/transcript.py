@@ -35,7 +35,14 @@ from .agent_tools import IncidentWorld, ToolCall, iso, jsonable
 TRANSCRIPT_VERSION = 1
 WALL_FIELDS = frozenset({"wall_ms", "wall_time"})
 END_REASONS = frozenset(
-    {"diagnosis_submitted", "timeout", "budget_exhausted", "agent_error", "harness_error"}
+    {
+        "diagnosis_submitted",
+        "timeout",
+        "budget_exhausted",
+        "agent_error",
+        "harness_error",
+        "stopped",
+    }
 )
 
 
@@ -62,6 +69,10 @@ class TranscriptRecorder:
             self._fh = self.path.open("x", encoding="utf-8")  # never overwrite a transcript
 
     # -- lifecycle ----------------------------------------------------------------------
+
+    @property
+    def ended(self) -> bool:
+        return self._ended
 
     def attach(self, world: IncidentWorld, harness_version: str = "0") -> TranscriptRecorder:
         if self._world is not None:

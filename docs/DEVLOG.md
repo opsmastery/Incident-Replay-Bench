@@ -14,6 +14,12 @@ PR: <link>
 
 ---
 
+## 2026-11-28 · IRB-205 · bench serve: stdio and streamable HTTP
+Plan: `bench serve --pack <path|id>` with stdio (default) or HTTP (loopback by default, warning otherwise), start offset, run config, no-latency, transcript; status to stderr so stdout stays protocol-only; transcript ends with diagnosis_submitted or stopped; `python -m replay_bench`. Tests launch real subprocesses over both transports.
+Result: CLI `serve`, `resolve_pack`, `load_run_config`, `__main__.py`, `TranscriptRecorder.ended`, new end reason `stopped`; AGENT-TOOLS gains a "Running the server" section with a Claude Desktop config. 292 tests.
+Left / follow-ups: the server process still reads truth.yaml via load_pack's validation (IRB-206). HTTP shares one world across sessions by design (one server = one run).
+PR: stacked on IRB-204
+
 ## 2026-11-28 · IRB-204 · Transcript recorder
 Plan: ToolCall carries the full result, clock_after and wall_ms; TranscriptRecorder listens to the world and writes JSONL (run_start, tool_call, usage, note, run_end), flushed per line, never overwriting; deterministic_view() drops wall fields; tool_calls() resolves evidence ids. Tests: order, continuity of simulated time, failed calls, usage, evidence resolution, determinism, no NaN, live writing, no truth.
 Result: `transcript.py`, `docs/TRANSCRIPT.md`. Full results are stored because evidence scoring (IRB-402) has to check what a cited call returned. 285 tests.
