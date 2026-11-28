@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
@@ -69,6 +69,11 @@ _ALL_COLUMNS = {c.name for cols in TABLES.values() for c in cols}
 def _check_column(column: str) -> None:
     if column not in _ALL_COLUMNS:
         raise ValueError(f"unknown telemetry column {column!r}")
+
+
+def _naive_utc(dt: datetime) -> datetime:
+    """Bind times as naive UTC: DuckDB needs pytz for tz-aware values on Python 3.10."""
+    return dt.astimezone(timezone.utc).replace(tzinfo=None) if dt.tzinfo else dt
 
 
 class TelemetryStore:
@@ -125,14 +130,18 @@ class TelemetryStore:
         clock_col = CLOCK_COLUMN[table]
         cols = [c.name for c in TABLES[table]]
         where = [f"{clock_col} >= ?", f"{clock_col} <= ?"]
-        params: list[Any] = [lo, hi]
+        params: list[Any] = [_naive_utc(lo), _naive_utc(hi)]
         for f in filters:
             where.append(f"({f.sql})")
             params.extend(f.params)
         tie_break = ", ".join(c.name for c in TABLES[table] if c.type != "map")
         order_sql = f"{order}, {tie_break}" if order else f"{clock_col}, {tie_break}"
+        select = ", ".join(
+            f"timezone('UTC', {c.name}) AS {c.name}" if c.type == "timestamp" else c.name
+            for c in TABLES[table]
+        )
         sql = (
-            f"SELECT {', '.join(cols)} FROM read_parquet(?) "
+            f"SELECT {select} FROM read_parquet(?) "
             f"WHERE {' AND '.join(where)} ORDER BY {order_sql} LIMIT ?"
         )
         rows = self._con.execute(sql, [str(path), *params, min(limit, MAX_ROWS)]).fetchall()
@@ -142,8 +151,11 @@ class TelemetryStore:
     def _row(table: str, cols: list[str], values: tuple) -> dict[str, Any]:
         out = dict(zip(cols, values))
         for c in TABLES[table]:
-            if c.type == "map" and out.get(c.name) is not None:
-                out[c.name] = dict(sorted(out[c.name].items()))
+            v = out.get(c.name)
+            if c.type == "map" and v is not None:
+                out[c.name] = dict(sorted(v.items()))
+            elif c.type == "timestamp" and v is not None:
+                out[c.name] = v.replace(tzinfo=timezone.utc)
         return out
 
     # -- public reads -----------------------------------------------------------------
