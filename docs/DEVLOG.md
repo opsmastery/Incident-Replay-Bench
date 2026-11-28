@@ -14,6 +14,12 @@ PR: <link>
 
 ---
 
+## 2026-11-28 · IRB-210 · search_past_incidents
+Plan: define the `incident_history/` entry format (Markdown + YAML front matter: date, title, optional services/severity); `history.py` parses and validates (date before t0, agent-visible so checked without truth); `IncidentWorld.search_past_incidents(query, service, limit)` with keyword scoring like runbooks, service filter, clock gate on `date`; MCP tool; two synthetic entries in the example pack (one a variant of this incident, matching `novelty: seen-before`). Tests: parsing errors, validator, ranking, ties newest first, limit cap, clock gate, entries never quote truth.
+Result: as planned. The format is additive and optional; no spec version bump. 370 tests.
+Left / follow-ups: IRB-211's leak scanner should also scan `incident_history/` text. IRB-414 (novelty breakdown) relies on pack authors tagging novelty against this folder; a later check could compare entry `services` with the root-cause component.
+PR: stacked on IRB-209
+
 ## 2026-11-28 · IRB-209 · request_approval mock tool
 Plan: `approvals.py` with `ApprovalScript` built from a new run config section `approvals:` (default response, reply delay, first-match rules on action substring and/or targets, optional note); `IncidentWorld.request_approval(action, targets, reason, reversible)` records an `ApprovalRequest` and returns `approval_id`, `status`, `message`; the reply delay advances the clock, scaled with latency. MCP tool, CLI `--config` wiring, script recorded in run_start. Tests: script parsing and errors, rule order, determinism, recording, bad requests, delay, transcript, closed investigation, default replies independent of truth.
 Result: as planned. The script lives in the run config, not the pack: truth is sealed, and an answer keyed to `action_policy` would hint at the cause. Default is `pending` for everything. 345 tests.

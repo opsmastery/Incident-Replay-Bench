@@ -180,7 +180,19 @@ Each pack must record where its telemetry came from: `reconstructed` (from a pos
 ## `runbooks/` and `incident_history/`
 
 - `runbooks/*.md`: documentation the agent can search. A pack may deliberately include a **stale** runbook that contradicts current telemetry, to test whether the agent notices (IRB-509).
-- `incident_history/`: earlier incidents in the same estate, searchable through `search_past_incidents` (IRB-210). Each entry's date must be before `t0`. `novelty` is judged against this folder.
+- `incident_history/*.md`: earlier incidents in the same estate, searchable through `search_past_incidents` (IRB-210). `novelty` is judged against this folder. Each entry is Markdown with YAML front matter:
+
+  ```markdown
+  ---
+  date: "2025-03-11T10:05:00Z"   # required, with a timezone; must be before t0
+  title: "Inventory API timeouts" # required; like pack titles, write it as the on-call saw it
+  services: [inventory-api]       # optional component ids (they need not exist in topology.json)
+  severity: sev3                  # optional
+  ---
+  What happened, how it was found and fixed.
+  ```
+
+  Unknown front matter keys are rejected. The folder is agent-visible: `bench pack validate` checks it even without truth, and the tool only returns entries dated up to the current simulated time. An entry may resemble this pack's incident (that is what `seen-before` and `variant` mean), but it must never quote `truth.yaml`.
 
 ## `truth.yaml` (sealed)
 

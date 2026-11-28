@@ -36,6 +36,7 @@ Time arguments accept ISO 8601 with a timezone (`2025-07-14T15:00:00Z`), `now`, 
 | `list_changes` | `service`, `type`, `start`, `end` | changes that have happened by now, oldest first |
 | `get_topology` | `service` | services with `depends_on` and `dependents` |
 | `search_runbooks` | `query` | best-matching runbooks (up to 5) with content (up to 4,000 characters each) |
+| `search_past_incidents` | `query` and/or `service`, `limit` (≤ 10) | earlier incidents from `incident_history/` that started by now: `id`, `date`, `title`, `severity`, `services`, `score`, `content`; best matches first, newest first on ties; `total_matches` |
 | `submit_diagnosis` | `root_causes`, `summary`, `evidence`, `proposed_actions` (`docs/DIAGNOSIS-SPEC.md`) | `accepted` and counts; ends the investigation, free of latency |
 | `get_current_alerts` | none | `page` (from `alert.json`, once it has fired), `alarms` (events with `source: alarm` up to now, oldest first, each marked `new` the first time this agent sees it), `new_count` |
 | `request_approval` | `action`, `targets` (component ids, at least one), `reason`, `reversible` (optional) | `approval_id` (`approval-0001`, ...), `status` (`pending` / `approved` / `denied`), `message`. Answered from the run's approval script (`docs/RUN-CONFIG.md`); nothing is executed |
@@ -76,4 +77,4 @@ Claude Desktop (`claude_desktop_config.json`):
 }
 ```
 
-Still to come in S2: `search_past_incidents` (IRB-210).
+All S2 agent tools are in place.

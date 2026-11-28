@@ -16,6 +16,7 @@ from typing import Any
 import yaml
 
 from .canary import canary_guid
+from .history import history_problems
 from .schema import schema_problems
 from .telemetry_layout import validate_telemetry
 
@@ -202,6 +203,13 @@ def validate_pack(path: str | Path, include_truth: bool = True) -> list[str]:
 
     if isinstance(manifest, dict):
         _check_canary(problems, "manifest.yaml", manifest)
+        t0 = None
+        if "t0" in manifest:
+            try:
+                t0 = parse_ts(manifest["t0"])
+            except (TypeError, ValueError):
+                t0 = None  # already reported
+        problems += history_problems(root, t0)
 
     if not include_truth:
         return problems

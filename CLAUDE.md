@@ -40,6 +40,7 @@ src/replay_bench/
   sealing.py      seal_truth(): audit hook so an agent-facing process can't open truth.yaml
   canary.py       training-data canary in manifest/truth; find_canaries() for agent output
   approvals.py    ApprovalScript: scripted replies for request_approval (from run config)
+  history.py      incident_history/ entries (front matter + Markdown) for search_past_incidents
   clock.py     SimulatedClock: hides anything stamped after clock.now
   scoring.py   rubric weights, root-cause set matching, pass@k / pass^k
   cli.py       `bench` entry point (argparse)
