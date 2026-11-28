@@ -31,12 +31,13 @@ src/replay_bench/
   promql.py    PromQL subset: SQL selection through the store, Prometheus semantics in Python
   logql.py     LogQL subset: stream selectors + line filters in SQL, count_over_time/rate
   traces.py    get_trace / search_traces / slowest_spans, gated on span end_time
+  latency.py   LatencyModel: each tool call advances the clock (configurable, seeded jitter)
   clock.py     SimulatedClock: hides anything stamped after clock.now
   scoring.py   rubric weights, root-cause set matching, pass@k / pass^k
   cli.py       `bench` entry point (argparse)
 packs/         incident packs; example-checkout-latency is synthetic
 tests/         pytest, one test file per module
-docs/          SPEC, SPRINTS, FEATURE-RESEARCH, PACK-SPEC, DIAGNOSIS-SPEC, QUERY-LANGUAGES, adr/, DEVLOG
+docs/          SPEC, SPRINTS, FEATURE-RESEARCH, PACK-SPEC, DIAGNOSIS-SPEC, QUERY-LANGUAGES, RUN-CONFIG, adr/, DEVLOG
 ```
 
 ## Invariants: never break these

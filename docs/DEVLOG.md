@@ -14,6 +14,12 @@ PR: <link>
 
 ---
 
+## 2026-11-28 · IRB-107 · Simulated tool latency
+Plan: LatencyModel with per-tool base cost plus row and time-range components, cap, global scale (0 = off) and optional seeded jitter; from_config for the run config's `latency:` section with strict keys; charge() advances the clock after the query runs. Acceptance: same seed + same calls give the same clock; tests for every knob.
+Result: `latency.py`, `docs/RUN-CONFIG.md` (defaults table and config example). Deterministic: seeded RNG, millisecond rounding. 212 tests.
+Left / follow-ups: the MCP server (IRB-201) calls `charge()` after each tool; IRB-306 records the latency config in the harness card. Defaults are a judgement call; tune them once real transcripts exist.
+PR: stacked on IRB-106
+
 ## 2026-11-28 · IRB-106 · Trace queries
 Plan: get_trace by id, search_traces by service/operation/status/min duration/attributes (newest first, summaries), slowest_spans in a window; all via store.spans so end_time gating applies; tests for partly visible traces. Acceptance: example pack's slowest checkout spans are pool waits; no unfinished span ever returned.
 Result: `traces.py`. Store gains `column_in()`, `column_at_least()` and a `newest_first` order on spans. Partly visible traces summarise only finished spans (`root_visible: false`); unknown and unfinished trace ids look the same, so nothing hints at future spans. 194 tests.
