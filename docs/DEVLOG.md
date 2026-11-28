@@ -14,6 +14,12 @@ PR: <link>
 
 ---
 
+## 2026-11-28 · IRB-009 + IRB-013 · PACK-SPEC v0 and truth additions
+Plan: write docs/PACK-SPEC.md covering every file, field and rule (sealed truth, clock, titles, root-cause sets, real-incident rules); fold in IRB-013 (truth: human_timeline, timeline, owner_team, action_policy; manifest: novelty); extend loader/validator and the example pack; tests for each new rule. Acceptance: example pack validates, spec matches validator.
+Result: PACK-SPEC.md v0. `Truth` gains HumanTimeline, TimelineEvent, ActionPolicy, owner_team (all optional, so old packs still load). Validator now checks novelty/entry_point/review enums, source (URL or `synthetic`) and `review` for real-incident packs, alert.json fields, id == directory name, human_timeline order, timeline timestamps. New `AGENT_VISIBLE_MANIFEST_FIELDS` + `agent_visible_manifest()`: only id/title/severity/t0 may reach an agent, because `tags` (e.g. `config-change`) can name the cause. 30 tests.
+Left / follow-ups: action_policy shape (max_blast_radius / reversible_actions / approval_required as lists of component ids and canonical phrasings) is my reading of the SPEC and needs human sign-off before packs are built. IRB-201 must use agent_visible_manifest(). Telemetry section waits for IRB-101.
+PR: stacked on IRB-008
+
 ## 2026-11-28 · IRB-008 · GitHub Actions CI
 Plan: harden the drafted workflow (format check, read-only token, concurrency, pip cache, no duplicate push+PR runs, timeout); add `NOTICE` (left over from IRB-007); add `tests/test_ci.py` so required checks can't drop out of the workflow. Acceptance: CI green on 3.10–3.13 for the PR.
 Result: `.github/workflows/ci.yml` runs ruff check, ruff format --check, pytest and `bench pack validate` on 3.10–3.13, on PRs and pushes to main; `NOTICE` added; 3 new tests.

@@ -16,6 +16,8 @@ bench pack validate packs/example-checkout-latency
 bench pack info packs/example-checkout-latency
 ```
 
+The pack format is specified in [docs/PACK-SPEC.md](docs/PACK-SPEC.md).
+
 ## Layout
 
 ```

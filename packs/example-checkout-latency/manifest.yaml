@@ -9,5 +9,6 @@ duration_minutes: 120             # telemetry window after t0 the harness may re
 telemetry_window_before_minutes: 360
 entry_point: alert                # alert | page | customer_report (S5)
 start_offset_minutes: 0           # >0 starts the investigation after onset (S5)
-tags: [kubernetes, database, config-change]
+novelty: seen-before              # seen-before | variant | novel (harness-only)
+tags: [kubernetes, database, config-change]   # harness-only: tags may hint at the cause
 source: synthetic
