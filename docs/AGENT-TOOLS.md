@@ -1,0 +1,37 @@
+# Agent tools
+
+What the agent under test sees: an MCP server named `observability` whose tools read like
+an ordinary observability stack (ADR 0002). The logic lives in plain Python in
+`src/replay_bench/agent_tools.py` (`IncidentWorld`); `src/replay_bench/mcp_server.py` only
+registers the tools (MCP Python SDK 2.x, `mcp` extra).
+
+Rules every tool follows:
+
+- **Clock-gated** (invariant 2): it runs at the current simulated time and reads only data
+  stamped at or before it. Times after now are clamped to now.
+- **Truth-free** (invariant 1): `agent_tools.py` never imports or calls `load_truth`, and
+  never opens `truth.yaml` (tests enforce both). Server instructions use only
+  `agent_visible_manifest()` fields.
+- **Latency**: after it runs, the clock advances by the tool's cost (`docs/RUN-CONFIG.md`).
+  Failed calls cost the base time too.
+- **Plain JSON**: timestamps are ISO 8601 `Z` strings; `NaN` and infinities are the
+  strings `"NaN"`, `"+Inf"`, `"-Inf"`. Every result includes `as_of`, the time the query
+  ran at.
+- **Errors** are MCP tool errors with a message the agent can act on (unsupported query
+  feature, bad time, unknown service).
+
+Time arguments accept ISO 8601 with a timezone (`2025-07-14T15:00:00Z`), `now`, or
+`now-30m`. A timestamp without a timezone is rejected.
+
+| Tool | Arguments | Returns |
+| --- | --- | --- |
+| `query_metrics` | `query` (PromQL), `time`, or `start` / `end` / `step` | `vector` / `scalar` (instant) or `matrix` (range); subset in `docs/QUERY-LANGUAGES.md` |
+| `search_logs` | `query` (LogQL), `start`, `end`, `limit` (≤ 5000), `direction`, `step` | `streams` for a log query; `vector` / `matrix` for `count_over_time` / `rate` |
+| `get_traces` | `trace_id`; or `service`, `operation`, `status`, `min_duration_ms`, `attributes`, `start`, `end`, `limit`, `slowest_spans` | one trace's finished spans, trace summaries, or the slowest spans |
+| `list_changes` | `service`, `type`, `start`, `end` | changes that have happened by now, oldest first |
+| `get_topology` | `service` | services with `depends_on` and `dependents` |
+| `search_runbooks` | `query` | best-matching runbooks (up to 5) with content (up to 4,000 characters each) |
+
+Still to come in S2: `get_current_alerts` (IRB-202), `submit_diagnosis` (IRB-203),
+`request_approval` (IRB-209), `search_past_incidents` (IRB-210); transports and
+`bench serve` (IRB-205).

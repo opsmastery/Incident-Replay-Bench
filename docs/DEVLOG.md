@@ -14,6 +14,12 @@ PR: <link>
 
 ---
 
+## 2026-11-28 · IRB-201 · Agent-facing MCP server
+Plan: IncidentWorld in plain Python (pack + clock + store + latency) with the six ADR tools; JSON-safe results with `as_of`; ToolError for agent mistakes; listeners hook for the transcript recorder; thin MCP layer (SDK 2.x MCPServer) registering the tools with ordinary-sounding descriptions. Tests: every tool, truth isolation (AST check, file-open guard, no truth text in results), clock gating, latency ordering, determinism, and an in-process MCP client.
+Result: `agent_tools.py`, `mcp_server.py`, `docs/AGENT-TOOLS.md`. `mcp` extra pinned to `>=2.3,<3` (MIT; 2.x renamed FastMCP to MCPServer) and added to the CI install so the server tests run. Timestamps without a timezone are rejected as agent input. 256 tests.
+Left / follow-ups: `load_pack()` runs `validate_pack()`, which reads truth.yaml, so the server process currently does read it at startup. IRB-206 needs an agent-only loader (validate in a separate step or process). Extend the IRB-108 property generator to the MCP tools. Transports and `bench serve` are IRB-205.
+PR: stacked on IRB-108
+
 ## 2026-11-28 · IRB-108 · Property tests: nothing after clock.now
 Plan: differential property test: for 7 clock times (before onset to past the window) run seeded random queries across every read path (PromQL instant/range, LogQL log/metric, traces, raw store reads) against the example pack and against a copy with all records after now deleted; results must be identical. Plus a direct timestamp check and a latency ordering check. No new dependency (Hypothesis is MPL-2.0, so seeded random instead).
 Result: `tests/test_clock_properties.py`, 15 tests, ~8s in CI (30 queries per clock time; `IRB_PROPERTY_QUERIES=300` locally passes in ~45s). Mutation check: making the store ignore the clock fails 6 tests; leaking only 30s of future data fails 4. 227 tests.

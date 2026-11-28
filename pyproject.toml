@@ -13,7 +13,7 @@ dependencies = [
 
 [project.optional-dependencies]
 telemetry = ["duckdb>=1.1", "pyarrow>=17"]
-mcp = ["mcp>=1.0"]
+mcp = ["mcp>=2.3,<3"]  # MIT; pinned to the 2.x API (ADR 0002)
 dev = ["pytest>=8", "ruff>=0.6"]
 
 [project.scripts]

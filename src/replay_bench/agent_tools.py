@@ -1,0 +1,425 @@
+"""The incident world as the agent sees it: plain-Python tools (IRB-201).
+
+Every agent-facing tool lives here, with no MCP dependency, so the transport layer
+(:mod:`replay_bench.mcp_server`) stays thin (ADR 0002). Each tool:
+
+1. runs at the current ``clock.now`` and only reads clock-gated data (invariant 2);
+2. never touches ``truth.yaml``: this module must not import or call ``load_truth``
+   (invariant 1, enforced by a test);
+3. returns plain JSON-safe data: timestamps as ISO 8601 ``Z`` strings, non-finite numbers
+   as the strings ``"NaN"``, ``"+Inf"``, ``"-Inf"`` (as the Prometheus HTTP API does);
+4. then advances the clock by its simulated latency (IRB-107).
+
+Each result carries ``as_of``: the simulated time the query ran at.
+
+Bad arguments raise :class:`ToolError` with a message meant for the agent.
+"""
+
+from __future__ import annotations
+
+import math
+import re
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from typing import Any
+
+from . import logql, promql, traces
+from .clock import SimulatedClock
+from .latency import LatencyModel
+from .pack import Pack, parse_ts
+from .store import TelemetryStore
+
+MAX_RUNBOOK_RESULTS = 5
+MAX_RUNBOOK_CHARS = 4_000
+
+
+class ToolError(ValueError):
+    """A tool call the agent made wrongly; the message is shown to the agent."""
+
+
+# -- time arguments ---------------------------------------------------------------------
+
+_RELATIVE = re.compile(r"now\s*(?:-\s*(?P<d>(?:\d+(?:ms|s|m|h|d|w))+))?")
+
+
+def parse_time(value: str | None, now: datetime) -> datetime | None:
+    """``None``, ``"now"``, ``"now-15m"`` or an ISO 8601 timestamp with a timezone."""
+    if value is None or value == "":
+        return None
+    text = value.strip()
+    m = _RELATIVE.fullmatch(text)
+    if m:
+        return now - (promql.parse_duration(m.group("d")) if m.group("d") else timedelta(0))
+    try:
+        dt = parse_ts(text)
+        if dt.tzinfo is None:
+            raise ValueError("no timezone")
+        return dt
+    except ValueError:
+        raise ToolError(
+            f"bad time {value!r}: use ISO 8601 with a timezone (2025-07-14T15:00:00Z), "
+            "'now' or 'now-30m'"
+        ) from None
+
+
+def parse_step(value: str | float | None) -> timedelta:
+    if value is None or value == "":
+        return timedelta(minutes=1)
+    if isinstance(value, (int, float)):
+        seconds = float(value)
+    else:
+        try:
+            return promql.parse_duration(value.strip())
+        except promql.PromQLError:
+            try:
+                seconds = float(value)
+            except ValueError:
+                raise ToolError(
+                    f"bad step {value!r}: use a duration like '1m' or seconds"
+                ) from None
+    if seconds <= 0:
+        raise ToolError("step must be positive")
+    return timedelta(seconds=seconds)
+
+
+# -- JSON-safe conversion ---------------------------------------------------------------
+
+
+def iso(dt: datetime) -> str:
+    dt = dt.astimezone(timezone.utc)
+    text = dt.isoformat(timespec="milliseconds" if dt.microsecond else "seconds")
+    return text.replace("+00:00", "Z")
+
+
+def jsonable(obj: Any) -> Any:
+    if isinstance(obj, datetime):
+        return iso(obj)
+    if isinstance(obj, float):
+        if math.isnan(obj):
+            return "NaN"
+        if math.isinf(obj):
+            return "+Inf" if obj > 0 else "-Inf"
+        return obj
+    if isinstance(obj, dict):
+        return {str(k): jsonable(v) for k, v in obj.items()}
+    if isinstance(obj, (list, tuple)):
+        return [jsonable(v) for v in obj]
+    return obj
+
+
+def _count_rows(result: Any) -> int:
+    """Rough result size for the latency model."""
+    if isinstance(result, dict):
+        if "values" in result and isinstance(result["values"], list):
+            return len(result["values"])
+        return sum(_count_rows(v) for v in result.values()) or 1
+    if isinstance(result, list):
+        return sum(_count_rows(v) for v in result) or len(result)
+    return 0
+
+
+# -- the world --------------------------------------------------------------------------
+
+
+@dataclass
+class ToolCall:
+    """What a tool did, for the transcript recorder (IRB-204)."""
+
+    tool: str
+    arguments: dict[str, Any]
+    asked_at: datetime
+    latency_seconds: float
+    result_rows: int
+    error: str | None = None
+
+
+@dataclass
+class IncidentWorld:
+    """One pack, one simulated clock, one latency model: the agent's view of the incident."""
+
+    pack: Pack
+    clock: SimulatedClock
+    latency: LatencyModel = field(default_factory=LatencyModel)
+    listeners: list[Callable[[ToolCall], None]] = field(default_factory=list)
+
+    def __post_init__(self) -> None:
+        self.store = TelemetryStore(self.pack, self.clock)
+        self._runbooks = _load_runbooks(Path(self.pack.path) / "runbooks")
+
+    @classmethod
+    def open(
+        cls,
+        pack: Pack,
+        start_offset_minutes: float | None = None,
+        latency: LatencyModel | None = None,
+    ) -> IncidentWorld:
+        offset = (
+            float(pack.manifest.get("start_offset_minutes", 0))
+            if start_offset_minutes is None
+            else start_offset_minutes
+        )
+        return cls(pack, SimulatedClock.starting_at(pack.t0, offset), latency or LatencyModel())
+
+    def close(self) -> None:
+        self.store.close()
+
+    def __enter__(self) -> IncidentWorld:  # noqa: PYI034
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        self.close()
+
+    # -- plumbing -----------------------------------------------------------------------
+
+    def _run(
+        self,
+        tool: str,
+        arguments: dict[str, Any],
+        fn: Callable[[datetime], Any],
+        span: Callable[[datetime], timedelta | None] = lambda now: None,
+    ) -> dict[str, Any]:
+        asked_at = self.clock.now
+        try:
+            result = fn(asked_at)
+        except ToolError as e:
+            self._finish(tool, arguments, asked_at, 0, str(e))
+            raise
+        except (promql.PromQLError, logql.LogQLError, traces.TraceQueryError, ValueError) as e:
+            self._finish(tool, arguments, asked_at, 0, str(e))
+            raise ToolError(str(e)) from None
+        rows = _count_rows(result)
+        out = {"as_of": iso(asked_at), **jsonable(result)}
+        self._finish(tool, arguments, asked_at, rows, None, span(asked_at))
+        return out
+
+    def _finish(
+        self,
+        tool: str,
+        arguments: dict[str, Any],
+        asked_at: datetime,
+        rows: int,
+        error: str | None,
+        span: timedelta | None = None,
+    ) -> None:
+        seconds = self.latency.charge(self.clock, tool, rows=rows, span=span)
+        call = ToolCall(tool, dict(arguments), asked_at, seconds, rows, error)
+        for listen in self.listeners:
+            listen(call)
+
+    # -- tools --------------------------------------------------------------------------
+
+    def query_metrics(
+        self,
+        query: str,
+        time: str | None = None,
+        start: str | None = None,
+        end: str | None = None,
+        step: str | float | None = None,
+    ) -> dict[str, Any]:
+        """PromQL. Instant query at ``time`` (default now), or a range query when ``start``
+        is given."""
+        args = {"query": query, "time": time, "start": start, "end": end, "step": step}
+
+        def run(now: datetime) -> Any:
+            s = parse_time(start, now)
+            if s is None:
+                return promql.instant_query(self.store, query, parse_time(time, now))
+            return promql.range_query(self.store, query, s, parse_time(end, now), parse_step(step))
+
+        return self._run("query_metrics", args, run, lambda now: _span(start, end, now))
+
+    def search_logs(
+        self,
+        query: str,
+        start: str | None = None,
+        end: str | None = None,
+        limit: int = logql.DEFAULT_LIMIT,
+        direction: str = "backward",
+        step: str | float | None = None,
+    ) -> dict[str, Any]:
+        """LogQL. A log query returns matching lines (newest first by default); a metric query
+        such as ``count_over_time(...[5m])`` returns an instant vector, or a range when
+        ``start`` is given."""
+        args = {
+            "query": query,
+            "start": start,
+            "end": end,
+            "limit": limit,
+            "direction": direction,
+            "step": step,
+        }
+
+        def run(now: datetime) -> Any:
+            node = logql.parse(query)
+            s, e = parse_time(start, now), parse_time(end, now)
+            if isinstance(node, logql.LogQuery):
+                return logql.log_query(self.store, query, s, e, int(limit), direction)
+            if s is None:
+                return logql.instant_query(self.store, query, e)
+            return logql.range_query(self.store, query, s, e, parse_step(step))
+
+        def span(now: datetime) -> timedelta | None:
+            return _span(start, end, now) or logql.DEFAULT_SINCE
+
+        return self._run("search_logs", args, run, span)
+
+    def get_traces(
+        self,
+        trace_id: str | None = None,
+        service: str | None = None,
+        operation: str | None = None,
+        status: str | None = None,
+        min_duration_ms: float | None = None,
+        attributes: dict[str, str] | None = None,
+        start: str | None = None,
+        end: str | None = None,
+        limit: int = 20,
+        slowest_spans: bool = False,
+    ) -> dict[str, Any]:
+        """One trace by ``trace_id``; otherwise search traces (newest first), or list the
+        slowest spans when ``slowest_spans`` is true."""
+        args = {
+            "trace_id": trace_id,
+            "service": service,
+            "operation": operation,
+            "status": status,
+            "min_duration_ms": min_duration_ms,
+            "attributes": attributes,
+            "start": start,
+            "end": end,
+            "limit": limit,
+            "slowest_spans": slowest_spans,
+        }
+
+        def run(now: datetime) -> Any:
+            if trace_id:
+                return traces.get_trace(self.store, trace_id)
+            s, e = parse_time(start, now), parse_time(end, now)
+            if slowest_spans:
+                return traces.slowest_spans(self.store, service, operation, status, s, e, limit)
+            return traces.search_traces(
+                self.store, service, operation, status, min_duration_ms, attributes, s, e, limit
+            )
+
+        return self._run("get_traces", args, run, lambda now: _span(start, end, now))
+
+    def list_changes(
+        self,
+        service: str | None = None,
+        type: str | None = None,
+        start: str | None = None,
+        end: str | None = None,
+    ) -> dict[str, Any]:
+        """Deploys, config and flag changes that have happened by now, oldest first."""
+        args = {"service": service, "type": type, "start": start, "end": end}
+
+        def run(now: datetime) -> Any:
+            lo, hi = self.store._bounds(parse_time(start, now), parse_time(end, now))
+            changes = []
+            for c in self.pack.changes:
+                ts = parse_ts(c["timestamp"])
+                if not lo <= ts <= hi:
+                    continue
+                if service is not None and c.get("service") != service:
+                    continue
+                if type is not None and c.get("type") != type:
+                    continue
+                changes.append({**c, "timestamp": ts})
+            changes.sort(key=lambda c: (c["timestamp"], c.get("service") or "", c["description"]))
+            return {"changes": changes, "count": len(changes)}
+
+        return self._run("list_changes", args, run)
+
+    def get_topology(self, service: str | None = None) -> dict[str, Any]:
+        """Services and their dependencies; with ``service``, just its neighbours."""
+        args = {"service": service}
+
+        def run(now: datetime) -> Any:
+            services = sorted(self.pack.topology.get("services", []), key=lambda s: s["name"])
+            dependents: dict[str, list[str]] = {}
+            for s in services:
+                for d in s.get("depends_on", []):
+                    dependents.setdefault(d, []).append(s["name"])
+            rows = [
+                {
+                    "name": s["name"],
+                    "depends_on": sorted(s.get("depends_on", [])),
+                    "dependents": sorted(dependents.get(s["name"], [])),
+                }
+                for s in services
+            ]
+            if service is None:
+                return {"services": rows}
+            match = [r for r in rows if r["name"] == service]
+            if not match:
+                names = ", ".join(r["name"] for r in rows)
+                raise ToolError(f"unknown service {service!r}; known services: {names}")
+            return {"services": match}
+
+        return self._run("get_topology", args, run)
+
+    def search_runbooks(self, query: str) -> dict[str, Any]:
+        """Keyword search over the team's runbooks; best matches first."""
+        args = {"query": query}
+
+        def run(now: datetime) -> Any:
+            terms = [t for t in re.findall(r"[a-z0-9_.\-]+", query.lower()) if len(t) > 1]
+            if not terms:
+                raise ToolError("query must contain at least one word")
+            scored = []
+            for name, text in self._runbooks:
+                low = text.lower()
+                score = sum(low.count(t) for t in terms) + 3 * sum(t in name.lower() for t in terms)
+                if score:
+                    scored.append((-score, name, text))
+            scored.sort()
+            results = []
+            for neg, name, text in scored[:MAX_RUNBOOK_RESULTS]:
+                truncated = len(text) > MAX_RUNBOOK_CHARS
+                results.append(
+                    {
+                        "path": f"runbooks/{name}",
+                        "title": _title(text, name),
+                        "score": -neg,
+                        "content": text[:MAX_RUNBOOK_CHARS],
+                        "truncated": truncated,
+                    }
+                )
+            return {"runbooks": results, "count": len(results)}
+
+        return self._run("search_runbooks", args, run)
+
+
+def _span(start: str | None, end: str | None, now: datetime) -> timedelta | None:
+    try:
+        s, e = parse_time(start, now), parse_time(end, now)
+    except ToolError:
+        return None
+    if s is None:
+        return None
+    return (e or now) - s
+
+
+def _load_runbooks(folder: Path) -> list[tuple[str, str]]:
+    if not folder.is_dir():
+        return []
+    return [(p.name, p.read_text()) for p in sorted(folder.glob("*.md")) if p.is_file()]
+
+
+def _title(text: str, fallback: str) -> str:
+    for line in text.splitlines():
+        if line.startswith("#"):
+            return line.lstrip("#").strip()
+    return fallback
+
+
+TOOL_NAMES = (
+    "query_metrics",
+    "search_logs",
+    "get_traces",
+    "list_changes",
+    "get_topology",
+    "search_runbooks",
+)
