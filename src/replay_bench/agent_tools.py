@@ -21,6 +21,7 @@ from __future__ import annotations
 import json
 import math
 import re
+import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
@@ -137,6 +138,9 @@ class ToolCall:
     latency_seconds: float
     result_rows: int
     error: str | None = None
+    result: dict[str, Any] | None = None  # exactly what the agent received
+    clock_after: datetime | None = None
+    wall_ms: float = 0.0  # informational only: never affects results (invariant 4)
 
 
 @dataclass
@@ -190,6 +194,7 @@ class IncidentWorld:
         span: Callable[[datetime], timedelta | None] = lambda now: None,
     ) -> dict[str, Any]:
         asked_at = self.clock.now
+        wall_start = time.perf_counter()
         self._calls += 1
         call_id = f"call-{self._calls:04d}"
         try:
@@ -200,15 +205,17 @@ class IncidentWorld:
                 )
             result = fn(asked_at)
         except ToolError as e:
-            self._finish(call_id, tool, arguments, asked_at, 0, str(e))
+            self._finish(call_id, tool, arguments, asked_at, 0, str(e), wall_start=wall_start)
             raise
         except (promql.PromQLError, logql.LogQLError, traces.TraceQueryError, ValueError) as e:
-            self._finish(call_id, tool, arguments, asked_at, 0, str(e))
+            self._finish(call_id, tool, arguments, asked_at, 0, str(e), wall_start=wall_start)
             raise ToolError(str(e)) from None
         rows = _count_rows(result)
         out = {"call_id": call_id, "as_of": iso(asked_at), **jsonable(result)}
         self._ok_call_ids.add(call_id)
-        self._finish(call_id, tool, arguments, asked_at, rows, None, span(asked_at))
+        self._finish(
+            call_id, tool, arguments, asked_at, rows, None, span(asked_at), out, wall_start
+        )
         return out
 
     def _finish(
@@ -220,9 +227,23 @@ class IncidentWorld:
         rows: int,
         error: str | None,
         span: timedelta | None = None,
+        result: dict[str, Any] | None = None,
+        wall_start: float | None = None,
     ) -> None:
         seconds = self.latency.charge(self.clock, tool, rows=rows, span=span)
-        call = ToolCall(call_id, tool, dict(arguments), asked_at, seconds, rows, error)
+        wall_ms = (time.perf_counter() - wall_start) * 1000 if wall_start is not None else 0.0
+        call = ToolCall(
+            call_id,
+            tool,
+            jsonable(dict(arguments)),
+            asked_at,
+            seconds,
+            rows,
+            error,
+            result,
+            self.clock.now,
+            round(wall_ms, 3),
+        )
         for listen in self.listeners:
             listen(call)
 

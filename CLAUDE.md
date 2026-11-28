@@ -34,12 +34,13 @@ src/replay_bench/
   latency.py   LatencyModel: each tool call advances the clock (configurable, seeded jitter)
   agent_tools.py  IncidentWorld: every agent-facing tool in plain Python; never loads truth
   mcp_server.py   thin MCP layer over agent_tools (MCP SDK 2.x)
+  transcript.py   TranscriptRecorder: JSONL record of every call; deterministic_view()
   clock.py     SimulatedClock: hides anything stamped after clock.now
   scoring.py   rubric weights, root-cause set matching, pass@k / pass^k
   cli.py       `bench` entry point (argparse)
 packs/         incident packs; example-checkout-latency is synthetic
 tests/         pytest, one test file per module
-docs/          SPEC, SPRINTS, FEATURE-RESEARCH, PACK-SPEC, DIAGNOSIS-SPEC, QUERY-LANGUAGES, RUN-CONFIG, AGENT-TOOLS, adr/, DEVLOG
+docs/          SPEC, SPRINTS, FEATURE-RESEARCH, PACK-SPEC, DIAGNOSIS-SPEC, QUERY-LANGUAGES, RUN-CONFIG, AGENT-TOOLS, TRANSCRIPT, adr/, DEVLOG
 ```
 
 ## Invariants: never break these

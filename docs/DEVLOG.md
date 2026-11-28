@@ -14,6 +14,12 @@ PR: <link>
 
 ---
 
+## 2026-11-28 · IRB-204 · Transcript recorder
+Plan: ToolCall carries the full result, clock_after and wall_ms; TranscriptRecorder listens to the world and writes JSONL (run_start, tool_call, usage, note, run_end), flushed per line, never overwriting; deterministic_view() drops wall fields; tool_calls() resolves evidence ids. Tests: order, continuity of simulated time, failed calls, usage, evidence resolution, determinism, no NaN, live writing, no truth.
+Result: `transcript.py`, `docs/TRANSCRIPT.md`. Full results are stored because evidence scoring (IRB-402) has to check what a cited call returned. 285 tests.
+Left / follow-ups: IRB-307 places transcripts under runs/<run-id>/; adapters (S3) call record_usage per turn; consider gzip for large runs.
+PR: stacked on IRB-203
+
 ## 2026-11-28 · IRB-203 · submit_diagnosis
 Plan: every tool result gets a `call_id` so evidence can cite it; submit_diagnosis validates with parse_diagnosis, rejects citations of unknown or failed calls, records the Diagnosis and closes the investigation; MCP input schema from TypedDicts that mirror diagnosis.schema.json (test keeps them in sync).
 Result: call ids (`call-0001`...) on every result and in ToolCall; `IncidentWorld.submit_diagnosis`, `.diagnosis`, `.diagnosis_submitted_at`; MCP tool with nested input schema; later calls and resubmission fail with "investigation is closed"; invalid submissions can be fixed and resubmitted; components not checked against topology (would steer the answer). DIAGNOSIS-SPEC and AGENT-TOOLS updated. 271 tests.
