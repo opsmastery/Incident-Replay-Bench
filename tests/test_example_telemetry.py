@@ -2,7 +2,7 @@
 
 import importlib.util
 import json
-from datetime import datetime, timezone
+from datetime import datetime
 from pathlib import Path
 
 import pytest
@@ -91,13 +91,15 @@ def test_red_herrings_leave_traces_in_logs():
 
 def test_checkout_errors_cluster_in_the_incident():
     rows = _q(
-        f"SELECT min(timestamp), max(timestamp), count(*) FROM '{TEL}/logs.parquet' "
+        # naive UTC out of DuckDB: tz-aware results need pytz on Python 3.10
+        "SELECT timezone('UTC', min(timestamp)), timezone('UTC', max(timestamp)), count(*) "
+        f"FROM '{TEL}/logs.parquet' "
         "WHERE body LIKE 'timed out waiting for connection%'"
     )[0]
     first, last, count = rows
     assert count > 20
-    assert first >= datetime(2025, 7, 14, 15, 20, tzinfo=timezone.utc)
-    assert last <= datetime(2025, 7, 14, 16, 15, tzinfo=timezone.utc)
+    assert first >= datetime(2025, 7, 14, 15, 20)
+    assert last <= datetime(2025, 7, 14, 16, 15)
 
 
 def test_slow_spans_are_pool_acquire():
