@@ -14,6 +14,12 @@ PR: <link>
 
 ---
 
+## 2026-11-28 · IRB-011 · Decision records
+Plan: docs/adr/ with index + template; ADRs for Python + DuckDB, MCP as agent interface, replay-only core; test that ADRs are numbered, have status and sections, and are indexed.
+Result: ADR 0001–0003 accepted (they record decisions already in SPEC.md). ADR 0004 (public packs use reconstructed telemetry with a provenance label; proposes IRB-109 generator and moving IRB-505 to S2) is **Proposed**, pending a human decision. tests/test_docs.py.
+Left / follow-ups: accept or reject ADR 0004 before IRB-501; if accepted, add IRB-109 to S1 and `telemetry_provenance` to PACK-SPEC with IRB-101.
+PR: stacked on IRB-014
+
 ## 2026-11-28 · IRB-014 · Diagnosis schema
 Plan: diagnosis.schema.json (agent-facing) + `replay_bench.diagnosis` dataclasses and parse/validate; confidence 0-1 required per root cause; each proposed action declares targets (scope), reversible, needs_approval; docs/DIAGNOSIS-SPEC.md; tests including a no-truth-leak check on the schema. Acceptance: tests pass, schema documented.
 Result: schema + module + docs. Root causes are ranked by list order. Evidence cites transcript tool-call ids (empty = uncited). Schema helpers moved from pack.py to `replay_bench.schema` (avoids namespace-package resource loading on 3.10). 57 tests.
