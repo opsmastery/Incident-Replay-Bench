@@ -11,7 +11,11 @@ Rules every tool follows:
   stamped at or before it. Times after now are clamped to now.
 - **Truth-free** (invariant 1): `agent_tools.py` never imports or calls `load_truth`, and
   never opens `truth.yaml` (tests enforce both). Server instructions use only
-  `agent_visible_manifest()` fields.
+  `agent_visible_manifest()` fields. `bench serve` loads the pack with
+  `load_pack_for_agent()` (validates and reads only agent-visible files) and then calls
+  `seal_truth()`, an audit hook that makes any attempt to open `truth.yaml` in that process
+  fail, by any path or symlink. The server works with `truth.yaml` unreadable or absent.
+  Run `bench pack validate` separately for full validation.
 - **Latency**: after it runs, the clock advances by the tool's cost (`docs/RUN-CONFIG.md`).
   Failed calls cost the base time too.
 - **Plain JSON**: timestamps are ISO 8601 `Z` strings; `NaN` and infinities are the

@@ -23,7 +23,8 @@ bench serve --pack example-checkout-latency   # agent-facing MCP server (stdio)
 
 ```
 src/replay_bench/
-  pack.py      pack loading/validation; load_truth() is for the scorer ONLY
+  pack.py      pack loading/validation; load_truth() is for the scorer ONLY;
+               agent-facing code uses load_pack_for_agent() (never opens truth.yaml)
   schema.py    loads the shipped JSON Schemas; schema_problems() for located errors
   schemas/     JSON Schemas: manifest, truth, diagnosis (shipped in the wheel)
   diagnosis.py the agent's structured final answer (parse/validate)
@@ -36,6 +37,7 @@ src/replay_bench/
   agent_tools.py  IncidentWorld: every agent-facing tool in plain Python; never loads truth
   mcp_server.py   thin MCP layer over agent_tools (MCP SDK 2.x)
   transcript.py   TranscriptRecorder: JSONL record of every call; deterministic_view()
+  sealing.py      seal_truth(): audit hook so an agent-facing process can't open truth.yaml
   clock.py     SimulatedClock: hides anything stamped after clock.now
   scoring.py   rubric weights, root-cause set matching, pass@k / pass^k
   cli.py       `bench` entry point (argparse)

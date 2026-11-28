@@ -37,7 +37,7 @@ Visibility is one of the two rules that protect results. The other is the simula
 
 | Content | Who can see it |
 | --- | --- |
-| `truth.yaml` | **Scorer only.** No agent-facing surface (MCP tools, tool results, `bench pack info`, logs shown to the agent) may read or echo it. Code loads it only through `load_truth()`. |
+| `truth.yaml` | **Scorer only.** No agent-facing surface (MCP tools, tool results, `bench pack info`, logs shown to the agent) may read or echo it. Code loads it only through `load_truth()`. The agent-facing server never opens it: it loads packs with `load_pack_for_agent()` and seals the file (IRB-206). |
 | `manifest.yaml`: `id`, `title`, `severity`, `t0` | Agent (listed in `AGENT_VISIBLE_MANIFEST_FIELDS`) |
 | `manifest.yaml`: every other field | **Harness only.** `difficulty`, `novelty`, `tags`, `source`, `review` and the timing knobs can hint at the cause or at how the pack is scored. Use `agent_visible_manifest()` before showing manifest data to an agent. |
 | `alert.json`, `changes.json`, `topology.json`, `telemetry/`, `runbooks/`, `incident_history/` | Agent, through tools, **filtered by the simulated clock**: nothing stamped after the current simulated time is returned. |

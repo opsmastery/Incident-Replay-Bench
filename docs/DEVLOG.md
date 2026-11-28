@@ -14,6 +14,12 @@ PR: <link>
 
 ---
 
+## 2026-11-28 · IRB-206 · Truth isolation: the server process cannot read truth.yaml
+Plan: closes the gap from IRB-201: `validate_pack(include_truth=False)` and `load_pack_for_agent()` never touch truth.yaml; `seal_truth()` adds an audit hook refusing any open of truth.yaml (any API, relative path or symlink); `bench serve` uses both, sealing as the last setup step. Tests: loader spy, subprocess seal script (7 ways to open), end-to-end sessions with truth sealed, chmod 000, and deleted; source check on _cmd_serve.
+Result: `sealing.py`, pack.py agent loader, cli serve wiring; AGENT-TOOLS, PACK-SPEC, CLAUDE.md updated. Mutation check: a get_topology that reads truth.yaml fails the sealed end-to-end test. 301 tests.
+Left / follow-ups: the operator MCP (IRB-701) must never seal (it validates full packs) and must stay a separate process (IRB-702).
+PR: stacked on IRB-205
+
 ## 2026-11-28 · IRB-205 · bench serve: stdio and streamable HTTP
 Plan: `bench serve --pack <path|id>` with stdio (default) or HTTP (loopback by default, warning otherwise), start offset, run config, no-latency, transcript; status to stderr so stdout stays protocol-only; transcript ends with diagnosis_submitted or stopped; `python -m replay_bench`. Tests launch real subprocesses over both transports.
 Result: CLI `serve`, `resolve_pack`, `load_run_config`, `__main__.py`, `TranscriptRecorder.ended`, new end reason `stopped`; AGENT-TOOLS gains a "Running the server" section with a Claude Desktop config. 292 tests.

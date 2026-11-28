@@ -64,7 +64,7 @@ Goal: any MCP client can investigate a pack, and everything it does is recorded.
 - [x] IRB-203 `submit_diagnosis` tool: structured final answer (root causes, confidence, evidence refs, proposed actions, summary) (1d)
 - [x] IRB-204 Transcript recorder: every tool call, arguments, result size, simulated time, wall time, tokens if reported (1d)
 - [x] IRB-205 Transport: stdio and streamable HTTP; `bench serve --pack <id>` (0.5d)
-- [ ] IRB-206 Truth isolation test: the server process cannot read `truth.yaml` (0.5d)
+- [x] IRB-206 Truth isolation test: the server process cannot read `truth.yaml` (0.5d)
 - [ ] IRB-207 Manual test with Claude Desktop against the example pack; record a demo (0.5d)
 - [ ] IRB-208 Canary string in every public pack so training-data leaks can be detected (0.25d)
 - [ ] IRB-209 `request_approval` mock tool: records what the agent asked to do and why; returns a scripted response (pending / approved / denied) (0.5d)

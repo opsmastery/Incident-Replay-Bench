@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 
 from . import PACK_SPEC_VERSION, __version__
-from .pack import PackError, load_pack, validate_pack
+from .pack import PackError, load_pack, load_pack_for_agent, validate_pack
 from .telemetry_layout import parquet_checks_available
 
 
@@ -81,7 +81,9 @@ def _cmd_serve(args: argparse.Namespace) -> int:
         )
         return 2
     try:
-        pack = load_pack(resolve_pack(args.pack))
+        # Read and validate only agent-visible files, then seal truth for the rest of the
+        # process: the server must never be able to read truth.yaml (invariant 1, IRB-206).
+        pack = load_pack_for_agent(resolve_pack(args.pack))
         config = load_run_config(args.config)
         latency = (
             LatencyModel.off()
@@ -94,12 +96,15 @@ def _cmd_serve(args: argparse.Namespace) -> int:
     if args.transport == "http" and args.host not in {"127.0.0.1", "localhost", "::1"}:
         _err(f"WARN  serving on {args.host}: anyone who can reach it can use this run")
 
+    from .sealing import seal_truth
+
     world = IncidentWorld.open(pack, start_offset_minutes=args.start_offset, latency=latency)
     recorder = None
     try:
         if args.transcript:
             recorder = TranscriptRecorder(Path(args.transcript)).attach(world, __version__)
         server = build_server(world)
+        seal_truth()  # last setup step; irreversible for this process
         where = "stdio" if args.transport == "stdio" else f"http://{args.host}:{args.port}/mcp"
         _err(f"serving {pack.id} on {where}, clock starts {world.clock.now.isoformat()}")
         if args.transport == "stdio":
