@@ -14,6 +14,12 @@ PR: <link>
 
 ---
 
+## 2026-11-28 · IRB-108 · Property tests: nothing after clock.now
+Plan: differential property test: for 7 clock times (before onset to past the window) run seeded random queries across every read path (PromQL instant/range, LogQL log/metric, traces, raw store reads) against the example pack and against a copy with all records after now deleted; results must be identical. Plus a direct timestamp check and a latency ordering check. No new dependency (Hypothesis is MPL-2.0, so seeded random instead).
+Result: `tests/test_clock_properties.py`, 15 tests, ~8s in CI (30 queries per clock time; `IRB_PROPERTY_QUERIES=300` locally passes in ~45s). Mutation check: making the store ignore the clock fails 6 tests; leaking only 30s of future data fails 4. 227 tests.
+Left / follow-ups: extend the generator when IRB-201 adds MCP tools, so every agent-facing tool is covered by the same property.
+PR: stacked on IRB-107
+
 ## 2026-11-28 · IRB-107 · Simulated tool latency
 Plan: LatencyModel with per-tool base cost plus row and time-range components, cap, global scale (0 = off) and optional seeded jitter; from_config for the run config's `latency:` section with strict keys; charge() advances the clock after the query runs. Acceptance: same seed + same calls give the same clock; tests for every knob.
 Result: `latency.py`, `docs/RUN-CONFIG.md` (defaults table and config example). Deterministic: seeded RNG, millisecond rounding. 212 tests.
