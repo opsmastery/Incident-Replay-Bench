@@ -5,7 +5,8 @@ from pathlib import Path
 import pytest
 from jsonschema import Draft202012Validator
 
-from replay_bench.pack import schema, validate_pack
+from replay_bench.pack import validate_pack
+from replay_bench.schema import schema
 
 ROOT = Path(__file__).parent.parent
 EXAMPLE = ROOT / "packs" / "example-checkout-latency"

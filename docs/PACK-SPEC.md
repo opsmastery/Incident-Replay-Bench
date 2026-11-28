@@ -6,7 +6,7 @@ An **incident pack** is a directory that freezes one past incident. Everything i
 
 `bench pack validate <path>` checks a pack against this spec in two layers:
 
-1. **JSON Schemas** (Draft 2020-12) for structure, types and allowed values: [`manifest.schema.json`](../src/replay_bench/schemas/manifest.schema.json) and [`truth.schema.json`](../src/replay_bench/schemas/truth.schema.json). They ship with the package, so other tools can use them too: `replay_bench.pack.schema("manifest")`. Unknown fields are errors, so typos don't slip through.
+1. **JSON Schemas** (Draft 2020-12) for structure, types and allowed values: [`manifest.schema.json`](../src/replay_bench/schemas/manifest.schema.json) and [`truth.schema.json`](../src/replay_bench/schemas/truth.schema.json). They ship with the package, so other tools can use them too: `replay_bench.schema.schema("manifest")`. Unknown fields are errors, so typos don't slip through.
 2. **Cross-field rules in code**: timestamps parse, `human_timeline` is in order, `id` matches the directory name, and real-incident packs have a URL `source` and a `review` state.
 
 Where this document and the validator disagree, this document is the intent, and the validator has a bug. A test fails if a manifest or truth field is in the schema but missing from the tables below.

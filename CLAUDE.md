@@ -23,13 +23,15 @@ bench pack validate packs/example-checkout-latency
 ```
 src/replay_bench/
   pack.py      pack loading/validation; load_truth() is for the scorer ONLY
-  schemas/     JSON Schemas for manifest.yaml and truth.yaml (shipped in the wheel)
+  schema.py    loads the shipped JSON Schemas; schema_problems() for located errors
+  schemas/     JSON Schemas: manifest, truth, diagnosis (shipped in the wheel)
+  diagnosis.py the agent's structured final answer (parse/validate)
   clock.py     SimulatedClock: hides anything stamped after clock.now
   scoring.py   rubric weights, root-cause set matching, pass@k / pass^k
   cli.py       `bench` entry point (argparse)
 packs/         incident packs; example-checkout-latency is synthetic
 tests/         pytest, one test file per module
-docs/          SPEC, SPRINTS, FEATURE-RESEARCH, PACK-SPEC (when written), adr/, DEVLOG
+docs/          SPEC, SPRINTS, FEATURE-RESEARCH, PACK-SPEC, DIAGNOSIS-SPEC, adr/, DEVLOG
 ```
 
 ## Invariants: never break these

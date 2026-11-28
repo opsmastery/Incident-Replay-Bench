@@ -14,6 +14,12 @@ PR: <link>
 
 ---
 
+## 2026-11-28 · IRB-014 · Diagnosis schema
+Plan: diagnosis.schema.json (agent-facing) + `replay_bench.diagnosis` dataclasses and parse/validate; confidence 0-1 required per root cause; each proposed action declares targets (scope), reversible, needs_approval; docs/DIAGNOSIS-SPEC.md; tests including a no-truth-leak check on the schema. Acceptance: tests pass, schema documented.
+Result: schema + module + docs. Root causes are ranked by list order. Evidence cites transcript tool-call ids (empty = uncited). Schema helpers moved from pack.py to `replay_bench.schema` (avoids namespace-package resource loading on 3.10). 57 tests.
+Left / follow-ups: tool-call id format is fixed by the transcript recorder (IRB-204); IRB-203 publishes this schema as submit_diagnosis input.
+PR: stacked on IRB-010
+
 ## 2026-11-28 · IRB-010 · JSON Schema for manifest and truth
 Plan: Draft 2020-12 schemas for manifest.yaml and truth.yaml in src/replay_bench/schemas/ (shipped in the wheel); validate_pack uses them for structure/types/enums and keeps cross-field rules in code; tests for schema validity, error locations, unknown fields, YAML timestamps, determinism, and PACK-SPEC/schema sync. Acceptance: example pack valid, all old tests pass.
 Result: jsonschema (MIT) added as a core dependency. Hand-written enum/required checks replaced by the schemas; errors read `truth.yaml: root_causes[0] missing field 'component'` and are sorted. Unknown fields are now errors. `schema(name)` exposes the schemas. Verified both JSON files are in the built wheel. 42 tests.
