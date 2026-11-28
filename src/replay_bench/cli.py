@@ -96,6 +96,60 @@ def _cmd_scenario_render(args: argparse.Namespace) -> int:
     return 0
 
 
+def _lab_injector(args: argparse.Namespace):
+    from .lab.config import LabConfig
+    from .lab.injector import FaultInjector
+
+    config = LabConfig.load(args.config)
+    return FaultInjector(config, dry_run=not args.execute, record_path=args.record)
+
+
+def _print_actions(actions, execute: bool) -> None:
+    for a in actions:
+        what = " ".join(a.command) if a.command else (a.request or {}).get("url", "")
+        print(f"{a.outcome.upper():8}{a.description}" + (f"   [{what}]" if what else ""))
+    if not execute:
+        print("NOTE  dry run: nothing was changed; add --execute to act on the lab")
+
+
+def _cmd_lab_inject(args: argparse.Namespace) -> int:
+    from .lab.config import LabConfigError
+    from .lab.injector import LabError
+    from .scenario import ScenarioError, load_scenario
+
+    try:
+        scenario = load_scenario(args.scenario)
+        inj = _lab_injector(args)
+        if args.decoy is None:
+            result = inj.inject_fault(scenario)
+        else:
+            if not 0 <= args.decoy < len(scenario.decoys):
+                raise ScenarioError(f"scenario has {len(scenario.decoys)} decoys")
+            result = inj.apply_decoy(scenario.decoys[args.decoy])
+    except (ScenarioError, LabConfigError, LabError, OSError) as e:
+        print(f"FAIL  {e}")
+        return 1
+    _print_actions(result.actions, args.execute)
+    return 0
+
+
+def _cmd_lab_undo(args: argparse.Namespace) -> int:
+    from .lab.config import LabConfigError
+    from .lab.injector import LabError
+
+    try:
+        inj = _lab_injector(args)
+        source = args.from_record
+        actions = inj.undo_record(source)
+    except (LabConfigError, LabError, OSError, ValueError) as e:
+        print(f"FAIL  {e}")
+        return 1
+    _print_actions(actions, args.execute)
+    if not actions:
+        print("OK    nothing to undo")
+    return 0
+
+
 def _err(msg: str) -> None:
     """Messages for serve go to stderr: on stdio, stdout belongs to the MCP protocol."""
     print(msg, file=sys.stderr)
@@ -233,6 +287,25 @@ def build_parser() -> argparse.ArgumentParser:
     sr.add_argument("--pack-id", help="pack id (default: the --out folder name)")
     sr.add_argument("--canary-guid", help="canary GUID (default: a fresh one)")
     sr.set_defaults(func=_cmd_scenario_render)
+
+    li = lab_sub.add_parser(
+        "inject",
+        help="inject a scenario's fault (or one decoy) into the lab now",
+        description="Plans by default; --execute acts. Only containers in the configured "
+        "Compose project are touched. Changes are written as Grafana annotations.",
+    )
+    li.add_argument("scenario")
+    li.add_argument("--config", required=True, help="lab config YAML (docs/LAB-SCENARIOS.md)")
+    li.add_argument("--decoy", type=int, help="apply decoy N instead of the fault")
+    li.add_argument("--execute", action="store_true", help="act on the lab (default: plan)")
+    li.add_argument("--record", help="append every action to this JSONL run record")
+    li.set_defaults(func=_cmd_lab_inject)
+    lu = lab_sub.add_parser("undo", help="undo the completed actions in a run record")
+    lu.add_argument("--config", required=True)
+    lu.add_argument("--from-record", required=True, help="run record to undo")
+    lu.add_argument("--execute", action="store_true", help="act on the lab (default: plan)")
+    lu.add_argument("--record", help="append the undo actions to this run record")
+    lu.set_defaults(func=_cmd_lab_undo)
 
     s = sub.add_parser(
         "serve",

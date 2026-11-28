@@ -14,6 +14,12 @@ PR: <link>
 
 ---
 
+## 2026-11-28 · IRB-603 · Fault injector
+Plan: `replay_bench.lab` package: `LabConfig` (one Compose project; credentials env only) and `FaultInjector` with injectable runner/HTTP/clock: flag faults via the flagd file, Docker stop/pause/restart/cpu/memory limits, config redeploy via a Compose override; decoys; Grafana annotations for changes only; dry run; JSONL run record; undo (in process and from a record). CLI `bench lab inject|undo`, plan by default, `--execute` to act. Tests with a fake Docker that also lists other projects' containers, and a fake Grafana.
+Result: as planned. Nothing ran against real Docker or Grafana: verified with fakes only. A fault without a change-log entry is deliberately not annotated (capture would otherwise put it in changes.json). 445 tests.
+Left / follow-ups: verify against a real lab once IRB-601 is approved. Grafana annotation API, flagd file layout and `docker update` flags follow their docs but are untested live. IRB-605 adds the timing loop; IRB-701 wraps inject/undo as operator MCP tools.
+PR: stacked on IRB-602
+
 ## 2026-11-28 · IRB-602 · Seed scenario format
 Plan: scenario YAML + JSON Schema (fault kinds flag/docker/config, timing, decoys, symptom with manifestation check, truth fields); `scenario.py` validates (kind rules, decoy window, agent-visible symptom text may not name the fault flag, target or cause keywords) and renders manifest/alert/changes/truth for one seeding; `bench lab scenario validate|render`; manifest gains `telemetry_provenance`, `source: lab`. Example scenario in `lab/scenarios/`. Tests: format errors, title rules, rendering, determinism, rendered pack validates and doesn't quote truth, CLI.
 Result: as planned. Took IRB-602 before IRB-601: it's pure code, while 601 needs the multi-GB OpenTelemetry Demo pulled onto the user's machine to verify. Truth `trigger` records what was really injected plus what the change log shows (its wording can be a cover story). Generated timeline entries are terse so truth never copies agent-visible text (the leak scanner caught this). `telemetry_provenance` is required for lab and real-incident packs, optional for synthetic; the example pack is `reconstructed`. 422 tests.

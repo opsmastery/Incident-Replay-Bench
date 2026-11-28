@@ -43,6 +43,7 @@ src/replay_bench/
   history.py      incident_history/ entries (front matter + Markdown) for search_past_incidents
   leaks.py        leak scanner for `bench pack validate` (reads truth: harness-side only)
   scenario.py     lab seed scenarios: validate, render truth/changes/alert/manifest
+  lab/            operator-side lab tooling (never imported by bench serve): config, injector
   clock.py     SimulatedClock: hides anything stamped after clock.now
   scoring.py   rubric weights, root-cause set matching, pass@k / pass^k
   cli.py       `bench` entry point (argparse)
