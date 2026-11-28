@@ -65,6 +65,37 @@ def _cmd_pack_canary(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_scenario_validate(args: argparse.Namespace) -> int:
+    from .scenario import ScenarioError, load_scenario
+
+    failed = 0
+    for path in args.paths:
+        try:
+            load_scenario(path)
+        except (ScenarioError, OSError) as e:
+            print(f"FAIL  {path}: {e}")
+            failed += 1
+        else:
+            print(f"OK    {path}")
+    return 1 if failed else 0
+
+
+def _cmd_scenario_render(args: argparse.Namespace) -> int:
+    from .scenario import ScenarioError, load_scenario, render, write_rendered
+
+    try:
+        scenario = load_scenario(args.path)
+        pack_id = args.pack_id or Path(args.out).name
+        files = render(scenario, args.fault_at, args.alert_at, pack_id, args.canary_guid)
+        out = write_rendered(files, args.out)
+    except (ScenarioError, OSError) as e:
+        print(f"FAIL  {e}")
+        return 1
+    print(f"OK    wrote {', '.join(files)} to {out}")
+    print("NOTE  add topology.json and telemetry with `bench pack capture` (IRB-604)")
+    return 0
+
+
 def _err(msg: str) -> None:
     """Messages for serve go to stderr: on stdio, stdout belongs to the MCP protocol."""
     print(msg, file=sys.stderr)
@@ -181,6 +212,27 @@ def build_parser() -> argparse.ArgumentParser:
     c.add_argument("path")
     c.add_argument("--guid", help="use this GUID instead of a fresh one")
     c.set_defaults(func=_cmd_pack_canary)
+
+    lab = sub.add_parser("lab", help="incident lab: seed scenarios (ADR 0005)")
+    lab_sub = lab.add_subparsers(dest="lab_command", required=True)
+    sc = lab_sub.add_parser("scenario", help="work with seed scenarios")
+    sc_sub = sc.add_subparsers(dest="scenario_command", required=True)
+    sv = sc_sub.add_parser("validate", help="check scenario files against the format")
+    sv.add_argument("paths", nargs="+")
+    sv.set_defaults(func=_cmd_scenario_validate)
+    sr = sc_sub.add_parser(
+        "render",
+        help="write manifest, alert, changes and truth for one seeding of a scenario",
+        description="Render the pack files a seeding produced. Truth comes from the scenario "
+        "(known by construction); telemetry and topology come from capture.",
+    )
+    sr.add_argument("path")
+    sr.add_argument("--fault-at", required=True, help="when the fault went in (ISO 8601)")
+    sr.add_argument("--alert-at", required=True, help="when the alert fired; becomes t0")
+    sr.add_argument("--out", required=True, help="new pack folder")
+    sr.add_argument("--pack-id", help="pack id (default: the --out folder name)")
+    sr.add_argument("--canary-guid", help="canary GUID (default: a fresh one)")
+    sr.set_defaults(func=_cmd_scenario_render)
 
     s = sub.add_parser(
         "serve",

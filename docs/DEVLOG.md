@@ -14,6 +14,12 @@ PR: <link>
 
 ---
 
+## 2026-11-28 · IRB-602 · Seed scenario format
+Plan: scenario YAML + JSON Schema (fault kinds flag/docker/config, timing, decoys, symptom with manifestation check, truth fields); `scenario.py` validates (kind rules, decoy window, agent-visible symptom text may not name the fault flag, target or cause keywords) and renders manifest/alert/changes/truth for one seeding; `bench lab scenario validate|render`; manifest gains `telemetry_provenance`, `source: lab`. Example scenario in `lab/scenarios/`. Tests: format errors, title rules, rendering, determinism, rendered pack validates and doesn't quote truth, CLI.
+Result: as planned. Took IRB-602 before IRB-601: it's pure code, while 601 needs the multi-GB OpenTelemetry Demo pulled onto the user's machine to verify. Truth `trigger` records what was really injected plus what the change log shows (its wording can be a cover story). Generated timeline entries are terse so truth never copies agent-visible text (the leak scanner caught this). `telemetry_provenance` is required for lab and real-incident packs, optional for synthetic; the example pack is `reconstructed`. 422 tests.
+Left / follow-ups: the example scenario's OTel Demo names, flag and PromQL check are unverified until IRB-601/605/606 run against a real lab. IRB-601 needs a go-ahead to pull the demo images (several GB).
+PR: stacked on IRB-211
+
 ## 2026-11-28 · IRB-211 · Pack leak scanner
 Plan: `leaks.py` scans agent-visible text units (title, alert, changes, runbook and history lines, event messages, distinct log bodies) with two rules: `quotes-truth` (failure mode or accepted phrasing verbatim, or an 8-word run of truth text) and `names-cause` (root-cause component plus a cause keyword in one unit). Warnings only; manifest `leak_allowlist` (location with `*` wildcard, optional text filter, required reason); unused entries reported. `bench pack validate` prints WARN/NOTE lines, exit code unchanged. Tests: each rule and source, allowlist matching, schema, CLI, scanner never imported by agent-facing code.
 Result: as planned. The example pack has four genuine-evidence findings (the trigger change, its revert, the config-reload log, the pool-timeout log), each allowlisted with a reason. 389 tests.

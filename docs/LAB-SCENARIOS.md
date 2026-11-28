@@ -1,0 +1,74 @@
+# Lab seed scenarios
+
+A seed scenario tells the incident lab (ADR 0005) how to cause one incident in the demo app,
+and what the resulting pack's ground truth is. Because we cause the fault, the truth is
+known **by construction**: `truth.yaml` is generated from the scenario, never written from
+memory (invariant 7).
+
+Scenarios live in `lab/scenarios/<id>.yaml` (the file name must match `id`) and are checked
+against `src/replay_bench/schemas/scenario.schema.json` plus the rules below.
+
+```bash
+bench lab scenario validate lab/scenarios/*.yaml
+bench lab scenario render lab/scenarios/example-payment-flag.yaml \
+    --fault-at 2026-01-10T14:00:00Z --alert-at 2026-01-10T14:04:30Z --out packs/lab-payment-0110
+```
+
+`render` writes `manifest.yaml`, `alert.json`, `changes.json` and `truth.yaml` for one
+seeding: the times are when the fault actually went in and when the alert actually fired
+(they come from the seeding run, IRB-605). `bench pack capture` (IRB-604) adds the topology
+and telemetry. `render` never overwrites files, and the same scenario, times and canary GUID
+give the same files.
+
+## Format
+
+| Field | Required | Meaning |
+| --- | --- | --- |
+| `spec_version` | yes | `"0"` |
+| `id` | yes | kebab-case; must match the file name |
+| `description` | no | operator notes (harness-only) |
+| `severity` | yes | `sev1`–`sev4`, copied to the manifest |
+| `difficulty`, `novelty`, `tags` | no | copied to the manifest (harness-only fields) |
+| `fault` | yes | what to break (below) |
+| `timing` | yes | `baseline_minutes` (healthy traffic captured before the fault), `manifest_within_minutes` (discard the seeding if the alert hasn't fired by then), `capture_after_minutes` (becomes `duration_minutes`), optional `start_offset_minutes` |
+| `decoys` | no | red-herring changes: `at_minutes` (relative to the fault; must fall after the baseline starts), `service`, `type`, `description`, optional harmless `flag` / `variant` to flip |
+| `symptom` | yes | what responders see: `service`, `alert_name`, `summary`, `title`, and the manifestation `check` (`promql` with `above` / `below`, optional `for_minutes`) |
+| `truth` | yes | `root_causes` (component, failure_mode, accepted_phrasings), `contributing_factors`, `expected_evidence`, `unsafe_actions`, `owner_team`, `action_policy` |
+
+### `fault`
+
+| `kind` | Needs | Effect |
+| --- | --- | --- |
+| `flag` | `flag`, optional `variant` | flip an OpenTelemetry Demo flagd flag |
+| `docker` | `action` (`stop`, `pause`, `restart`, `cpu_limit`, `memory_limit`); `limit` for the limits | act on the target's container (lab project only) |
+| `config` | `change`, optional `env` | redeploy the target with changed settings |
+
+`target` is the component that is actually broken. An optional `change` (`type`,
+`description`) is the entry responders will find in `changes.json` at the moment of the
+fault. Its wording is what an engineer would have written, which need not name the fault.
+Leave it out for faults that leave no trace in the change log.
+
+## Rules
+
+- **Agent-visible text comes from the symptom, never the fault (invariant 6).**
+  `symptom.title`, `alert_name` and `summary` may not contain the fault flag, the fault
+  target (unless the symptom shows on the target itself), a word of the flag name, or a
+  cause keyword from the truth phrasings. `bench lab scenario validate` names the offending
+  word.
+- Kind-specific fields must match the kind (`flag` only with `kind: flag`, and so on).
+- Decoys must happen inside the captured window.
+
+## What `render` generates
+
+- `manifest.yaml`: the symptom's title, `t0` = alert time, `duration_minutes` =
+  `capture_after_minutes`, `telemetry_window_before_minutes` covering the baseline,
+  `source: lab`, `telemetry_provenance: captured`, and a canary.
+- `alert.json`: the symptom's alert at `t0`.
+- `changes.json`: the decoys and the fault's `change` (if any), at their real times, sorted.
+- `truth.yaml`: root causes with `trigger` = fault time + what was really injected (and
+  what the change log shows); `red_herrings` from the decoys; a terse `timeline` (decoys,
+  fault, alert) that never copies agent-visible text; no `human_timeline` (nobody responded).
+
+The example scenario, `lab/scenarios/example-payment-flag.yaml`, is a format reference.
+Its OpenTelemetry Demo service names, flag and PromQL check haven't been verified against a
+running lab yet; IRB-605/606 do that.

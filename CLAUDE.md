@@ -42,12 +42,14 @@ src/replay_bench/
   approvals.py    ApprovalScript: scripted replies for request_approval (from run config)
   history.py      incident_history/ entries (front matter + Markdown) for search_past_incidents
   leaks.py        leak scanner for `bench pack validate` (reads truth: harness-side only)
+  scenario.py     lab seed scenarios: validate, render truth/changes/alert/manifest
   clock.py     SimulatedClock: hides anything stamped after clock.now
   scoring.py   rubric weights, root-cause set matching, pass@k / pass^k
   cli.py       `bench` entry point (argparse)
 packs/         incident packs; example-checkout-latency is synthetic
+lab/scenarios/ lab seed scenarios (docs/LAB-SCENARIOS.md)
 tests/         pytest, one test file per module
-docs/          SPEC, SPRINTS, FEATURE-RESEARCH, PACK-SPEC, DIAGNOSIS-SPEC, QUERY-LANGUAGES, RUN-CONFIG, AGENT-TOOLS, TRANSCRIPT, adr/, DEVLOG
+docs/          SPEC, SPRINTS, FEATURE-RESEARCH, PACK-SPEC, DIAGNOSIS-SPEC, QUERY-LANGUAGES, RUN-CONFIG, AGENT-TOOLS, TRANSCRIPT, LAB-SCENARIOS, adr/, DEVLOG
 ```
 
 ## Invariants: never break these
