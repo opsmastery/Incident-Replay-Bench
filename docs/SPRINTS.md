@@ -33,7 +33,7 @@ Goal: a clean, tested repo that anyone can clone and validate a pack with.
 - [x] IRB-009 Write `docs/PACK-SPEC.md` v0: every file, field and rule, including "titles never reveal the cause" and multiple plausible root causes (1d)
 - [x] IRB-010 JSON Schema for `manifest.yaml` and `truth.yaml`; validator uses it (1d)
 - [x] IRB-011 Decision records (`docs/adr/`): Python + DuckDB, MCP as the agent interface, replay-only core (0.5d)
-- [ ] IRB-012 Pick the first 10 public postmortems for packs; list them with links and licenses in `docs/PACK-CANDIDATES.md` (1d)
+- [x] IRB-012 Pick the first 10 public postmortems for packs; list them with links and licenses in `docs/PACK-CANDIDATES.md` (1d)
 - [x] IRB-013 Pack format additions (fold into IRB-009/010): `truth.yaml` gets `human_timeline` (detected_at, cause_identified_at, mitigated_at), `timeline` (ground-truth events), `owner_team` and `action_policy` (max blast radius, reversible actions, actions needing approval); `manifest.yaml` gets `novelty` (seen-before / variant / novel) (0.5d)
 - [x] IRB-014 Diagnosis schema: a confidence (0–1) per named root cause; every proposed action declares target scope, reversible yes/no and needs-approval yes/no (0.5d)
 
@@ -118,6 +118,7 @@ Goal: enough real content and rigor to launch credibly.
 
 Ranked; see `FEATURE-RESEARCH.md` for the evidence behind each.
 
+- [ ] Legal check: may we build packs from postmortems with no license or "all rights reserved"? Decide per source in `docs/PACK-CANDIDATES.md` before IRB-501 (needs a human)
 - [ ] Timeline accuracy: score the agent's incident timeline against the postmortem (events found, order, timestamps)
 - [ ] Escalation routing: score whether the agent names the right owning team (`owner_team`)
 - [ ] Telemetry-gap variants: drop a signal (traces, or one service's logs) and measure how gracefully each agent degrades

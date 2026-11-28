@@ -14,6 +14,12 @@ PR: <link>
 
 ---
 
+## 2026-11-28 · IRB-012 · Public pack candidates
+Plan: shortlist 10+ public postmortems in docs/PACK-CANDIDATES.md with links and licenses; verify each URL by fetching it; take summaries and license notes from the pages, not memory; flag the legal question for a human.
+Result: 12 candidates (11 verified HTTP 200 with matching titles; Reddit blocks automated fetch, marked unverified). Licenses recorded as stated on each page: only GitLab shows CC BY 4.0 (scope to confirm); 3 say "All rights reserved"; the rest state none. Selection criteria and the licensing question written up. Test checks ≥10 https sources.
+Left / follow-ups: human picks the final 10 and makes the licensing call (added to backlog). No hybrid/legacy candidates yet.
+PR: stacked on IRB-011
+
 ## 2026-11-28 · IRB-011 · Decision records
 Plan: docs/adr/ with index + template; ADRs for Python + DuckDB, MCP as agent interface, replay-only core; test that ADRs are numbered, have status and sections, and are indexed.
 Result: ADR 0001–0003 accepted (they record decisions already in SPEC.md). ADR 0004 (public packs use reconstructed telemetry with a provenance label; proposes IRB-109 generator and moving IRB-505 to S2) is **Proposed**, pending a human decision. tests/test_docs.py.
