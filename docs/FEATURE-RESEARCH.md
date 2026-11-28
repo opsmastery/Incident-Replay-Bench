@@ -67,6 +67,30 @@ Already covered: evidence with every conclusion (evidence score), wrong-but-cert
 
 Source: [How to evaluate an AI SRE, Mastering Observability](https://www.masteringobservability.com/p/how-to-evaluate-an-ai-sre)
 
+## Addendum, Nov 28, 2026: incident lab and operator MCP
+
+Requested: an MCP to drive the bench, and a way to seed incidents on a Grafana stack running under Docker Compose on a Mac mini. Decisions in ADR 0005 and ADR 0006. Tasks IRB-601 to IRB-608 and IRB-701 to IRB-703.
+
+| Prior art | What it gives us | License |
+| --- | --- | --- |
+| [OpenTelemetry Demo](https://github.com/open-telemetry/opentelemetry-demo) | A multi-service shop that emits metrics, logs and traces, with a load generator | Apache-2.0 |
+| [OTel Demo feature flags](https://opentelemetry.io/docs/demo/feature-flags/) | Built-in faults: `paymentFailure`, `paymentUnreachable`, `kafkaQueueProblems`, `kafkaConsumerDead`, `recommendationCacheFailure`, `emailMemoryLeak`, `adHighCpu`, `productCatalogLockContention`, `imageSlowLoad` and more | Apache-2.0 |
+| [grafana/docker-otel-lgtm](https://github.com/grafana/docker-otel-lgtm) | A one-container Grafana + Prometheus + Loki + Tempo stack for contributors without one | Apache-2.0 |
+| [Toxiproxy](https://github.com/Shopify/toxiproxy) | Network faults (latency, timeouts, resets) between services | MIT |
+| [Pumba](https://github.com/alexei-led/pumba) | Chaos for Docker containers (kill, pause, netem) | Apache-2.0 |
+| [Grafana MCP server](https://github.com/grafana/mcp-grafana) | Shows the shape of Grafana tools over MCP; useful reference for the operator MCP | Apache-2.0 |
+| [Prometheus HTTP API](https://prometheus.io/docs/prometheus/latest/querying/api/), [Loki HTTP API](https://grafana.com/docs/loki/latest/reference/loki-http-api/), [Tempo API](https://grafana.com/docs/tempo/latest/api_docs/), [Grafana annotations API](https://grafana.com/docs/grafana/latest/developers/http_api/annotations/) | Everything `bench pack capture` needs | — |
+
+Why it matters:
+- **Captured telemetry with exact truth.** Lab packs have real, noisy telemetry and ground truth known by construction, answering the "your packs are synthetic" criticism that reconstructed postmortem packs invite.
+- **Volume.** Packs can be made in minutes, which feeds development, regression tests and the "bring your incident" workshop.
+- **The capture code is the product path.** The same `bench pack capture` later runs against design partners' stacks.
+
+Plan changes:
+- `bench pack capture` moves from the backlog into S2 (IRB-604).
+- The 10 public packs become 5 from postmortems (reconstructed) and 5 from the lab (captured). IRB-501 shrinks from 5d to 2.5d.
+- Net cost is about 10 extra ideal days. Cut line if the launch is at risk: IRB-703 (operator run tools) and IRB-607 (second batch of lab scenarios) can move after v0.1.0.
+
 ## Sources
 
 - [AIOpsLab (Microsoft Research)](https://www.microsoft.com/en-us/research/publication/aiopslab-a-holistic-framework-for-evaluating-ai-agents-for-enabling-autonomous-cloud)

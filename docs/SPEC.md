@@ -52,6 +52,8 @@ Past incident -> Pack builder (capture + scrub) -> Incident pack -> Replay harne
                                 Scorecard <------- Scorer <------------ Transcript
 ```
 
+Packs come from three sources: public postmortems (telemetry reconstructed, ADR 0004), the **incident lab** (a fault seeded into a demo app and captured from a Grafana stack, ADR 0005), and a buyer's own stack (`bench pack capture` + scrub). Operators drive packs, the lab and runs through a separate operator MCP server (ADR 0006).
+
 A past incident becomes a scrubbed pack. The harness replays it on a simulated clock, answering the agent's tool calls from the pack. Everything the agent does is recorded, then scored against the sealed `truth.yaml`. Vendors plug in through MCP, so the harness looks to them like any other set of observability tools.
 
 ## Incident pack format and scoring

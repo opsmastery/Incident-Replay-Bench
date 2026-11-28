@@ -14,6 +14,12 @@ PR: <link>
 
 ---
 
+## 2026-11-28 · Planning · Incident lab and operator MCP
+Plan: add (1) an operator MCP and (2) a way to seed incidents on the Mac mini's Docker Compose Grafana stack to the plan; no code.
+Result: ADR 0005 (incident lab: OTel Demo + fault injector + `bench pack capture`, truth by construction, safety boundaries; replay core unchanged) and ADR 0006 (operator MCP `bench mcp`, separate from the agent-facing server, truth redacted by default). SPRINTS gains IRB-601–608 and IRB-701–703 across S1–S5; capture moves up from backlog; public packs become 5 postmortem + 5 lab. FEATURE-RESEARCH addendum with verified prior art and licenses.
+Left / follow-ups: needs Mac mini details before IRB-601 (Compose project, OTLP endpoint, Prometheus/Loki/Tempo/Grafana URLs, a Grafana service-account token via env). Lab scenario ideas from real incidents must be genericized.
+PR: planning PR (stacked on IRB-012)
+
 ## 2026-11-28 · IRB-012 · Public pack candidates
 Plan: shortlist 10+ public postmortems in docs/PACK-CANDIDATES.md with links and licenses; verify each URL by fetching it; take summaries and license notes from the pages, not memory; flag the legal question for a human.
 Result: 12 candidates (11 verified HTTP 200 with matching titles; Reddit blocks automated fetch, marked unverified). Licenses recorded as stated on each page: only GitLab shows CC BY 4.0 (scope to confirm); 3 say "All rights reserved"; the rest state none. Selection criteria and the licensing question written up. Test checks ≥10 https sources.
