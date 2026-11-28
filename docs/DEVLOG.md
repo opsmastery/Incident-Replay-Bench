@@ -14,6 +14,12 @@ PR: <link>
 
 ---
 
+## 2026-11-28 · IRB-008 · GitHub Actions CI
+Plan: harden the drafted workflow (format check, read-only token, concurrency, pip cache, no duplicate push+PR runs, timeout); add `NOTICE` (left over from IRB-007); add `tests/test_ci.py` so required checks can't drop out of the workflow. Acceptance: CI green on 3.10–3.13 for the PR.
+Result: `.github/workflows/ci.yml` runs ruff check, ruff format --check, pytest and `bench pack validate` on 3.10–3.13, on PRs and pushes to main; `NOTICE` added; 3 new tests.
+Left / follow-ups: NOTICE copyright holder is "Ops Mastery" — confirm the legal entity name. Branch protection requiring the 4 CI jobs is a repo setting for a human.
+PR: see IRB-008 PR
+
 ## 2026-11-24 · Planning · Autonomy and guardrail evaluation
 Plan: fold "How to evaluate an AI SRE" into the plan; no code.
 Result: SPEC.md gains "Autonomy, guardrails and calibration" and pack format fields; SPRINTS.md gains IRB-013/014, IRB-209/210, IRB-410–415, IRB-509/510 and 4 backlog items; launch moves to week of Mar 8, 2027; FEATURE-RESEARCH.md addendum.
