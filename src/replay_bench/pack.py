@@ -16,6 +16,7 @@ from typing import Any
 import yaml
 
 from .schema import schema_problems
+from .telemetry_layout import validate_telemetry
 
 REQUIRED_FILES = ("manifest.yaml", "alert.json", "changes.json", "topology.json", "truth.yaml")
 
@@ -188,6 +189,9 @@ def validate_pack(path: str | Path) -> list[str]:
         for i, change in enumerate(changes):
             if "timestamp" not in change or "description" not in change:
                 problems.append(f"changes.json[{i}]: needs 'timestamp' and 'description'")
+
+    if isinstance(manifest, dict):
+        problems += validate_telemetry(root, manifest)
 
     truth = _read_yaml(root / "truth.yaml") or {}
     problems += schema_problems("truth.yaml", "truth", truth)

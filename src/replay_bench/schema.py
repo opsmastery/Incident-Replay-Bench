@@ -11,11 +11,11 @@ from typing import Any
 
 from jsonschema import Draft202012Validator
 
-SCHEMA_NAMES = ("manifest", "truth", "diagnosis")
+SCHEMA_NAMES = ("manifest", "truth", "diagnosis", "events")
 
 
 def schema(name: str) -> dict[str, Any]:
-    """Return a shipped JSON Schema by name: manifest, truth or diagnosis."""
+    """Return a shipped JSON Schema by name: manifest, truth, diagnosis or events."""
     if name not in SCHEMA_NAMES:
         raise ValueError(f"unknown schema {name!r}; expected one of {SCHEMA_NAMES}")
     path = resources.files("replay_bench").joinpath("schemas", f"{name}.schema.json")

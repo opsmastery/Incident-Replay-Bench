@@ -14,6 +14,12 @@ PR: <link>
 
 ---
 
+## 2026-11-28 · IRB-101 · Telemetry layout in Parquet
+Plan: define metrics/logs/traces Parquet schemas and events.json schema; a writer that applies the schema and sorts rows; validation (columns, types, enums, nulls, telemetry window) wired into `pack validate`; document in PACK-SPEC; CI installs the telemetry extra.
+Result: `replay_bench.telemetry_layout` (TABLES, CLOCK_COLUMN, arrow_schema, write_table, validate_telemetry); `events.schema.json`. Metrics are long-format samples with a labels map, histograms as Prometheus `_bucket`/`le`; spans are gated on `end_time`. write_table output is byte-stable. DuckDB reads the map labels (test). 72 tests.
+Left / follow-ups: `telemetry_provenance` lands with IRB-602; IRB-102 generates the example pack's telemetry with write_table; IRB-103 builds the clock-gated store on CLOCK_COLUMN.
+PR: stacked on the lab/MCP planning PR
+
 ## 2026-11-28 · Planning · Incident lab and operator MCP
 Plan: add (1) an operator MCP and (2) a way to seed incidents on the Mac mini's Docker Compose Grafana stack to the plan; no code.
 Result: ADR 0005 (incident lab: OTel Demo + fault injector + `bench pack capture`, truth by construction, safety boundaries; replay core unchanged) and ADR 0006 (operator MCP `bench mcp`, separate from the agent-facing server, truth redacted by default). SPRINTS gains IRB-601–608 and IRB-701–703 across S1–S5; capture moves up from backlog; public packs become 5 postmortem + 5 lab. FEATURE-RESEARCH addendum with verified prior art and licenses.

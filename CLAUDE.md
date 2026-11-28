@@ -12,7 +12,7 @@ Source of truth for design: `docs/SPEC.md`. Plan and task list: `docs/SPRINTS.md
 
 ```bash
 uv venv && source .venv/bin/activate
-uv pip install -e ".[dev]"          # add ,telemetry or ,mcp extras when a task needs them
+uv pip install -e ".[dev,telemetry]" # add ,mcp when a task needs it
 pytest -q                            # all tests must pass before any commit
 ruff check . && ruff format --check .
 bench pack validate packs/example-checkout-latency
@@ -26,6 +26,7 @@ src/replay_bench/
   schema.py    loads the shipped JSON Schemas; schema_problems() for located errors
   schemas/     JSON Schemas: manifest, truth, diagnosis (shipped in the wheel)
   diagnosis.py the agent's structured final answer (parse/validate)
+  telemetry_layout.py  Parquet schemas for metrics/logs/traces, write_table(), validation
   clock.py     SimulatedClock: hides anything stamped after clock.now
   scoring.py   rubric weights, root-cause set matching, pass@k / pass^k
   cli.py       `bench` entry point (argparse)
