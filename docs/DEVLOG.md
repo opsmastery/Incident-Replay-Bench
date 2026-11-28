@@ -14,6 +14,12 @@ PR: <link>
 
 ---
 
+## 2026-11-28 · IRB-106 · Trace queries
+Plan: get_trace by id, search_traces by service/operation/status/min duration/attributes (newest first, summaries), slowest_spans in a window; all via store.spans so end_time gating applies; tests for partly visible traces. Acceptance: example pack's slowest checkout spans are pool waits; no unfinished span ever returned.
+Result: `traces.py`. Store gains `column_in()`, `column_at_least()` and a `newest_first` order on spans. Partly visible traces summarise only finished spans (`root_visible: false`); unknown and unfinished trace ids look the same, so nothing hints at future spans. 194 tests.
+Left / follow-ups: TraceQL subset if agents ask for it; span events/links are not in the pack format.
+PR: stacked on IRB-105
+
 ## 2026-11-28 · IRB-105 · LogQL subset
 Plan: parse stream selectors, line filters, count_over_time/rate and vector aggregations; push selectors and filters into SQL through the store; group streams by labels; fail clearly on parser stages, unwrap, offset and binary operators. Tests on a hand-checked synthetic log table plus the example pack. Acceptance: pool-timeout lines countable on the example pack; nothing after clock.now ever returned.
 Result: `logql.py` with `parse`, `log_query`, `instant_query`, `range_query`. Store gains `regex_match()` (unanchored RE2) and `log_records()` (up to 1M rows, raises instead of truncating). QUERY-LANGUAGES.md documents the subset. Also in this stack: IRB-103 fix so the store returns UTC timestamps without pytz (CI failed on 3.10). 175 tests.

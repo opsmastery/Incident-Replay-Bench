@@ -46,7 +46,7 @@ Goal: packs carry real telemetry, and queries only ever return what the clock al
 - [x] IRB-103 DuckDB-backed `TelemetryStore` with clock gating on every query (1d)
 - [x] IRB-104 PromQL subset to SQL: instant and range selectors, `rate`, `sum by`, `histogram_quantile` (2d)
 - [x] IRB-105 LogQL subset to SQL: stream selectors, line filters, `count_over_time` (1d)
-- [ ] IRB-106 Trace queries: by service, by trace id, slowest spans in a window (0.5d)
+- [x] IRB-106 Trace queries: by service, by trace id, slowest spans in a window (0.5d)
 - [ ] IRB-107 Simulated tool latency model (each query advances the clock by a configurable amount) (0.5d)
 - [ ] IRB-108 Property tests: no query ever returns a record stamped after `clock.now` (0.5d)
 

@@ -30,6 +30,7 @@ src/replay_bench/
   store.py     TelemetryStore: every read clock-gated via _where(); filters are bound params
   promql.py    PromQL subset: SQL selection through the store, Prometheus semantics in Python
   logql.py     LogQL subset: stream selectors + line filters in SQL, count_over_time/rate
+  traces.py    get_trace / search_traces / slowest_spans, gated on span end_time
   clock.py     SimulatedClock: hides anything stamped after clock.now
   scoring.py   rubric weights, root-cause set matching, pass@k / pass^k
   cli.py       `bench` entry point (argparse)
