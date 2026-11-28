@@ -14,6 +14,12 @@ PR: <link>
 
 ---
 
+## 2026-11-28 · IRB-010 · JSON Schema for manifest and truth
+Plan: Draft 2020-12 schemas for manifest.yaml and truth.yaml in src/replay_bench/schemas/ (shipped in the wheel); validate_pack uses them for structure/types/enums and keeps cross-field rules in code; tests for schema validity, error locations, unknown fields, YAML timestamps, determinism, and PACK-SPEC/schema sync. Acceptance: example pack valid, all old tests pass.
+Result: jsonschema (MIT) added as a core dependency. Hand-written enum/required checks replaced by the schemas; errors read `truth.yaml: root_causes[0] missing field 'component'` and are sorted. Unknown fields are now errors. `schema(name)` exposes the schemas. Verified both JSON files are in the built wheel. 42 tests.
+Left / follow-ups: alert/changes/topology schemas could follow the same pattern when telemetry lands (IRB-101).
+PR: stacked on IRB-009
+
 ## 2026-11-28 · IRB-009 + IRB-013 · PACK-SPEC v0 and truth additions
 Plan: write docs/PACK-SPEC.md covering every file, field and rule (sealed truth, clock, titles, root-cause sets, real-incident rules); fold in IRB-013 (truth: human_timeline, timeline, owner_team, action_policy; manifest: novelty); extend loader/validator and the example pack; tests for each new rule. Acceptance: example pack validates, spec matches validator.
 Result: PACK-SPEC.md v0. `Truth` gains HumanTimeline, TimelineEvent, ActionPolicy, owner_team (all optional, so old packs still load). Validator now checks novelty/entry_point/review enums, source (URL or `synthetic`) and `review` for real-incident packs, alert.json fields, id == directory name, human_timeline order, timeline timestamps. New `AGENT_VISIBLE_MANIFEST_FIELDS` + `agent_visible_manifest()`: only id/title/severity/t0 may reach an agent, because `tags` (e.g. `config-change`) can name the cause. 30 tests.

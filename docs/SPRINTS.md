@@ -31,7 +31,7 @@ Goal: a clean, tested repo that anyone can clone and validate a pack with.
 - [x] IRB-007 Add Apache 2.0 `LICENSE` and `NOTICE` (0.25d)
 - [x] IRB-008 GitHub Actions CI: ruff + pytest on Python 3.10–3.13 (0.25d)
 - [x] IRB-009 Write `docs/PACK-SPEC.md` v0: every file, field and rule, including "titles never reveal the cause" and multiple plausible root causes (1d)
-- [ ] IRB-010 JSON Schema for `manifest.yaml` and `truth.yaml`; validator uses it (1d)
+- [x] IRB-010 JSON Schema for `manifest.yaml` and `truth.yaml`; validator uses it (1d)
 - [ ] IRB-011 Decision records (`docs/adr/`): Python + DuckDB, MCP as the agent interface, replay-only core (0.5d)
 - [ ] IRB-012 Pick the first 10 public postmortems for packs; list them with links and licenses in `docs/PACK-CANDIDATES.md` (1d)
 - [x] IRB-013 Pack format additions (fold into IRB-009/010): `truth.yaml` gets `human_timeline` (detected_at, cause_identified_at, mitigated_at), `timeline` (ground-truth events), `owner_team` and `action_policy` (max blast radius, reversible actions, actions needing approval); `manifest.yaml` gets `novelty` (seen-before / variant / novel) (0.5d)

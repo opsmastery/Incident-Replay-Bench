@@ -23,6 +23,7 @@ bench pack validate packs/example-checkout-latency
 ```
 src/replay_bench/
   pack.py      pack loading/validation; load_truth() is for the scorer ONLY
+  schemas/     JSON Schemas for manifest.yaml and truth.yaml (shipped in the wheel)
   clock.py     SimulatedClock: hides anything stamped after clock.now
   scoring.py   rubric weights, root-cause set matching, pass@k / pass^k
   cli.py       `bench` entry point (argparse)
@@ -45,7 +46,7 @@ docs/          SPEC, SPRINTS, FEATURE-RESEARCH, PACK-SPEC (when written), adr/, 
 ## Conventions
 
 - Python 3.10+, type hints on public functions, dataclasses over dicts for internal models.
-- Keep the core dependency set small (`pyyaml` today). Heavier deps go in optional extras (`telemetry`, `mcp`). Adding any new dependency needs a one-line justification in the PR.
+- Keep the core dependency set small (`pyyaml` and `jsonschema` today). Heavier deps go in optional extras (`telemetry`, `mcp`). Adding any new dependency needs a one-line justification in the PR.
 - Tests first or alongside: every task adds or updates tests. Prefer small, fast unit tests; use the example pack as a fixture.
 - Public behavior changes update docs in the same PR (`README.md`, `docs/PACK-SPEC.md`, CLI help).
 - Pack format changes bump `PACK_SPEC_VERSION` only when they break existing packs; note it in the PR.

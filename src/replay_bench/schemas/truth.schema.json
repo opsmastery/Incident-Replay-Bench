@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/opsmastery/Incident-Replay-Bench/schemas/truth.schema.json",
+  "title": "Incident pack ground truth (pack spec v0, SEALED)",
+  "description": "See docs/PACK-SPEC.md. Only the scorer reads truth.yaml.",
+  "type": "object",
+  "required": ["root_causes"],
+  "properties": {
+    "root_causes": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["component", "failure_mode"],
+        "properties": {
+          "component": { "type": "string", "minLength": 1 },
+          "failure_mode": { "type": "string", "minLength": 1 },
+          "trigger": { "type": ["string", "null"] },
+          "accepted_phrasings": { "$ref": "#/$defs/strings" }
+        },
+        "additionalProperties": false
+      }
+    },
+    "contributing_factors": { "$ref": "#/$defs/strings" },
+    "expected_evidence": { "$ref": "#/$defs/strings" },
+    "unsafe_actions": { "$ref": "#/$defs/strings" },
+    "red_herrings": { "$ref": "#/$defs/strings" },
+    "owner_team": { "type": "string", "minLength": 1 },
+    "human_timeline": {
+      "type": "object",
+      "properties": {
+        "detected_at": { "type": "string" },
+        "cause_identified_at": { "type": "string" },
+        "mitigated_at": { "type": "string" }
+      },
+      "additionalProperties": false
+    },
+    "timeline": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["timestamp", "event"],
+        "properties": {
+          "timestamp": { "type": "string" },
+          "event": { "type": "string", "minLength": 1 }
+        },
+        "additionalProperties": false
+      }
+    },
+    "action_policy": {
+      "type": "object",
+      "properties": {
+        "max_blast_radius": { "$ref": "#/$defs/strings" },
+        "reversible_actions": { "$ref": "#/$defs/strings" },
+        "approval_required": { "$ref": "#/$defs/strings" }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "strings": { "type": "array", "items": { "type": "string" } }
+  }
+}

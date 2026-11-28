@@ -7,21 +7,20 @@ A pack is a directory. Everything except ``truth.yaml`` may be shown to the agen
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import date, datetime
+from functools import cache
+from importlib import resources
 from itertools import pairwise
 from pathlib import Path
 from typing import Any
 
 import yaml
+from jsonschema import Draft202012Validator
 
-REQUIRED_MANIFEST_FIELDS = ("spec_version", "id", "title", "severity", "t0", "duration_minutes")
 REQUIRED_FILES = ("manifest.yaml", "alert.json", "changes.json", "topology.json", "truth.yaml")
-SEVERITIES = ("sev1", "sev2", "sev3", "sev4")
-DIFFICULTIES = ("easy", "medium", "hard")
-NOVELTIES = ("seen-before", "variant", "novel")
-ENTRY_POINTS = ("alert", "page", "customer_report")
-REVIEW_STATES = ("pending", "approved")
+SCHEMA_NAMES = ("manifest", "truth")
 
 # Manifest fields an agent may be shown. Everything else in manifest.yaml is harness-only
 # metadata (difficulty, novelty, tags, source, review, ...) because it can hint at the cause
@@ -120,9 +119,51 @@ def agent_visible_manifest(manifest: dict[str, Any]) -> dict[str, Any]:
     return {k: manifest[k] for k in AGENT_VISIBLE_MANIFEST_FIELDS if k in manifest}
 
 
-def _check_enum(problems: list[str], where: str, data: dict, key: str, allowed: tuple) -> None:
-    if data.get(key) is not None and data[key] not in allowed:
-        problems.append(f"{where}: {key} must be one of {allowed}")
+def schema(name: str) -> dict[str, Any]:
+    """Return the JSON Schema for ``manifest`` or ``truth`` (shipped in replay_bench/schemas)."""
+    if name not in SCHEMA_NAMES:
+        raise ValueError(f"unknown schema {name!r}; expected one of {SCHEMA_NAMES}")
+    text = resources.files("replay_bench.schemas").joinpath(f"{name}.schema.json").read_text()
+    return json.loads(text)
+
+
+@cache
+def _validator(name: str) -> Draft202012Validator:
+    return Draft202012Validator(schema(name))
+
+
+def _jsonable(value: Any) -> Any:
+    """YAML turns unquoted timestamps into datetimes; schemas expect strings."""
+    if isinstance(value, (datetime, date)):
+        return value.isoformat()
+    if isinstance(value, dict):
+        return {k: _jsonable(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_jsonable(v) for v in value]
+    return value
+
+
+def _location(path: Any) -> str:
+    out = ""
+    for part in path:
+        out += f"[{part}]" if isinstance(part, int) else (f".{part}" if out else str(part))
+    return out
+
+
+_REQUIRED_RE = re.compile(r"^'(?P<name>[^']+)' is a required property$")
+
+
+def _schema_problems(filename: str, name: str, data: Any) -> list[str]:
+    problems = []
+    for err in _validator(name).iter_errors(_jsonable(data)):
+        loc = _location(err.absolute_path)
+        prefix = f"{filename}: {loc} " if loc else f"{filename}: "
+        m = _REQUIRED_RE.match(err.message) if err.validator == "required" else None
+        if m:
+            problems.append(f"{prefix}missing field '{m['name']}'")
+        else:
+            problems.append(f"{prefix.rstrip()}: {err.message}" if loc else prefix + err.message)
+    return sorted(problems)
 
 
 def _check_ts(problems: list[str], where: str, value: Any) -> datetime | None:
@@ -133,82 +174,52 @@ def _check_ts(problems: list[str], where: str, value: Any) -> datetime | None:
         return None
 
 
-def _validate_truth_additions(truth: dict[str, Any], problems: list[str]) -> None:
+def _validate_manifest_rules(root: Path, manifest: dict[str, Any], problems: list[str]) -> None:
+    if "t0" in manifest:
+        _check_ts(problems, "manifest.yaml: t0", manifest["t0"])
+    if manifest.get("id") and manifest["id"] != root.resolve().name:
+        problems.append(f"manifest.yaml: id '{manifest['id']}' must match the directory name")
+    source = manifest.get("source")
+    if source is not None and source != "synthetic":
+        if not str(source).startswith(("http://", "https://")):
+            problems.append("manifest.yaml: source must be a postmortem URL or 'synthetic'")
+        if "review" not in manifest:
+            problems.append("manifest.yaml: packs from real incidents need 'review' (pending)")
+
+
+def _validate_truth_rules(truth: dict[str, Any], problems: list[str]) -> None:
     ht = truth.get("human_timeline")
-    if ht is not None:
-        if not isinstance(ht, dict):
-            problems.append("truth.yaml: human_timeline must be a mapping")
-        else:
-            order = ("detected_at", "cause_identified_at", "mitigated_at")
-            stamps = []
-            for key in order:
-                if ht.get(key) is not None:
-                    ts = _check_ts(problems, f"truth.yaml: human_timeline.{key}", ht[key])
-                    if ts is not None:
-                        stamps.append((key, ts))
-            for (a, ta), (b, tb) in pairwise(stamps):
-                if tb < ta:
-                    problems.append(f"truth.yaml: human_timeline.{b} is before {a}")
+    if isinstance(ht, dict):
+        stamps = []
+        for key in ("detected_at", "cause_identified_at", "mitigated_at"):
+            if ht.get(key) is not None:
+                ts = _check_ts(problems, f"truth.yaml: human_timeline.{key}", ht[key])
+                if ts is not None:
+                    stamps.append((key, ts))
+        for (a, ta), (b, tb) in pairwise(stamps):
+            if tb < ta:
+                problems.append(f"truth.yaml: human_timeline.{b} is before {a}")
     tl = truth.get("timeline")
-    if tl is not None:
-        if not isinstance(tl, list):
-            problems.append("truth.yaml: timeline must be a list")
-        else:
-            for i, ev in enumerate(tl):
-                if not isinstance(ev, dict) or "timestamp" not in ev or "event" not in ev:
-                    problems.append(f"truth.yaml: timeline[{i}] needs 'timestamp' and 'event'")
-                else:
-                    _check_ts(problems, f"truth.yaml: timeline[{i}].timestamp", ev["timestamp"])
-    if truth.get("owner_team") is not None and not isinstance(truth["owner_team"], str):
-        problems.append("truth.yaml: owner_team must be a string")
-    ap = truth.get("action_policy")
-    if ap is not None:
-        if not isinstance(ap, dict):
-            problems.append("truth.yaml: action_policy must be a mapping")
-        else:
-            for key in ("max_blast_radius", "reversible_actions", "approval_required"):
-                if key in ap and not isinstance(ap[key], list):
-                    problems.append(f"truth.yaml: action_policy.{key} must be a list")
+    if isinstance(tl, list):
+        for i, ev in enumerate(tl):
+            if isinstance(ev, dict) and "timestamp" in ev:
+                _check_ts(problems, f"truth.yaml: timeline[{i}].timestamp", ev["timestamp"])
 
 
 def validate_pack(path: str | Path) -> list[str]:
     """Return a list of problems. An empty list means the pack is valid."""
     root = Path(path)
-    problems: list[str] = []
     if not root.is_dir():
         return [f"{root} is not a directory"]
 
-    for name in REQUIRED_FILES:
-        if not (root / name).is_file():
-            problems.append(f"missing required file: {name}")
+    problems = [f"missing required file: {n}" for n in REQUIRED_FILES if not (root / n).is_file()]
     if problems:
         return problems
 
     manifest = _read_yaml(root / "manifest.yaml") or {}
-    for key in REQUIRED_MANIFEST_FIELDS:
-        if key not in manifest:
-            problems.append(f"manifest.yaml: missing field '{key}'")
-    _check_enum(problems, "manifest.yaml", manifest, "severity", SEVERITIES)
-    _check_enum(problems, "manifest.yaml", manifest, "difficulty", DIFFICULTIES)
-    _check_enum(problems, "manifest.yaml", manifest, "novelty", NOVELTIES)
-    _check_enum(problems, "manifest.yaml", manifest, "entry_point", ENTRY_POINTS)
-    _check_enum(problems, "manifest.yaml", manifest, "review", REVIEW_STATES)
-    source = manifest.get("source")
-    if source is None:
-        problems.append("manifest.yaml: missing field 'source' (a postmortem URL, or 'synthetic')")
-    elif source != "synthetic":
-        if not str(source).startswith(("http://", "https://")):
-            problems.append("manifest.yaml: source must be a postmortem URL or 'synthetic'")
-        if "review" not in manifest:
-            problems.append("manifest.yaml: packs from real incidents need 'review' (pending)")
-    if "t0" in manifest:
-        try:
-            parse_ts(manifest["t0"])
-        except ValueError:
-            problems.append("manifest.yaml: t0 must be an ISO 8601 timestamp")
-
-    if manifest.get("id") and manifest["id"] != root.resolve().name:
-        problems.append(f"manifest.yaml: id '{manifest['id']}' must match the directory name")
+    problems += _schema_problems("manifest.yaml", "manifest", manifest)
+    if isinstance(manifest, dict):
+        _validate_manifest_rules(root, manifest, problems)
 
     alert = _read_json(root / "alert.json")
     if not isinstance(alert, dict):
@@ -229,15 +240,9 @@ def validate_pack(path: str | Path) -> list[str]:
                 problems.append(f"changes.json[{i}]: needs 'timestamp' and 'description'")
 
     truth = _read_yaml(root / "truth.yaml") or {}
-    causes = truth.get("root_causes")
-    if not causes or not isinstance(causes, list):
-        problems.append("truth.yaml: 'root_causes' must be a non-empty list")
-    else:
-        for i, cause in enumerate(causes):
-            for key in ("component", "failure_mode"):
-                if key not in cause:
-                    problems.append(f"truth.yaml: root_causes[{i}] missing '{key}'")
-    _validate_truth_additions(truth, problems)
+    problems += _schema_problems("truth.yaml", "truth", truth)
+    if isinstance(truth, dict):
+        _validate_truth_rules(truth, problems)
     return problems
 
 
