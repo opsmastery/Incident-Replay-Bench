@@ -150,6 +150,28 @@ def _cmd_lab_undo(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_pack_capture(args: argparse.Namespace) -> int:
+    from .lab.capture import CaptureConfig, CaptureError, Capturer, capture_pack
+
+    try:
+        config = CaptureConfig.load(args.config)
+        report = capture_pack(args.path, Capturer(config))
+    except (CaptureError, OSError, ImportError) as e:
+        print(f"FAIL  {e}")
+        return 1
+    start, end = report.window
+    print(
+        f"OK    captured {start.isoformat()} .. {end.isoformat()}: "
+        + ", ".join(f"{n} {k}" for k, n in report.counts.items())
+    )
+    for name in report.written:
+        print(f"WROTE {name}")
+    for note in report.notes:
+        print(f"NOTE  {note}")
+    print(f"NOTE  next: bench pack validate {args.path}")
+    return 0
+
+
 def _err(msg: str) -> None:
     """Messages for serve go to stderr: on stdio, stdout belongs to the MCP protocol."""
     print(msg, file=sys.stderr)
@@ -257,6 +279,16 @@ def build_parser() -> argparse.ArgumentParser:
     i = pack_sub.add_parser("info", help="show a pack summary (never shows truth)")
     i.add_argument("path")
     i.set_defaults(func=_cmd_pack_info)
+    cp = pack_sub.add_parser(
+        "capture",
+        help="export telemetry, changes and topology from a live stack into a pack",
+        description="Reads Prometheus, Loki, Tempo and Grafana annotations for the pack's "
+        "telemetry window. Credentials from env only (PROMETHEUS_TOKEN, LOKI_TOKEN, "
+        "TEMPO_TOKEN, GRAFANA_TOKEN, LOKI_ORG_ID, TEMPO_ORG_ID). Never overwrites files.",
+    )
+    cp.add_argument("path", help="pack folder with a manifest (e.g. from lab scenario render)")
+    cp.add_argument("--config", required=True, help="capture config YAML (docs/CAPTURE.md)")
+    cp.set_defaults(func=_cmd_pack_capture)
     c = pack_sub.add_parser(
         "canary",
         help="add a leak-detection canary to manifest.yaml and truth.yaml",

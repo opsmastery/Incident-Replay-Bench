@@ -14,6 +14,12 @@ PR: <link>
 
 ---
 
+## 2026-11-28 · IRB-604 · bench pack capture
+Plan: `lab/capture.py`: `CaptureConfig` (backend URLs, queries; credentials env only), `Capturer` with an injectable GET: Prometheus query_range chunked under 11k points, Loki query_range paged forward, Tempo search + trace by id (v1/v2 shapes, hex/base64 ids), Grafana `irb-change` annotations -> changes.json; window from the manifest, rows clipped; topology derived from cross-service spans; never overwrites. CLI `bench pack capture`. Tests with canned API responses, end to end: render -> capture -> validate -> query via IncidentWorld.
+Result: as planned. 467 tests. Not run against live backends.
+Left / follow-ups: live verification with the lab (IRB-601). Capture keeps the scenario's rendered changes.json if present and only notes differences from annotations; IRB-605 should decide which wins (likely annotations, with real times). Scrubbing (`bench pack scrub`) is still to come. Events (`events.json`, e.g. Kubernetes events) aren't captured yet.
+PR: stacked on IRB-603
+
 ## 2026-11-28 · IRB-603 · Fault injector
 Plan: `replay_bench.lab` package: `LabConfig` (one Compose project; credentials env only) and `FaultInjector` with injectable runner/HTTP/clock: flag faults via the flagd file, Docker stop/pause/restart/cpu/memory limits, config redeploy via a Compose override; decoys; Grafana annotations for changes only; dry run; JSONL run record; undo (in process and from a record). CLI `bench lab inject|undo`, plan by default, `--execute` to act. Tests with a fake Docker that also lists other projects' containers, and a fake Grafana.
 Result: as planned. Nothing ran against real Docker or Grafana: verified with fakes only. A fault without a change-log entry is deliberately not annotated (capture would otherwise put it in changes.json). 445 tests.
