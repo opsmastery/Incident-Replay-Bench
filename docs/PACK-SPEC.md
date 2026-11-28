@@ -68,6 +68,7 @@ Visibility is one of the two rules that protect results. The other is the simula
 | `start_offset_minutes` | no | int | Start the investigation this many minutes after `t0` (default 0) |
 | `tags` | no | list[string] | Free-form tags for filtering. Harness-only, because tags often name the cause |
 | `canary` | public packs | string | Training-data canary (see [Canary](#canary)). Harness-only. Must equal the value in `truth.yaml` |
+| `leak_allowlist` | no | list | Leak-scanner findings a human accepted (see [Leak scanner](#leak-scanner)). Harness-only |
 
 ## `alert.json`
 
@@ -270,6 +271,31 @@ The agent must never get the answer from the packaging.
 - `title`, `alert.json` and file or directory names must not name the root cause, the faulty component's failure mode or the triggering change. "Checkout p99 latency spike" is fine. "Checkout latency from DB pool misconfig" isn't.
 - Hints belong in harness-only fields (`tags`, `difficulty`, `novelty`) or in `truth.yaml`.
 - Every public pack carries a canary; see below.
+- `bench pack validate` runs a leak scanner over agent-visible text; see below.
+
+## Leak scanner
+
+After a pack passes validation, `bench pack validate` scans its agent-visible text for anything that may give away the answer. It reads `truth.yaml`, so it runs only in the harness, never in the agent-facing server. Findings are **warnings**: changes and telemetry are supposed to contain evidence, and only a human can tell evidence from a giveaway. The exit code is unaffected.
+
+Scanned: the title, `alert.json`, `changes.json`, `runbooks/*.md`, `incident_history/*.md`, `telemetry/events.json` messages and distinct log bodies (log bodies that differ only in numbers count once; scanning logs needs the `telemetry` extra). Each line of a Markdown file, and each alert, change, event or log body with its `service` fields, is one unit.
+
+| Rule | Fires when a unit ... |
+| --- | --- |
+| `quotes-truth` | contains a root cause's `failure_mode` or an `accepted_phrasing` word for word, or 8 consecutive words of other truth text (triggers, contributing factors, expected evidence, timeline events) |
+| `names-cause` | names a root-cause component together with a cause keyword (a content word from that root cause's failure mode or accepted phrasings) |
+
+Fix the text, or accept the finding in `manifest.yaml`:
+
+```yaml
+leak_allowlist:
+  - location: "changes.json[1]"       # as printed; '*' is the only wildcard
+    reason: the triggering change; finding it is the point of the exercise
+  - location: "telemetry/logs.parquet[service=checkout-api]"
+    text: timed out waiting            # optional: only findings whose text contains this
+    reason: the symptom the agent should find; it names no cause
+```
+
+`reason` is required. An entry that matches nothing is reported, so the list stays current. The allowlist is harness-only; agents never see it.
 
 ## Canary
 

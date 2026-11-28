@@ -69,7 +69,7 @@ Goal: any MCP client can investigate a pack, and everything it does is recorded.
 - [x] IRB-208 Canary string in every public pack so training-data leaks can be detected (0.25d)
 - [x] IRB-209 `request_approval` mock tool: records what the agent asked to do and why; returns a scripted response (pending / approved / denied) (0.5d)
 - [x] IRB-210 `search_past_incidents` tool over a pack's `incident_history/` (prior incidents in the same estate), gated by the clock (0.5d)
-- [ ] IRB-211 Pack leak scanner in `bench pack validate`: flag agent-visible text (title, alert, changes, runbooks, log bodies, event messages) that names a `truth.yaml` root-cause component plus a cause keyword, or quotes the postmortem summary; warnings, not errors, with an allowlist per pack (0.5d)
+- [x] IRB-211 Pack leak scanner in `bench pack validate`: flag agent-visible text (title, alert, changes, runbooks, log bodies, event messages) that names a `truth.yaml` root-cause component plus a cause keyword, or quotes the postmortem summary; warnings, not errors, with an allowlist per pack (0.5d)
 
 Lab track and operator MCP (ADR 0005, 0006):
 

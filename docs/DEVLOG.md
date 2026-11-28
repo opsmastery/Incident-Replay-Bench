@@ -14,6 +14,12 @@ PR: <link>
 
 ---
 
+## 2026-11-28 · IRB-211 · Pack leak scanner
+Plan: `leaks.py` scans agent-visible text units (title, alert, changes, runbook and history lines, event messages, distinct log bodies) with two rules: `quotes-truth` (failure mode or accepted phrasing verbatim, or an 8-word run of truth text) and `names-cause` (root-cause component plus a cause keyword in one unit). Warnings only; manifest `leak_allowlist` (location with `*` wildcard, optional text filter, required reason); unused entries reported. `bench pack validate` prints WARN/NOTE lines, exit code unchanged. Tests: each rule and source, allowlist matching, schema, CLI, scanner never imported by agent-facing code.
+Result: as planned. The example pack has four genuine-evidence findings (the trigger change, its revert, the config-reload log, the pool-timeout log), each allowlisted with a reason. 389 tests.
+Left / follow-ups: the task line also says "quotes the postmortem summary"; truth.yaml has no summary field, so the 8-word rule runs over the truth text that exists. When packs from real incidents arrive, consider scanning against the cited postmortem text too (needs the postmortem stored harness-side, likely with IRB-6xx pack building). Trace span names and attributes aren't scanned yet.
+PR: stacked on IRB-210
+
 ## 2026-11-28 · IRB-210 · search_past_incidents
 Plan: define the `incident_history/` entry format (Markdown + YAML front matter: date, title, optional services/severity); `history.py` parses and validates (date before t0, agent-visible so checked without truth); `IncidentWorld.search_past_incidents(query, service, limit)` with keyword scoring like runbooks, service filter, clock gate on `date`; MCP tool; two synthetic entries in the example pack (one a variant of this incident, matching `novelty: seen-before`). Tests: parsing errors, validator, ranking, ties newest first, limit cap, clock gate, entries never quote truth.
 Result: as planned. The format is additive and optional; no spec version bump. 370 tests.

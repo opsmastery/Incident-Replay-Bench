@@ -41,6 +41,7 @@ src/replay_bench/
   canary.py       training-data canary in manifest/truth; find_canaries() for agent output
   approvals.py    ApprovalScript: scripted replies for request_approval (from run config)
   history.py      incident_history/ entries (front matter + Markdown) for search_past_incidents
+  leaks.py        leak scanner for `bench pack validate` (reads truth: harness-side only)
   clock.py     SimulatedClock: hides anything stamped after clock.now
   scoring.py   rubric weights, root-cause set matching, pass@k / pass^k
   cli.py       `bench` entry point (argparse)

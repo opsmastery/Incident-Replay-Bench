@@ -8,6 +8,7 @@ from pathlib import Path
 
 from . import PACK_SPEC_VERSION, __version__
 from .canary import CanaryError, add_canary
+from .leaks import scan_pack
 from .pack import PackError, load_pack, load_pack_for_agent, validate_pack
 from .telemetry_layout import parquet_checks_available
 
@@ -19,6 +20,20 @@ def _cmd_pack_validate(args: argparse.Namespace) -> int:
             print(f"FAIL  {p}")
         return 1
     print(f"OK    {args.path} is a valid pack (spec v{PACK_SPEC_VERSION})")
+    report = scan_pack(args.path)
+    for w in report.warnings:
+        print(f"WARN  {w}")
+    for entry in report.unused_allowlist:
+        print(f"WARN  leak_allowlist entry matches nothing: {entry}")
+    for what in report.skipped:
+        print(f"NOTE  leak scan skipped {what}")
+    if report.warnings:
+        print(
+            f"NOTE  {len(report.warnings)} possible leak(s): fix the text, or accept each in "
+            "manifest.yaml leak_allowlist with a reason (docs/PACK-SPEC.md)"
+        )
+    if report.allowlisted:
+        print(f"NOTE  {len(report.allowlisted)} leak finding(s) allowlisted")
     if not parquet_checks_available() and any(Path(args.path, "telemetry").glob("*.parquet")):
         print('NOTE  Parquet telemetry not checked; install "incident-replay-bench[telemetry]"')
     return 0
