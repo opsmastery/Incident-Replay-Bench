@@ -14,6 +14,12 @@ PR: <link>
 
 ---
 
+## 2026-11-28 · IRB-105 · LogQL subset
+Plan: parse stream selectors, line filters, count_over_time/rate and vector aggregations; push selectors and filters into SQL through the store; group streams by labels; fail clearly on parser stages, unwrap, offset and binary operators. Tests on a hand-checked synthetic log table plus the example pack. Acceptance: pool-timeout lines countable on the example pack; nothing after clock.now ever returned.
+Result: `logql.py` with `parse`, `log_query`, `instant_query`, `range_query`. Store gains `regex_match()` (unanchored RE2) and `log_records()` (up to 1M rows, raises instead of truncating). QUERY-LANGUAGES.md documents the subset. Also in this stack: IRB-103 fix so the store returns UTC timestamps without pytz (CI failed on 3.10). 175 tests.
+Left / follow-ups: `| json` / `| logfmt` and label filters if transcripts show agents reach for them.
+PR: stacked on IRB-104
+
 ## 2026-11-28 · IRB-104 · PromQL subset
 Plan: parse a documented PromQL subset (selectors, ranges, rate/increase, *_over_time, histogram_quantile, sum/avg/min/max/count/topk/bottomk by|without, scalar/vector arithmetic); select samples in SQL through the store so clock and window bounds always apply; evaluate with Prometheus semantics in Python; fail clearly on anything else. Tests: hand-checked synthetic pack plus the example pack. Acceptance: p99 by service and 5xx rate queries work on the example pack; nothing after clock.now ever read.
 Result: `promql.py` with `parse`, `instant_query`, `range_query`; rate/increase use Prometheus extrapolation; histogram_quantile matches Prometheus interpolation. `docs/QUERY-LANGUAGES.md` documents the subset. Store: new `samples()` (up to 1M rows, raises instead of truncating), `label_compare()` (missing label == ""), bounds factored into `_where()`. Fixed an IRB-103 bug: `metric_names()` was cut off by the 10k row cap and dropped 4 of the example pack's 12 metrics. 143 tests.

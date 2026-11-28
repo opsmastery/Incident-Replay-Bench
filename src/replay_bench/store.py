@@ -60,6 +60,13 @@ def label_compare(column: str, key: str, value: str, negate: bool = False) -> Fi
     return Filter(f"coalesce({column}[?], '') {op} ?", (key, value))
 
 
+def regex_match(column: str, pattern: str, negate: bool = False) -> Filter:
+    """Unanchored RE2 match, as LogQL ``|~`` / ``!~`` line filters do."""
+    _check_column(column)
+    op = "NOT " if negate else ""
+    return Filter(f"{op}regexp_matches({column}, ?)", (pattern,))
+
+
 def column_equals(column: str, value: Any) -> Filter:
     _check_column(column)
     return Filter(f"{column} = ?", (value,))
@@ -219,6 +226,23 @@ class TelemetryStore:
         if len(rows) > MAX_SAMPLES:
             raise ValueError(
                 f"query reads more than {MAX_SAMPLES} samples; narrow the selector or time range"
+            )
+        return rows
+
+    def log_records(
+        self,
+        filters: list[Filter] | tuple[Filter, ...] = (),
+        start: datetime | None = None,
+        end: datetime | None = None,
+    ) -> list[dict[str, Any]]:
+        """All matching log records for LogQL metric queries, up to ``MAX_SAMPLES``.
+
+        Raises ``ValueError`` rather than silently truncating.
+        """
+        rows = self._select("logs", filters, start, end, limit=MAX_SAMPLES + 1, cap=MAX_SAMPLES + 1)
+        if len(rows) > MAX_SAMPLES:
+            raise ValueError(
+                f"query reads more than {MAX_SAMPLES} log records; narrow the selector or range"
             )
         return rows
 

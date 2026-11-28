@@ -29,6 +29,7 @@ src/replay_bench/
   telemetry_layout.py  Parquet schemas for metrics/logs/traces, write_table(), validation
   store.py     TelemetryStore: every read clock-gated via _where(); filters are bound params
   promql.py    PromQL subset: SQL selection through the store, Prometheus semantics in Python
+  logql.py     LogQL subset: stream selectors + line filters in SQL, count_over_time/rate
   clock.py     SimulatedClock: hides anything stamped after clock.now
   scoring.py   rubric weights, root-cause set matching, pass@k / pass^k
   cli.py       `bench` entry point (argparse)

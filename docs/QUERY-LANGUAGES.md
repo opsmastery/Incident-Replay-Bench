@@ -33,6 +33,23 @@ Results follow the Prometheus HTTP API shapes: `vector` (instant), `matrix` (ran
 `scalar`, sorted by label set. Instant selectors keep `__name__`; functions, aggregations
 and arithmetic drop it.
 
-## LogQL
+## LogQL (IRB-105)
 
-Planned in IRB-105.
+Implementation: `src/replay_bench/logql.py`. Stream selectors and line filters become one
+parameterized DuckDB query over `logs.parquet`; stream labels come from the `labels` map.
+
+| Feature | Supported |
+| --- | --- |
+| Stream selectors | `{service="checkout-api", level=~"error\|warn"}` with `= != =~ !~`; regexes fully anchored; at least one matcher must not match the empty string, as in Loki |
+| Line filters | `\|= "text"`, `!= "text"`, `\|~ "re"`, `!~ "re"` (regex unanchored); chain as many as needed; backtick strings are raw |
+| Log queries | streams grouped by label set; `direction` backward (newest first, default) or forward; `limit` default 100, max 5,000; default range is the hour before `end` |
+| Metric queries | `count_over_time(<log query>[5m])`, `rate(<log query>[5m])` (lines per second) |
+| Aggregations | `sum`, `avg`, `min`, `max`, `count`, `topk`, `bottomk` with `by (...)` / `without (...)` |
+| Range queries | `start`, `end`, `step`; at most 11,000 points per series |
+
+Not supported (error): parser stages (`| json`, `| logfmt`, `| pattern`, `| regexp`),
+label filters, `line_format`, `label_format`, `unwrap` and the `*_over_time` functions
+that need it, `bytes_over_time`, `offset`, and binary or comparison operators.
+
+Results: `streams` for log queries (`{"stream": {...}, "values": [(ts, line)]}`), `vector`
+and `matrix` for metric queries.
