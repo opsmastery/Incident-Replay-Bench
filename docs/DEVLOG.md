@@ -14,6 +14,12 @@ PR: <link>
 
 ---
 
+## 2026-11-28 · IRB-104 · PromQL subset
+Plan: parse a documented PromQL subset (selectors, ranges, rate/increase, *_over_time, histogram_quantile, sum/avg/min/max/count/topk/bottomk by|without, scalar/vector arithmetic); select samples in SQL through the store so clock and window bounds always apply; evaluate with Prometheus semantics in Python; fail clearly on anything else. Tests: hand-checked synthetic pack plus the example pack. Acceptance: p99 by service and 5xx rate queries work on the example pack; nothing after clock.now ever read.
+Result: `promql.py` with `parse`, `instant_query`, `range_query`; rate/increase use Prometheus extrapolation; histogram_quantile matches Prometheus interpolation. `docs/QUERY-LANGUAGES.md` documents the subset. Store: new `samples()` (up to 1M rows, raises instead of truncating), `label_compare()` (missing label == ""), bounds factored into `_where()`. Fixed an IRB-103 bug: `metric_names()` was cut off by the 10k row cap and dropped 4 of the example pack's 12 metrics. 143 tests.
+Left / follow-ups: comparison operators and `on`/`ignoring` if agents ask for them in transcripts; native histograms not covered.
+PR: stacked on IRB-103
+
 ## 2026-11-28 · Planning · Parity features from benchmark survey
 Plan: add the no-spec-change features found in the benchmark survey to SPRINTS.md; no code.
 Result: IRB-211 (S2), IRB-416–422 (S4) and IRB-423 (S5) added; two spec-changing ideas (causal chain, forbidden-action hard fail) added to the backlog as needing a human decision; FEATURE-RESEARCH.md addendum. About 5.75 ideal days added.

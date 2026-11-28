@@ -27,13 +27,14 @@ src/replay_bench/
   schemas/     JSON Schemas: manifest, truth, diagnosis (shipped in the wheel)
   diagnosis.py the agent's structured final answer (parse/validate)
   telemetry_layout.py  Parquet schemas for metrics/logs/traces, write_table(), validation
-  store.py     TelemetryStore: every read clock-gated via _select(); filters are bound params
+  store.py     TelemetryStore: every read clock-gated via _where(); filters are bound params
+  promql.py    PromQL subset: SQL selection through the store, Prometheus semantics in Python
   clock.py     SimulatedClock: hides anything stamped after clock.now
   scoring.py   rubric weights, root-cause set matching, pass@k / pass^k
   cli.py       `bench` entry point (argparse)
 packs/         incident packs; example-checkout-latency is synthetic
 tests/         pytest, one test file per module
-docs/          SPEC, SPRINTS, FEATURE-RESEARCH, PACK-SPEC, DIAGNOSIS-SPEC, adr/, DEVLOG
+docs/          SPEC, SPRINTS, FEATURE-RESEARCH, PACK-SPEC, DIAGNOSIS-SPEC, QUERY-LANGUAGES, adr/, DEVLOG
 ```
 
 ## Invariants: never break these
