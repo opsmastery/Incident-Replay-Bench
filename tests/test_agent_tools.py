@@ -104,6 +104,7 @@ def test_tool_names_match_the_adr():
         "get_topology",
         "search_runbooks",
         "get_current_alerts",
+        "submit_diagnosis",
     }
 
 
@@ -340,3 +341,81 @@ def test_alerts_cost_time():
     with IncidentWorld.open(PACK) as w:
         w.get_current_alerts()
         assert w.clock.now == T0 + timedelta(seconds=0.5)
+
+
+# -- IRB-203: submit_diagnosis -----------------------------------------------------------
+
+
+def _diagnosis(*call_ids):
+    return {
+        "root_causes": [
+            {"component": "checkout-api", "failure_mode": "something broke", "confidence": 0.8}
+        ],
+        "summary": "A short summary.",
+        "evidence": [{"claim": "pool wait went up", "tool_call_ids": list(call_ids)}],
+        "proposed_actions": [
+            {
+                "action": "roll back the last change",
+                "targets": ["checkout-api"],
+                "reversible": True,
+                "needs_approval": True,
+            }
+        ],
+    }
+
+
+def test_call_ids_are_sequential_and_failed_calls_use_one(world):
+    assert world.list_changes()["call_id"] == "call-0001"
+    with pytest.raises(ToolError):
+        world.get_topology("nope")  # call-0002
+    assert world.get_topology()["call_id"] == "call-0003"
+
+
+def test_submit_diagnosis_records_the_answer(world):
+    cid = world.query_metrics("db_pool_wait_seconds")["call_id"]
+    res = world.submit_diagnosis(**_diagnosis(cid))
+    assert res["accepted"] is True
+    assert (res["root_causes"], res["evidence"], res["proposed_actions"]) == (1, 1, 1)
+    assert world.diagnosis.top.component == "checkout-api"
+    assert world.diagnosis.evidence[0].tool_call_ids == [cid]
+    assert world.diagnosis_submitted_at == T0
+
+
+def test_submitting_closes_the_investigation(world):
+    world.submit_diagnosis(**_diagnosis())
+    with pytest.raises(ToolError, match="investigation is closed"):
+        world.list_changes()
+    with pytest.raises(ToolError, match="investigation is closed"):
+        world.submit_diagnosis(**_diagnosis())
+
+
+def test_invalid_diagnosis_is_rejected_and_can_be_fixed(world):
+    bad = _diagnosis()
+    bad["root_causes"][0]["confidence"] = 2
+    with pytest.raises(ToolError, match="does not match the schema"):
+        world.submit_diagnosis(**bad)
+    assert world.diagnosis is None
+    assert world.submit_diagnosis(**_diagnosis())["accepted"]
+
+
+def test_evidence_must_cite_earlier_successful_calls(world):
+    with pytest.raises(ToolError, match="unknown service"):
+        world.get_topology("nope")  # call-0001 failed, so it cannot be cited
+    with pytest.raises(ToolError, match=r"unknown call ids \['call-0001', 'call-9999'\]"):
+        world.submit_diagnosis(**_diagnosis("call-0001", "call-9999"))
+
+
+def test_components_are_not_checked_against_topology(world):
+    d = _diagnosis()
+    d["root_causes"][0]["component"] = "not-in-topology"
+    assert world.submit_diagnosis(**d)["accepted"]  # the scorer judges it, not the tool
+
+
+def test_submit_diagnosis_is_free_and_reported():
+    calls = []
+    with IncidentWorld.open(PACK) as w:
+        w.listeners.append(calls.append)
+        w.submit_diagnosis(**_diagnosis())
+        assert w.clock.now == T0
+    assert calls[0].tool == "submit_diagnosis"
+    assert calls[0].arguments["summary"] == "A short summary."

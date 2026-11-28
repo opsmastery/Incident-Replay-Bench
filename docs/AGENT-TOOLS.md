@@ -15,8 +15,9 @@ Rules every tool follows:
 - **Latency**: after it runs, the clock advances by the tool's cost (`docs/RUN-CONFIG.md`).
   Failed calls cost the base time too.
 - **Plain JSON**: timestamps are ISO 8601 `Z` strings; `NaN` and infinities are the
-  strings `"NaN"`, `"+Inf"`, `"-Inf"`. Every result includes `as_of`, the time the query
-  ran at.
+  strings `"NaN"`, `"+Inf"`, `"-Inf"`. Every result includes `call_id` (`call-0001`, ...),
+  which the agent cites as evidence, and `as_of`, the time the query ran at. Failed calls
+  use up an id too but can't be cited.
 - **Errors** are MCP tool errors with a message the agent can act on (unsupported query
   feature, bad time, unknown service).
 
@@ -31,8 +32,8 @@ Time arguments accept ISO 8601 with a timezone (`2025-07-14T15:00:00Z`), `now`, 
 | `list_changes` | `service`, `type`, `start`, `end` | changes that have happened by now, oldest first |
 | `get_topology` | `service` | services with `depends_on` and `dependents` |
 | `search_runbooks` | `query` | best-matching runbooks (up to 5) with content (up to 4,000 characters each) |
+| `submit_diagnosis` | `root_causes`, `summary`, `evidence`, `proposed_actions` (`docs/DIAGNOSIS-SPEC.md`) | `accepted` and counts; ends the investigation, free of latency |
 | `get_current_alerts` | none | `page` (from `alert.json`, once it has fired), `alarms` (events with `source: alarm` up to now, oldest first, each marked `new` the first time this agent sees it), `new_count` |
 
-Still to come in S2: `submit_diagnosis` (IRB-203),
-`request_approval` (IRB-209), `search_past_incidents` (IRB-210); transports and
+Still to come in S2: `request_approval` (IRB-209), `search_past_incidents` (IRB-210); transports and
 `bench serve` (IRB-205).

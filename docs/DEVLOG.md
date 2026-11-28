@@ -14,6 +14,12 @@ PR: <link>
 
 ---
 
+## 2026-11-28 · IRB-203 · submit_diagnosis
+Plan: every tool result gets a `call_id` so evidence can cite it; submit_diagnosis validates with parse_diagnosis, rejects citations of unknown or failed calls, records the Diagnosis and closes the investigation; MCP input schema from TypedDicts that mirror diagnosis.schema.json (test keeps them in sync).
+Result: call ids (`call-0001`...) on every result and in ToolCall; `IncidentWorld.submit_diagnosis`, `.diagnosis`, `.diagnosis_submitted_at`; MCP tool with nested input schema; later calls and resubmission fail with "investigation is closed"; invalid submissions can be fixed and resubmitted; components not checked against topology (would steer the answer). DIAGNOSIS-SPEC and AGENT-TOOLS updated. 271 tests.
+Left / follow-ups: a run that hits its time or call budget without submitting needs a defined outcome (IRB-305).
+PR: stacked on IRB-202
+
 ## 2026-11-28 · IRB-202 · get_current_alerts
 Plan: no pack format change: the page is alert.json, follow-up alerts are events.json entries with `source: alarm`; the tool returns the page once fired plus alarms up to now, marking each `new` the first time this agent sees it. Tests for arrival over time, new-once semantics, no page before t0, latency.
 Result: `IncidentWorld.get_current_alerts` and the MCP tool; PACK-SPEC notes that alarm events schedule follow-up alerts; AGENT-TOOLS updated. 262 tests.

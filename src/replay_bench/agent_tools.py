@@ -10,7 +10,8 @@ Every agent-facing tool lives here, with no MCP dependency, so the transport lay
    as the strings ``"NaN"``, ``"+Inf"``, ``"-Inf"`` (as the Prometheus HTTP API does);
 4. then advances the clock by its simulated latency (IRB-107).
 
-Each result carries ``as_of``: the simulated time the query ran at.
+Each result carries ``call_id`` (``call-0001``, ...), which the agent cites as evidence in
+``submit_diagnosis``, and ``as_of``: the simulated time the query ran at.
 
 Bad arguments raise :class:`ToolError` with a message meant for the agent.
 """
@@ -28,6 +29,7 @@ from typing import Any
 
 from . import logql, promql, traces
 from .clock import SimulatedClock
+from .diagnosis import Diagnosis, DiagnosisError, parse_diagnosis
 from .latency import LatencyModel
 from .pack import Pack, parse_ts
 from .store import TelemetryStore
@@ -128,6 +130,7 @@ def _count_rows(result: Any) -> int:
 class ToolCall:
     """What a tool did, for the transcript recorder (IRB-204)."""
 
+    call_id: str
     tool: str
     arguments: dict[str, Any]
     asked_at: datetime
@@ -149,6 +152,10 @@ class IncidentWorld:
         self.store = TelemetryStore(self.pack, self.clock)
         self._runbooks = _load_runbooks(Path(self.pack.path) / "runbooks")
         self._alarms_seen: set[str] = set()
+        self._calls = 0
+        self._ok_call_ids: set[str] = set()
+        self.diagnosis: Diagnosis | None = None
+        self.diagnosis_submitted_at: datetime | None = None
 
     @classmethod
     def open(
@@ -183,21 +190,30 @@ class IncidentWorld:
         span: Callable[[datetime], timedelta | None] = lambda now: None,
     ) -> dict[str, Any]:
         asked_at = self.clock.now
+        self._calls += 1
+        call_id = f"call-{self._calls:04d}"
         try:
+            if self.diagnosis_submitted_at is not None:
+                raise ToolError(
+                    "the investigation is closed: a diagnosis was submitted at "
+                    f"{iso(self.diagnosis_submitted_at)}"
+                )
             result = fn(asked_at)
         except ToolError as e:
-            self._finish(tool, arguments, asked_at, 0, str(e))
+            self._finish(call_id, tool, arguments, asked_at, 0, str(e))
             raise
         except (promql.PromQLError, logql.LogQLError, traces.TraceQueryError, ValueError) as e:
-            self._finish(tool, arguments, asked_at, 0, str(e))
+            self._finish(call_id, tool, arguments, asked_at, 0, str(e))
             raise ToolError(str(e)) from None
         rows = _count_rows(result)
-        out = {"as_of": iso(asked_at), **jsonable(result)}
-        self._finish(tool, arguments, asked_at, rows, None, span(asked_at))
+        out = {"call_id": call_id, "as_of": iso(asked_at), **jsonable(result)}
+        self._ok_call_ids.add(call_id)
+        self._finish(call_id, tool, arguments, asked_at, rows, None, span(asked_at))
         return out
 
     def _finish(
         self,
+        call_id: str,
         tool: str,
         arguments: dict[str, Any],
         asked_at: datetime,
@@ -206,7 +222,7 @@ class IncidentWorld:
         span: timedelta | None = None,
     ) -> None:
         seconds = self.latency.charge(self.clock, tool, rows=rows, span=span)
-        call = ToolCall(tool, dict(arguments), asked_at, seconds, rows, error)
+        call = ToolCall(call_id, tool, dict(arguments), asked_at, seconds, rows, error)
         for listen in self.listeners:
             listen(call)
 
@@ -392,6 +408,48 @@ class IncidentWorld:
 
         return self._run("get_current_alerts", {}, run)
 
+    def submit_diagnosis(
+        self,
+        root_causes: list[dict[str, Any]],
+        summary: str,
+        evidence: list[dict[str, Any]] | None = None,
+        proposed_actions: list[dict[str, Any]] | None = None,
+    ) -> dict[str, Any]:
+        """The final answer (diagnosis schema v0). Ends the investigation: later calls fail.
+
+        Evidence may cite only ``call_id`` values of earlier successful calls. Component ids
+        are not checked against the topology here; the scorer judges them.
+        """
+        data: dict[str, Any] = {"root_causes": root_causes, "summary": summary}
+        if evidence is not None:
+            data["evidence"] = evidence
+        if proposed_actions is not None:
+            data["proposed_actions"] = proposed_actions
+
+        def run(now: datetime) -> Any:
+            try:
+                diagnosis = parse_diagnosis(data)
+            except DiagnosisError as e:
+                raise ToolError(f"diagnosis does not match the schema: {e}") from None
+            cited = {i for ev in diagnosis.evidence for i in ev.tool_call_ids}
+            unknown = sorted(cited - self._ok_call_ids)
+            if unknown:
+                raise ToolError(
+                    f"evidence cites unknown call ids {unknown}; cite the call_id of an earlier "
+                    "successful tool result"
+                )
+            self.diagnosis = diagnosis
+            self.diagnosis_submitted_at = now
+            return {
+                "accepted": True,
+                "root_causes": len(diagnosis.root_causes),
+                "evidence": len(diagnosis.evidence),
+                "proposed_actions": len(diagnosis.proposed_actions),
+                "message": "Diagnosis recorded. The investigation is closed.",
+            }
+
+        return self._run("submit_diagnosis", data, run)
+
     def search_runbooks(self, query: str) -> dict[str, Any]:
         """Keyword search over the team's runbooks; best matches first."""
         args = {"query": query}
@@ -459,4 +517,5 @@ TOOL_NAMES = (
     "get_topology",
     "search_runbooks",
     "get_current_alerts",
+    "submit_diagnosis",
 )

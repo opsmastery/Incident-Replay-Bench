@@ -15,6 +15,7 @@ from typing import Any
 
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError as MCPToolError
+from typing_extensions import NotRequired, TypedDict  # pydantic needs these on < 3.12
 
 from .agent_tools import IncidentWorld, ToolError
 from .pack import agent_visible_manifest
@@ -22,10 +23,36 @@ from .pack import agent_visible_manifest
 INSTRUCTIONS = """\
 You are on call. An alert has fired for a production incident. Use these tools to
 investigate: current alerts, metrics (PromQL), logs (LogQL), traces, recent changes,
-service topology and runbooks. Every result includes `as_of`, the current time. Times accept ISO 8601 with a
-timezone, 'now' or 'now-30m'. Data from the future does not exist yet; time moves on as
-you work.
+service topology and runbooks. Every result includes `call_id`, which you cite as evidence,
+and `as_of`, the current time. Times accept ISO 8601 with a timezone, 'now' or 'now-30m'.
+Data from the future does not exist yet; time moves on as you work. When you know what
+happened, call submit_diagnosis; that ends the investigation.
 """
+
+
+class RootCause(TypedDict):
+    component: str
+    """Component id as it appears in the topology"""
+    failure_mode: str
+    """What went wrong"""
+    confidence: float
+    """Probability (0-1) that this is a root cause"""
+    trigger: NotRequired[str]
+    """The change or event that set it off, if known"""
+
+
+class Evidence(TypedDict):
+    claim: str
+    tool_call_ids: list[str]
+    """call_id values of the tool results that support the claim"""
+
+
+class ProposedAction(TypedDict):
+    action: str
+    targets: list[str]
+    """Component ids the action touches"""
+    reversible: bool
+    needs_approval: bool
 
 
 def build_server(world: IncidentWorld) -> MCPServer:
@@ -132,6 +159,26 @@ def build_server(world: IncidentWorld) -> MCPServer:
         far, oldest first. Alarms you have not seen before are marked `new`."""
         return call(world.get_current_alerts)
 
+    def submit_diagnosis(
+        root_causes: list[RootCause],
+        summary: str,
+        evidence: list[Evidence] | None = None,
+        proposed_actions: list[ProposedAction] | None = None,
+    ) -> dict[str, Any]:
+        """Submit your final diagnosis. This ends the investigation. `root_causes` are ranked,
+        most likely first, each with a confidence between 0 and 1. Back each claim in
+        `evidence` with the `call_id` values of the tool results that support it.
+        `proposed_actions` are recommendations; nothing is executed."""
+        return call(
+            world.submit_diagnosis,
+            root_causes=[dict(rc) for rc in root_causes],
+            summary=summary,
+            evidence=None if evidence is None else [dict(e) for e in evidence],
+            proposed_actions=None
+            if proposed_actions is None
+            else [dict(a) for a in proposed_actions],
+        )
+
     for fn in (
         query_metrics,
         search_logs,
@@ -140,6 +187,7 @@ def build_server(world: IncidentWorld) -> MCPServer:
         get_topology,
         search_runbooks,
         get_current_alerts,
+        submit_diagnosis,
     ):
         server.add_tool(fn, name=fn.__name__, structured_output=True)
     return server
