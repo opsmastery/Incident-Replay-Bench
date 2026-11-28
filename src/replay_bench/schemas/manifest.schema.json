@@ -19,7 +19,8 @@
     "novelty": { "enum": ["seen-before", "variant", "novel"] },
     "entry_point": { "enum": ["alert", "page", "customer_report"] },
     "start_offset_minutes": { "type": "integer", "minimum": 0 },
-    "tags": { "type": "array", "items": { "type": "string" } }
+    "tags": { "type": "array", "items": { "type": "string" } },
+    "canary": { "type": "string" }
   },
   "additionalProperties": false
 }

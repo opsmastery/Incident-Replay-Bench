@@ -14,6 +14,12 @@ PR: <link>
 
 ---
 
+## 2026-11-28 · IRB-208 · Canary string in every public pack
+Plan: `canary.py` (fixed sentence + per-pack GUID, `make_canary`, `canary_guid`, `find_canaries`, `add_canary`); optional `canary` field in the manifest and truth schemas; validator rejects malformed canaries and a mismatch between the two files; `bench pack canary` appends the line without touching comments; example pack gets one. Tests: every repo pack has a valid, unique canary; agents never see it (agent manifest, pack info, all 8 tool results, MCP instructions).
+Result: as planned. The canary lives in manifest.yaml (harness-only) and truth.yaml (sealed), so a GUID in agent output means memorisation. uuid4 is used only at authoring time, never during a run. PACK-SPEC gains a Canary section; CLAUDE.md layout lists canary.py. 315 tests.
+Left / follow-ups: the scorer could run `find_canaries` over the agent's final answer and flag the run as contaminated (fits IRB-423's re-gradable bundle or the S5 contamination work). Telemetry Parquet files carry no canary; a scraped copy of telemetry alone can't be traced.
+PR: stacked on IRB-206
+
 ## 2026-11-28 · IRB-206 · Truth isolation: the server process cannot read truth.yaml
 Plan: closes the gap from IRB-201: `validate_pack(include_truth=False)` and `load_pack_for_agent()` never touch truth.yaml; `seal_truth()` adds an audit hook refusing any open of truth.yaml (any API, relative path or symlink); `bench serve` uses both, sealing as the last setup step. Tests: loader spy, subprocess seal script (7 ways to open), end-to-end sessions with truth sealed, chmod 000, and deleted; source check on _cmd_serve.
 Result: `sealing.py`, pack.py agent loader, cli serve wiring; AGENT-TOOLS, PACK-SPEC, CLAUDE.md updated. Mutation check: a get_topology that reads truth.yaml fails the sealed end-to-end test. 301 tests.

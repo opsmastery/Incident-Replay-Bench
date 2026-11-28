@@ -38,6 +38,7 @@ src/replay_bench/
   mcp_server.py   thin MCP layer over agent_tools (MCP SDK 2.x)
   transcript.py   TranscriptRecorder: JSONL record of every call; deterministic_view()
   sealing.py      seal_truth(): audit hook so an agent-facing process can't open truth.yaml
+  canary.py       training-data canary in manifest/truth; find_canaries() for agent output
   clock.py     SimulatedClock: hides anything stamped after clock.now
   scoring.py   rubric weights, root-cause set matching, pass@k / pass^k
   cli.py       `bench` entry point (argparse)

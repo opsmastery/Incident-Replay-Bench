@@ -7,6 +7,7 @@ import sys
 from pathlib import Path
 
 from . import PACK_SPEC_VERSION, __version__
+from .canary import CanaryError, add_canary
 from .pack import PackError, load_pack, load_pack_for_agent, validate_pack
 from .telemetry_layout import parquet_checks_available
 
@@ -35,6 +36,17 @@ def _cmd_pack_info(args: argparse.Namespace) -> int:
     print(f"severity:  {m['severity']}   difficulty: {m.get('difficulty', '-')}")
     print(f"t0:        {pack.t0.isoformat()}")
     print(f"changes:   {len(pack.changes)}   services: {len(pack.topology.get('services', []))}")
+    return 0
+
+
+def _cmd_pack_canary(args: argparse.Namespace) -> int:
+    try:
+        guid, added = add_canary(args.path, args.guid)
+    except (CanaryError, ValueError) as e:
+        print(f"FAIL  {e}")
+        return 1
+    verb = "added canary" if added else "already has canary"
+    print(f"OK    {args.path} {verb} {guid}")
     return 0
 
 
@@ -141,6 +153,15 @@ def build_parser() -> argparse.ArgumentParser:
     i = pack_sub.add_parser("info", help="show a pack summary (never shows truth)")
     i.add_argument("path")
     i.set_defaults(func=_cmd_pack_info)
+    c = pack_sub.add_parser(
+        "canary",
+        help="add a leak-detection canary to manifest.yaml and truth.yaml",
+        description="Add the training-data canary (a sentence plus a GUID unique to the pack) "
+        "to manifest.yaml and truth.yaml. Does nothing if the pack already has one.",
+    )
+    c.add_argument("path")
+    c.add_argument("--guid", help="use this GUID instead of a fresh one")
+    c.set_defaults(func=_cmd_pack_canary)
 
     s = sub.add_parser(
         "serve",

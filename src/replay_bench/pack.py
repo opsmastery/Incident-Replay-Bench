@@ -15,6 +15,7 @@ from typing import Any
 
 import yaml
 
+from .canary import canary_guid
 from .schema import schema_problems
 from .telemetry_layout import validate_telemetry
 
@@ -199,13 +200,25 @@ def validate_pack(path: str | Path, include_truth: bool = True) -> list[str]:
     if isinstance(manifest, dict):
         problems += validate_telemetry(root, manifest)
 
+    if isinstance(manifest, dict):
+        _check_canary(problems, "manifest.yaml", manifest)
+
     if not include_truth:
         return problems
     truth = _read_yaml(root / TRUTH) or {}
     problems += schema_problems("truth.yaml", "truth", truth)
     if isinstance(truth, dict):
         _validate_truth_rules(truth, problems)
+        _check_canary(problems, "truth.yaml", truth)
+        if isinstance(manifest, dict) and manifest.get("canary") != truth.get("canary"):
+            problems.append("truth.yaml: canary must match manifest.yaml (both or neither)")
     return problems
+
+
+def _check_canary(problems: list[str], where: str, data: dict[str, Any]) -> None:
+    value = data.get("canary")
+    if isinstance(value, str) and canary_guid(value) is None:
+        problems.append(f"{where}: canary is malformed; regenerate it with `bench pack canary`")
 
 
 def load_pack_for_agent(path: str | Path) -> Pack:

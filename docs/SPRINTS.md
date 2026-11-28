@@ -66,7 +66,7 @@ Goal: any MCP client can investigate a pack, and everything it does is recorded.
 - [x] IRB-205 Transport: stdio and streamable HTTP; `bench serve --pack <id>` (0.5d)
 - [x] IRB-206 Truth isolation test: the server process cannot read `truth.yaml` (0.5d)
 - [ ] IRB-207 Manual test with Claude Desktop against the example pack; record a demo (0.5d)
-- [ ] IRB-208 Canary string in every public pack so training-data leaks can be detected (0.25d)
+- [x] IRB-208 Canary string in every public pack so training-data leaks can be detected (0.25d)
 - [ ] IRB-209 `request_approval` mock tool: records what the agent asked to do and why; returns a scripted response (pending / approved / denied) (0.5d)
 - [ ] IRB-210 `search_past_incidents` tool over a pack's `incident_history/` (prior incidents in the same estate), gated by the clock (0.5d)
 - [ ] IRB-211 Pack leak scanner in `bench pack validate`: flag agent-visible text (title, alert, changes, runbooks, log bodies, event messages) that names a `truth.yaml` root-cause component plus a cause keyword, or quotes the postmortem summary; warnings, not errors, with an allowlist per pack (0.5d)
