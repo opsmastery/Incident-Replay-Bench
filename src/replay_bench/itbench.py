@@ -93,7 +93,7 @@ def parse_ts(value: str) -> datetime:
     text = value.strip().replace("T", " ").rstrip("Z")
     if "." in text:
         head, frac = text.split(".", 1)
-        text = f"{head}.{frac[:6]}"
+        text = f"{head}.{frac[:6].ljust(6, '0')}"  # 3.10 needs 6 digits
     dt = datetime.fromisoformat(text)
     return dt.replace(tzinfo=timezone.utc) if dt.tzinfo is None else dt.astimezone(timezone.utc)
 

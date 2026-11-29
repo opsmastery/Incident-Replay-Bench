@@ -346,6 +346,7 @@ def test_parse_ts_reads_nanoseconds_as_utc():
     dt = itbench.parse_ts("2025-12-15 17:29:22.148794667")
     assert dt == datetime(2025, 12, 15, 17, 29, 22, 148794, tzinfo=timezone.utc)
     assert itbench.parse_zulu("2025-12-15T17:57:06.824140828Z").microsecond == 824140
+    assert itbench.parse_ts("2025-12-15 10:00:30.1").microsecond == 100000  # any digit count
 
 
 def test_literal_dict_never_evaluates_code():
