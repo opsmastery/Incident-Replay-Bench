@@ -261,6 +261,49 @@ def _cmd_serve(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_mcp(args: argparse.Namespace) -> int:
+    try:
+        from .operator import OperatorTools
+        from .operator_mcp import build_operator_server
+    except ImportError as e:
+        _err(
+            f"FAIL  bench mcp needs the mcp extra ({e.name} missing): "
+            'pip install "incident-replay-bench[mcp]"'
+        )
+        return 2
+    from .lab.capture import CaptureConfig, CaptureError
+    from .lab.config import LabConfig
+    from .lab.injector import LabError
+
+    try:
+        lab = LabConfig.load(args.lab_config) if args.lab_config else None
+        capture = CaptureConfig.load(args.capture_config) if args.capture_config else None
+    except (LabError, CaptureError, ValueError, OSError) as e:
+        _err(f"FAIL  {e}")
+        return 1
+    packs, scenarios = Path(args.packs_dir), Path(args.scenarios_dir)
+    for d in (packs, scenarios):
+        if not d.is_dir():
+            _err(f"FAIL  {d} is not a directory")
+            return 1
+    tools = OperatorTools(
+        packs_dir=packs,
+        scenarios_dir=scenarios,
+        lab_config=lab,
+        capture_config=capture,
+        runs_dir=Path(args.runs_dir),
+        show_truth=args.show_truth,
+    )
+    if args.show_truth:
+        _err("WARN  --show-truth: truth-derived details will be returned to the MCP client")
+    _err("operator server on stdio; never connect an agent under test to it")
+    try:
+        build_operator_server(tools).run("stdio")
+    except KeyboardInterrupt:
+        pass
+    return 0
+
+
 def _cmd_run(args: argparse.Namespace) -> int:
     print("bench run is not implemented yet (Sprint 3). See docs/SPRINTS.md.")
     return 2
@@ -359,6 +402,21 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--no-latency", action="store_true", help="tool calls do not advance the clock")
     s.add_argument("--transcript", help="write the run transcript (JSONL) to this new file")
     s.set_defaults(func=_cmd_serve)
+
+    m = sub.add_parser(
+        "mcp",
+        help="operator MCP server (stdio): packs and incident lab; never for agents under test",
+        description="Operator tools over MCP (ADR 0006): list/validate/inspect packs, seed and "
+        "capture lab incidents. seed_incident and reset_lab plan unless dry_run=false. Raw "
+        "truth.yaml is never returned; --show-truth reveals truth-derived details.",
+    )
+    m.add_argument("--packs-dir", default="packs")
+    m.add_argument("--scenarios-dir", default="lab/scenarios")
+    m.add_argument("--runs-dir", default="runs/lab", help="where seeding run records go")
+    m.add_argument("--lab-config", help="lab config YAML (enables seed_incident, reset_lab)")
+    m.add_argument("--capture-config", help="capture config YAML (enables capture_pack)")
+    m.add_argument("--show-truth", action="store_true", help="show truth-derived details")
+    m.set_defaults(func=_cmd_mcp)
 
     r = sub.add_parser("run", help="replay a pack against an agent")
     r.add_argument("--pack", required=True)

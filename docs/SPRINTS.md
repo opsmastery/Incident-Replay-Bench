@@ -75,7 +75,7 @@ Lab track and operator MCP (ADR 0005, 0006):
 
 - [x] IRB-603 Fault injector: OTel Demo flags via flagd, Docker stop/pause/restart/CPU and memory limits, config-change redeploy; decoy changes; every change written as a Grafana annotation; dry-run; refuses containers outside the lab's Compose project (1.5d)
 - [x] IRB-604 `bench pack capture`: Prometheus `query_range`, Loki `query_range`, Tempo search + trace by id, Grafana annotations → PACK-SPEC Parquet layout; credentials from env only (2d; moved up from the backlog)
-- [ ] IRB-701 Operator MCP server `bench mcp` v0: pack tools (`list_packs`, `validate_pack`, `pack_info`) and lab tools (`list_scenarios`, `seed_incident`, `lab_status`, `capture_pack`, `reset_lab`), with `dry_run` on stack-changing tools (1.5d)
+- [x] IRB-701 Operator MCP server `bench mcp` v0: pack tools (`list_packs`, `validate_pack`, `pack_info`) and lab tools (`list_scenarios`, `seed_incident`, `lab_status`, `capture_pack`, `reset_lab`), with `dry_run` on stack-changing tools (1.5d)
 - [ ] IRB-702 Separation tests: the agent-facing server can't import operator/lab modules; the operator server never returns raw `truth.yaml` (0.25d)
 
 ## S3: Agent adapters and run orchestration (Jan 18 – Jan 29)

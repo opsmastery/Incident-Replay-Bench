@@ -14,6 +14,12 @@ PR: <link>
 
 ---
 
+## 2026-11-28 · IRB-701 · Operator MCP server `bench mcp` v0
+Plan: `operator.py` (`OperatorTools`, plain Python) and `operator_mcp.py` (thin MCP layer, warning banner). Pack tools list/validate/info; lab tools list_scenarios, seed_incident, lab_status, capture_pack, reset_lab; dry_run defaults to true on stack-changing tools; ids resolve only inside the configured dirs; truth-derived output hidden unless `--show-truth`. CLI `bench mcp`. Tests with the injector/capture fakes and an in-process MCP client. Acceptance: tools listed and callable over MCP; dry runs change nothing; seed then reset restores the flag; no truth in default output.
+Result: as planned; docs/OPERATOR-MCP.md. 495 tests. stdio only. Not run against a live lab.
+Left / follow-ups: IRB-702 import-separation tests; IRB-605 replaces the back-to-back seeding with timed decoys and a manifestation check; IRB-703 run tools. The ADR's "harness card field recording which server the agent was connected to" belongs with the harness card (IRB-5xx).
+PR: stacked on IRB-604
+
 ## 2026-11-28 · IRB-604 · bench pack capture
 Plan: `lab/capture.py`: `CaptureConfig` (backend URLs, queries; credentials env only), `Capturer` with an injectable GET: Prometheus query_range chunked under 11k points, Loki query_range paged forward, Tempo search + trace by id (v1/v2 shapes, hex/base64 ids), Grafana `irb-change` annotations -> changes.json; window from the manifest, rows clipped; topology derived from cross-service spans; never overwrites. CLI `bench pack capture`. Tests with canned API responses, end to end: render -> capture -> validate -> query via IncidentWorld.
 Result: as planned. 467 tests. Not run against live backends.
