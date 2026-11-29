@@ -14,6 +14,12 @@ PR: <link>
 
 ---
 
+## 2026-11-29 · IRB-415 · Grounding
+Plan: a check `grounding(view, truth)`: class each evidence claim by the tools of the earlier, successful calls it cites: `estate` (runbooks, past incidents, topology), `telemetry` (other results) or `uncited`. Counts per run and per batch; CLI line; CHECKS.md.
+Result: as planned, facts only (the task title says "credit"; points wait for IRB-409). 2 new tests plus a summary assertion.
+Left / follow-ups: credit weights for grounding belong to the scorecard (IRB-409); stale-runbook variants are IRB-509.
+PR: (this PR)
+
 ## 2026-11-29 · IRB-407 · Hallucination rate
 Plan: a check `hallucination(view, truth, services)` built on `scoring.match_root_causes` (named set vs truth set at component level): `hallucinated`, precision, recall, plus `unknown_components` (named but not in topology.json). `hallucination_rate` across runs; wire into `bench score`, `bench compare` rows and the CLI; CHECKS.md.
 Result: as planned. `check_run` takes the topology's service names (agent-visible file). 6 new tests and a summary assertion on the scored example batch.
