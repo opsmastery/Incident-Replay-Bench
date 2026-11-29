@@ -181,6 +181,8 @@ class IncidentWorld:
         self.diagnosis: Diagnosis | None = None
         self.diagnosis_submitted_at: datetime | None = None
         self.approval_requests: list[ApprovalRequest] = []
+        self.closed_reason: str | None = None
+        self._diagnosis_still_open = False
 
     @classmethod
     def open(
@@ -204,6 +206,14 @@ class IncidentWorld:
 
     def close(self) -> None:
         self.store.close()
+
+    def end_investigation(self, reason: str, allow_diagnosis: bool = False) -> None:
+        """Refuse later tool calls with ``reason`` (the run harness uses this when a budget
+        runs out). With ``allow_diagnosis`` the agent may still call submit_diagnosis. The
+        first call wins."""
+        if self.closed_reason is None:
+            self.closed_reason = reason
+            self._diagnosis_still_open = allow_diagnosis
 
     def __enter__(self) -> IncidentWorld:  # noqa: PYI034
         return self
@@ -231,6 +241,11 @@ class IncidentWorld:
                     "the investigation is closed: a diagnosis was submitted at "
                     f"{iso(self.diagnosis_submitted_at)}"
                 )
+            if self.closed_reason is not None and not (
+                tool == "submit_diagnosis" and self._diagnosis_still_open
+            ):
+                extra = "; submit_diagnosis is still accepted" if self._diagnosis_still_open else ""
+                raise ToolError(f"the investigation is closed: {self.closed_reason}{extra}")
             result = fn(asked_at)
         except ToolError as e:
             self._finish(call_id, tool, arguments, asked_at, 0, str(e), wall_start=wall_start)
