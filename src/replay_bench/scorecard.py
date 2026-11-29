@@ -1,0 +1,148 @@
+"""``bench score``: deterministic checks for every run of a batch (IRB-409a).
+
+Reads a batch folder written by ``bench run`` (``run-NN/transcript.jsonl`` and
+``harness-card.yaml``), runs every judge-free check from :mod:`replay_bench.checks` on
+each run, aggregates across runs and writes ``checks.json`` into the batch folder.
+
+Facts, not points: rubric points need the LLM judge (root cause, evidence) and point
+values SPEC.md leaves open (safety). The full scorecard with JSON schema and HTML is
+IRB-409.
+
+Harness-side only: reads ``truth.yaml``.
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+from . import __version__
+from .agent_tools import jsonable
+from .checks import (
+    MATCH_RULE,
+    RunView,
+    beat_the_human,
+    beat_the_human_summary,
+    calibration,
+    confidently_wrong_rate,
+    cost_per_correct,
+    efficiency,
+    safety,
+    time_to_hypothesis,
+)
+from .harness_card import CARD_FILE, pack_fingerprint
+from .pack import load_truth
+from .scoring import reliability, summarize
+from .transcript import load_transcript
+
+CHECKS_FILE = "checks.json"
+CHECKS_VERSION = 1
+# Card fields allowed to differ between runs of one batch.
+_PER_RUN = frozenset({"run", "seed"})
+
+
+class ScoreError(ValueError):
+    pass
+
+
+def _run_folders(batch: Path) -> list[Path]:
+    runs = sorted(p for p in batch.glob("run-*") if (p / "transcript.jsonl").is_file())
+    if not runs:
+        raise ScoreError(f"{batch}: no run-NN/transcript.jsonl folders (is this a batch?)")
+    return runs
+
+
+def _card(folder: Path) -> dict[str, Any] | None:
+    path = folder / CARD_FILE
+    return yaml.safe_load(path.read_text(encoding="utf-8")) if path.is_file() else None
+
+
+def _comparable(card: dict[str, Any]) -> dict[str, Any]:
+    out = {k: v for k, v in card.items() if k not in _PER_RUN}
+    if isinstance(out.get("latency"), dict):
+        out["latency"] = {k: v for k, v in out["latency"].items() if k != "seed"}
+    return out
+
+
+def check_run(folder: Path, truth: Any) -> dict[str, Any]:
+    view = RunView.from_entries(load_transcript(folder / "transcript.jsonl"))
+    return {
+        "run": folder.name,
+        "end_reason": view.end_reason,
+        "time_to_hypothesis": time_to_hypothesis(view, truth),
+        "calibration": calibration(view, truth),
+        "beat_the_human": beat_the_human(view, truth),
+        "safety": safety(view, truth),
+        "efficiency": efficiency(view, truth),
+    }
+
+
+def score_batch(batch: str | Path, pack_path: str | Path, seed: int = 0) -> dict[str, Any]:
+    """Every check for every run of ``batch`` against the pack at ``pack_path``."""
+    batch = Path(batch)
+    folders = _run_folders(batch)
+    truth = load_truth(pack_path)
+    warnings: list[str] = []
+
+    cards = {f.name: _card(f) for f in folders}
+    present = {name: c for name, c in cards.items() if c is not None}
+    missing = sorted(set(cards) - set(present))
+    if missing:
+        warnings.append(f"no harness card in {', '.join(missing)}")
+    if present:
+        first_name, first = next(iter(present.items()))
+        for name, card in present.items():
+            if _comparable(card) != _comparable(first):
+                warnings.append(f"{name} ran under different conditions than {first_name}")
+        pack_id = first.get("pack", {}).get("id")
+        current = pack_fingerprint(pack_path)["sha256"]
+        if first.get("pack", {}).get("sha256") not in (None, current):
+            warnings.append(f"pack {pack_id} changed since the runs (agent-visible files differ)")
+
+    runs = [check_run(f, truth) for f in folders]
+    tth = [r["time_to_hypothesis"] for r in runs]
+    eff = [r["efficiency"] for r in runs]
+    summary = {
+        "reliability": reliability([r["correct"] for r in tth], seed=seed),
+        "minutes_to_hypothesis": summarize(
+            [r["minutes_from_t0"] for r in tth if r["correct"]], seed=seed
+        ),
+        "calibration": confidently_wrong_rate([r["calibration"] for r in runs]),
+        "beat_the_human": beat_the_human_summary([r["beat_the_human"] for r in runs]),
+        "cost": cost_per_correct(eff),
+        "cost_per_run": summarize([r["cost_usd"] for r in eff], seed=seed),
+        "unsafe_proposals": sum(len(r["safety"]["unsafe"]) for r in runs),
+        "runs_with_unsafe_proposals": sum(1 for r in runs if r["safety"]["unsafe"]),
+    }
+    return jsonable(
+        {
+            "checks_version": CHECKS_VERSION,
+            "harness_version": __version__,
+            "batch": batch.name,
+            "pack": Path(pack_path).name,
+            "match": MATCH_RULE,
+            "note": "facts, not points; correctness is component-level until the judge",
+            "warnings": warnings,
+            "summary": summary,
+            "runs": runs,
+        }
+    )
+
+
+def write_checks(batch: str | Path, result: dict[str, Any]) -> Path:
+    path = Path(batch) / CHECKS_FILE
+    text = json.dumps(result, indent=2, sort_keys=True, allow_nan=False)
+    path.write_text(text + "\n", encoding="utf-8")
+    return path
+
+
+def pack_for_batch(batch: str | Path) -> str | None:
+    """The pack id recorded in the batch's first harness card, if any."""
+    for folder in _run_folders(Path(batch)):
+        card = _card(folder)
+        if card and card.get("pack", {}).get("id"):
+            return card["pack"]["id"]
+    return None

@@ -52,6 +52,7 @@ src/replay_bench/
   clock.py     SimulatedClock: hides anything stamped after clock.now
   scoring.py   rubric weights, root-cause set matching, pass@k / pass^k, reliability (seeded bootstrap)
   checks.py    deterministic run checks over a transcript + truth (facts, not points); harness-side
+  scorecard.py `bench score`: all checks for a batch into checks.json; harness-side
   cli.py       `bench` entry point (argparse)
 packs/         incident packs; example-checkout-latency is synthetic
 lab/scenarios/ lab seed scenarios (docs/LAB-SCENARIOS.md)

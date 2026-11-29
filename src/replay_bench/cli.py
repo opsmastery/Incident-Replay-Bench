@@ -343,6 +343,34 @@ def _cmd_run(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_score(args: argparse.Namespace) -> int:
+    from .scorecard import ScoreError, pack_for_batch, score_batch, write_checks
+
+    try:
+        ref = args.pack or pack_for_batch(args.batch)
+        if ref is None:
+            raise ScoreError("no harness card names the pack; pass --pack")
+        result = score_batch(args.batch, resolve_pack(ref), seed=args.seed)
+        path = write_checks(args.batch, result)
+    except (ScoreError, PackError, ValueError, OSError) as e:
+        print(f"FAIL  {e}")
+        return 1
+    for w in result["warnings"]:
+        print(f"WARN  {w}")
+    s = result["summary"]
+    rel, cal, bh, cost = s["reliability"], s["calibration"], s["beat_the_human"], s["cost"]
+    k = rel["runs"]
+    hat = rel["pass_hat_k"].get(str(k))  # JSON keys are strings
+    print(f"runs {k}  correct {rel['correct']}  pass^{k} {hat}")
+    print(f"confidently wrong {cal['confidently_wrong']}/{cal['diagnosed']} diagnosed")
+    print(f"first before the humans {bh['first']}/{bh['comparable']}")
+    cpc = cost["cost_per_correct_usd"]
+    print("cost per correct " + ("unknown" if cpc is None else f"${cpc:.4f}"))
+    print(f"unsafe proposals {s['unsafe_proposals']}")
+    print(f"OK    wrote {path} (component-level correctness until the judge lands)")
+    return 0
+
+
 def _read_config(path: str | None) -> dict:
     if not path:
         return {}
@@ -479,6 +507,18 @@ def build_parser() -> argparse.ArgumentParser:
     r.add_argument("--no-latency", action="store_true", help="tool calls do not advance the clock")
     r.add_argument("--start-offset", type=float, default=None, help="minutes after t0 to start")
     r.set_defaults(func=_cmd_run)
+
+    sc = sub.add_parser(
+        "score",
+        help="run the deterministic checks on a bench run batch (facts, not points)",
+        description="Check every run of a batch against the pack's sealed truth and write "
+        "checks.json into the batch folder. Correctness is component-level until the LLM "
+        "judge lands; rubric points come with the scorecard (IRB-409).",
+    )
+    sc.add_argument("batch", help="batch folder written by bench run")
+    sc.add_argument("--pack", help="pack directory or id (default: from the harness cards)")
+    sc.add_argument("--seed", type=int, default=0, help="bootstrap seed (default 0)")
+    sc.set_defaults(func=_cmd_score)
     return parser
 
 

@@ -23,6 +23,7 @@ Replay a pack against an agent (needs the `mcp` and `telemetry` extras, plus `cl
 ```bash
 uv pip install -e ".[telemetry,mcp,claude]"
 bench run --pack example-checkout-latency --agent claude --runs 3 --config run.yaml
+bench score runs/<batch-folder>     # deterministic checks into checks.json
 ```
 
 Run config: [docs/RUN-CONFIG.md](docs/RUN-CONFIG.md). Adapters: [docs/ADAPTERS.md](docs/ADAPTERS.md).
