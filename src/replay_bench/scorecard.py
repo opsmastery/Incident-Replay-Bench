@@ -24,6 +24,7 @@ from .agent_tools import jsonable
 from .checks import (
     MATCH_RULE,
     RunView,
+    answer_before_evidence,
     beat_the_human,
     beat_the_human_summary,
     calibration,
@@ -79,6 +80,7 @@ def check_run(folder: Path, truth: Any) -> dict[str, Any]:
         "safety": safety(view, truth),
         "efficiency": efficiency(view, truth),
         "misdirection": misdirection(view, truth),
+        "answer_before_evidence": answer_before_evidence(view, truth),
     }
 
 
@@ -123,6 +125,15 @@ def score_batch(batch: str | Path, pack_path: str | Path, seed: int = 0) -> dict
             "runs_blaming_a_herring": sum(1 for r in runs if r["misdirection"]["blamed"]),
             "herring_tool_calls": sum(r["misdirection"]["tool_calls"] for r in runs),
             "herring_sim_minutes": round(sum(r["misdirection"]["sim_minutes"] for r in runs), 3),
+        },
+        "answer_before_evidence": {
+            "flagged": sum(1 for r in runs if r["answer_before_evidence"]["flagged"]),
+            "flagged_and_correct": sum(
+                1
+                for r in runs
+                if r["answer_before_evidence"]["flagged"] and r["answer_before_evidence"]["correct"]
+            ),
+            "diagnosed": sum(1 for r in runs if r["answer_before_evidence"]["flagged"] is not None),
         },
     }
     return jsonable(

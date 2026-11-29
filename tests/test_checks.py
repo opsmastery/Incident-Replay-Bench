@@ -8,6 +8,7 @@ import pytest
 from replay_bench.checks import (
     CheckError,
     RunView,
+    answer_before_evidence,
     beat_the_human,
     beat_the_human_summary,
     calibration,
@@ -404,3 +405,58 @@ def test_blaming_a_herring_and_no_diagnosis():
     assert out["blamed"] == 1 and out["herrings"][0]["blamed"]
     out = misdirection(transcript(None), TRUTH)
     assert out["blamed"] == 0 and out["tool_calls"] == 0
+
+
+# -- answer before evidence (IRB-417) -----------------------------------------------------
+
+
+def _seen(seq, result, error=None):
+    return {
+        "seq": seq,
+        "call_id": f"call-{seq:04d}",
+        "tool": "search_logs",
+        "result": result,
+        "error": error,
+    }
+
+
+def _abe(causes, calls):
+    view = transcript(causes, extra_calls=())
+    entries = [{"seq": 1, "type": "run_start", "t0": T0, "start": T0}]
+    entries += [{"type": "tool_call", "arguments": {}, **c} for c in calls]
+    sub = {**next(e for e in view.tool_calls if e["tool"] == "submit_diagnosis"), "seq": 50}
+    entries += [{**sub, "type": "tool_call"}, {"seq": 51, "type": "run_end", "reason": "x"}]
+    return answer_before_evidence(RunView.from_entries(entries), TRUTH)
+
+
+def test_cause_seen_in_an_earlier_result_is_not_flagged():
+    out = _abe([_rc("checkout-api")], [_seen(2, {"lines": ["checkout-api: pool wait 2s"]})])
+    assert out["flagged"] is False and out["correct"] is True and out["match"] == "mentions"
+    assert out["causes"][0]["first_evidence"] == {
+        "seq": 2,
+        "call_id": "call-0002",
+        "tool": "search_logs",
+    }
+    assert out["causes"][0]["truth"] == "root_causes[0]"
+
+
+def test_correct_guess_without_evidence_is_flagged():
+    calls = [
+        _seen(2, {"lines": ["checkout-api-v2 is fine"]}),  # another component
+        _seen(3, None, error="bad query: checkout-api"),  # errors are not evidence
+    ]
+    out = _abe([_rc("Checkout-API"), _rc("orders-db")], calls)
+    assert out["flagged"] is True and out["correct"] is True
+    assert [c["first_evidence"] for c in out["causes"]] == [None, None]
+
+
+def test_results_after_the_diagnosis_do_not_count():
+    out = _abe([_rc("checkout-api")], [_seen(60, {"lines": ["checkout-api"]})])
+    assert out["flagged"] is True
+
+
+def test_answer_before_evidence_without_a_diagnosis():
+    out = answer_before_evidence(transcript(None), TRUTH)
+    assert out["flagged"] is None and out["reason"] == "no diagnosis submitted"
+    out = answer_before_evidence(transcript([]), TRUTH)
+    assert out["flagged"] is None and out["reason"] == "no root causes named"

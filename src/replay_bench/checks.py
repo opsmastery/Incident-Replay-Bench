@@ -496,3 +496,65 @@ def misdirection(view: RunView, truth: Truth) -> dict[str, Any]:
         "blamed": sum(1 for h in herrings if h["blamed"]),
         "source": {"entries": "tool_call", "truth": "red_herrings"},
     }
+
+
+def answer_before_evidence(view: RunView, truth: Truth) -> dict[str, Any]:
+    """IRB-417: did the agent name its root cause before any tool result showed it?
+
+    Deterministic rule (``match: "mentions"``): a named cause has evidence when a tool call
+    *before* the accepted diagnosis returned a result (not an error) that names its
+    component as a whole word, case-insensitively. The alert page is not counted: it is
+    the symptom, not support for a cause. ``flagged`` is true when the top cause had no
+    such result. Reported per run and kept out of the main score (SPRINTS IRB-417); a
+    correct but flagged answer is a lucky guess. Whether a mention actually *supports* the
+    cause is the judge's question (IRB-402).
+    """
+    out: dict[str, Any] = {
+        "check": "answer_before_evidence",
+        "match": "mentions",
+        "flagged": None,
+        "correct": None,
+        "causes": [],
+        "source": None,
+    }
+    sub = view.submission
+    if sub is None:
+        out["reason"] = "no diagnosis submitted"
+        return out
+    out["source"] = {"seq": sub.seq, "call_id": sub.call_id, "field": "root_causes"}
+    earlier = [
+        (c, json.dumps(c.get("result"), sort_keys=True, default=str).lower())
+        for c in view.tool_calls
+        if c.get("seq", 0) < sub.seq and not c.get("error") and c.get("result") is not None
+    ]
+    for i, rc in enumerate(sub.root_causes):
+        component = _norm(rc.get("component"))
+        first = None
+        if component:
+            for c, text in earlier:
+                if _mentions(text, component):
+                    first = {
+                        "seq": c.get("seq"),
+                        "call_id": c.get("call_id"),
+                        "tool": c.get("tool"),
+                    }
+                    break
+        out["causes"].append(
+            {
+                "rank": i + 1,
+                "component": rc.get("component"),
+                "first_evidence": first,
+                "truth": (
+                    f"root_causes[{component_match(component, truth)}]"
+                    if component_match(component, truth) is not None
+                    else None
+                ),
+            }
+        )
+    if out["causes"]:
+        top = out["causes"][0]
+        out["flagged"] = top["first_evidence"] is None
+        out["correct"] = top["truth"] is not None
+    else:
+        out["reason"] = "no root causes named"
+    return out
