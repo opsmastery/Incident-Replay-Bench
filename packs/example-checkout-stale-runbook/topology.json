@@ -1,0 +1,10 @@
+{
+  "services": [
+    {"name": "web-frontend", "depends_on": ["checkout-api", "search-api"]},
+    {"name": "checkout-api", "depends_on": ["orders-db", "payments-gateway"]},
+    {"name": "search-api", "depends_on": ["search-index"]},
+    {"name": "payments-gateway", "depends_on": []},
+    {"name": "orders-db", "depends_on": []},
+    {"name": "search-index", "depends_on": []}
+  ]
+}

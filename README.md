@@ -54,7 +54,7 @@ The format is specified in [docs/PACK-SPEC.md](docs/PACK-SPEC.md); the how-to is
 ```
 src/replay_bench/   pack loader, simulated clock, scoring, CLI
 examples/           run config for the free scripted agent
-packs/              incident packs (the two example-* packs are synthetic)
+packs/              incident packs (the example-* packs are synthetic)
 tests/              pytest suite
 docs/SPEC.md        technical spec
 docs/SPRINTS.md     sprint plan and task list

@@ -239,6 +239,29 @@ def _cmd_pack_gap(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_pack_stale_runbook(args: argparse.Namespace) -> int:
+    from .pack import validate_pack
+    from .variants import VariantError, stale_runbook_pack
+
+    try:
+        report = stale_runbook_pack(args.path, args.out, args.runbook, args.herring)
+    except (VariantError, OSError) as e:
+        print(f"FAIL  {e}")
+        return 1
+    verb = "replaced" if report.replaced else "added"
+    print(f"OK    {verb} {report.runbook}")
+    print(f"OK    red herring added; the misdirection check matches {', '.join(report.subjects)}")
+    for note in report.review:
+        print(f"NOTE  {note}")
+    problems = validate_pack(args.out)
+    for p in problems:
+        print(f"FAIL  {p}")
+    if problems:
+        return 1
+    print(f"OK    wrote {args.out} (valid)")
+    return 0
+
+
 def _cmd_pack_scrub(args: argparse.Namespace) -> int:
     import os
 
@@ -657,6 +680,21 @@ def build_parser() -> argparse.ArgumentParser:
     gp.add_argument("--out", required=True, help="new pack folder (kebab-case name)")
     gp.add_argument("--drop", action="append", required=True, help="signal[:service]; repeatable")
     gp.set_defaults(func=_cmd_pack_gap)
+    st = pack_sub.add_parser(
+        "stale-runbook",
+        help="copy a pack with a runbook that contradicts the telemetry (a trap)",
+        description="Writes a stale-runbook variant of a pack to a new folder (its name is the "
+        "new pack id): --runbook FILE.md is added under runbooks/ (replacing one of the same "
+        "name) and --herring is appended to truth red_herrings, so the misdirection check "
+        "shows whether an agent followed it. Tags gain stale-runbook. Never modifies the source.",
+    )
+    st.add_argument("path", help="pack folder to copy")
+    st.add_argument("--out", required=True, help="new pack folder (kebab-case name)")
+    st.add_argument("--runbook", required=True, help="the stale runbook, a Markdown file")
+    st.add_argument(
+        "--herring", required=True, help="what the runbook points at, naming an identifier"
+    )
+    st.set_defaults(func=_cmd_pack_stale_runbook)
     sb = pack_sub.add_parser(
         "scrub",
         help="copy a pack with hosts, IPs, emails and tokens replaced by stable pseudonyms",

@@ -43,7 +43,7 @@ src/replay_bench/
   history.py      incident_history/ entries (front matter + Markdown) for search_past_incidents
   leaks.py        leak scanner for `bench pack validate` (reads truth: harness-side only)
   scrub.py        `bench pack scrub`: salted, stable pseudonyms for hosts, IPs, emails, secrets (operator-side)
-  variants.py     `bench pack gap`: telemetry-gap variants (a pack with a signal or one service's rows dropped)
+  variants.py     `bench pack gap` / `stale-runbook`: pack variants (telemetry dropped, or a runbook that points the wrong way); fresh canary each
   scenario.py     lab seed scenarios: validate, render truth/changes/alert/manifest
   lab/            operator-side lab tooling (never imported by bench serve): config, injector, capture, seed
   adapters/       agent adapter interface, run_adapter() (timeout, budgets, usage, cost), claude.py baseline, command.py any MCP-capable agent as a subprocess
@@ -60,7 +60,7 @@ src/replay_bench/
   report.py    `bench compare --html`: self-contained HTML report and cost frontier (aggregates only)
   cli.py       `bench` entry point (argparse)
 agents/        registry.yaml: the agents the benchmark runs (docs/AGENT-REGISTRY.md)
-packs/         incident packs; example-checkout-latency and example-belief-revision are synthetic
+packs/         incident packs; the example-* packs are synthetic (example-checkout-stale-runbook is a variant)
 lab/scenarios/ lab seed scenarios (docs/LAB-SCENARIOS.md)
 examples/      scripted-run.yaml: run config for the scripted example agent
 tests/         pytest, one test file per module
