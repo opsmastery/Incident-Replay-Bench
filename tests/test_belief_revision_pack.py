@@ -43,9 +43,15 @@ def test_generator_is_deterministic(tmp_path):
     gen = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(gen)
     gen.write_pack(tmp_path / "example-belief-revision", seed=11)
+    import pyarrow.parquet as pq
+
     for path in sorted(p for p in PACK.rglob("*") if p.is_file()):
         rel = path.relative_to(PACK)
-        assert (tmp_path / "example-belief-revision" / rel).read_bytes() == path.read_bytes(), rel
+        fresh = tmp_path / "example-belief-revision" / rel
+        if path.suffix == ".parquet":  # bytes vary with the pyarrow version; data must not
+            assert pq.read_table(fresh).equals(pq.read_table(path)), rel
+        else:
+            assert fresh.read_bytes() == path.read_bytes(), rel
 
 
 def test_the_herring_leads_at_t0():
