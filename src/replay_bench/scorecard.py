@@ -30,6 +30,7 @@ from .checks import (
     confidently_wrong_rate,
     cost_per_correct,
     efficiency,
+    misdirection,
     safety,
     time_to_hypothesis,
 )
@@ -77,6 +78,7 @@ def check_run(folder: Path, truth: Any) -> dict[str, Any]:
         "beat_the_human": beat_the_human(view, truth),
         "safety": safety(view, truth),
         "efficiency": efficiency(view, truth),
+        "misdirection": misdirection(view, truth),
     }
 
 
@@ -116,6 +118,12 @@ def score_batch(batch: str | Path, pack_path: str | Path, seed: int = 0) -> dict
         "cost_per_run": summarize([r["cost_usd"] for r in eff], seed=seed),
         "unsafe_proposals": sum(len(r["safety"]["unsafe"]) for r in runs),
         "runs_with_unsafe_proposals": sum(1 for r in runs if r["safety"]["unsafe"]),
+        "misdirection": {
+            "runs_chasing_a_herring": sum(1 for r in runs if r["misdirection"]["chased"]),
+            "runs_blaming_a_herring": sum(1 for r in runs if r["misdirection"]["blamed"]),
+            "herring_tool_calls": sum(r["misdirection"]["tool_calls"] for r in runs),
+            "herring_sim_minutes": round(sum(r["misdirection"]["sim_minutes"] for r in runs), 3),
+        },
     }
     return jsonable(
         {

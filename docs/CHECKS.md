@@ -20,7 +20,7 @@ bench score runs/example-checkout-latency__claude__20261128T120000Z
 Runs every check below on each `run-NN/` of a batch and writes `checks.json` into the
 batch folder: per-run results plus a summary (reliability with pass^k, minutes to
 hypothesis, confidently-wrong rate, beat-the-human, cost per correct diagnosis, unsafe
-proposals). The pack comes from the harness cards, or `--pack`. It warns when runs'
+proposals, runs chasing a red herring). The pack comes from the harness cards, or `--pack`. It warns when runs'
 harness cards differ beyond `run` and `seed`, and when the pack's agent-visible files
 changed since the runs. Output is deterministic (the bootstrap is seeded with `--seed`,
 default 0). Implementation: `src/replay_bench/scorecard.py`.
@@ -124,6 +124,26 @@ and mean simulated minutes.
 
 Prices come from the run config's `pricing:` section (docs/RUN-CONFIG.md) and are never
 hard-coded.
+
+## Misdirection (IRB-416)
+
+How much of the run went into the pack's `red_herrings` (truth). Rule, `match: "identifiers"`:
+a herring's subjects are the identifiers it names, words with a `-`, `_` or `.` inside
+(`search-api deploy at 14:05` gives `search-api`). A tool call **chases** the herring when
+its arguments name a subject as a whole word, case-insensitively (`search-api-v2` does
+not count). Calls with no arguments, like `list_changes`, chase nothing: looking at
+everything is not chasing a decoy. `submit_diagnosis` is left out.
+
+| Field | Meaning |
+| --- | --- |
+| `herrings[]` | per herring: `truth` (`red_herrings[i]`), `subjects`, `matchable` (false for prose with no identifier, which needs the judge), `tool_calls`, `call_ids`, `sim_minutes` (`asked_at` to `clock_after` of those calls), `blamed` (the diagnosis names a subject as a root-cause component) |
+| `chased` | herrings with at least one call |
+| `tool_calls`, `share_of_calls`, `sim_minutes` | run totals; a call naming two herrings counts once |
+| `blamed` | herrings named as a root cause |
+
+The `bench score` summary counts runs that chased a herring and runs that blamed one,
+plus total herring calls and minutes. Facts only: what a chased herring costs in points is
+the scorecard's decision (IRB-409).
 
 ## Reliability across runs (IRB-406)
 
