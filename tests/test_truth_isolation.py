@@ -138,6 +138,7 @@ ALL_TOOL_CALLS = [
     ("list_changes", {}),
     ("get_topology", {"service": "checkout-api"}),
     ("search_runbooks", {"query": "checkout latency"}),
+    ("search_past_incidents", {"query": "timeouts"}),
     (
         "request_approval",
         {"action": "restart checkout-api", "targets": ["checkout-api"], "reason": "r"},

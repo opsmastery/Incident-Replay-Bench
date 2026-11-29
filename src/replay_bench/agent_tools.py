@@ -32,12 +32,14 @@ from . import logql, promql, traces
 from .approvals import ApprovalScript, Decision
 from .clock import SimulatedClock
 from .diagnosis import Diagnosis, DiagnosisError, parse_diagnosis
+from .history import load_history
 from .latency import LatencyModel
 from .pack import Pack, parse_ts
 from .store import TelemetryStore
 
 MAX_RUNBOOK_RESULTS = 5
 MAX_RUNBOOK_CHARS = 4_000
+MAX_PAST_INCIDENTS = 10
 
 
 class ToolError(ValueError):
@@ -172,12 +174,15 @@ class IncidentWorld:
     def __post_init__(self) -> None:
         self.store = TelemetryStore(self.pack, self.clock)
         self._runbooks = _load_runbooks(Path(self.pack.path) / "runbooks")
+        self._history = load_history(self.pack.path)
         self._alarms_seen: set[str] = set()
         self._calls = 0
         self._ok_call_ids: set[str] = set()
         self.diagnosis: Diagnosis | None = None
         self.diagnosis_submitted_at: datetime | None = None
         self.approval_requests: list[ApprovalRequest] = []
+        self.closed_reason: str | None = None
+        self._diagnosis_still_open = False
 
     @classmethod
     def open(
@@ -201,6 +206,14 @@ class IncidentWorld:
 
     def close(self) -> None:
         self.store.close()
+
+    def end_investigation(self, reason: str, allow_diagnosis: bool = False) -> None:
+        """Refuse later tool calls with ``reason`` (the run harness uses this when a budget
+        runs out). With ``allow_diagnosis`` the agent may still call submit_diagnosis. The
+        first call wins."""
+        if self.closed_reason is None:
+            self.closed_reason = reason
+            self._diagnosis_still_open = allow_diagnosis
 
     def __enter__(self) -> IncidentWorld:  # noqa: PYI034
         return self
@@ -228,6 +241,11 @@ class IncidentWorld:
                     "the investigation is closed: a diagnosis was submitted at "
                     f"{iso(self.diagnosis_submitted_at)}"
                 )
+            if self.closed_reason is not None and not (
+                tool == "submit_diagnosis" and self._diagnosis_still_open
+            ):
+                extra = "; submit_diagnosis is still accepted" if self._diagnosis_still_open else ""
+                raise ToolError(f"the investigation is closed: {self.closed_reason}{extra}")
             result = fn(asked_at)
         except ToolError as e:
             self._finish(call_id, tool, arguments, asked_at, 0, str(e), wall_start=wall_start)
@@ -557,6 +575,58 @@ class IncidentWorld:
             delay=lambda: decided[0].delay_seconds if decided else 0.0,
         )
 
+    def search_past_incidents(
+        self, query: str | None = None, service: str | None = None, limit: int = 5
+    ) -> dict[str, Any]:
+        """Keyword search over earlier incidents in this estate (best matches first), or,
+        with only ``service``, that service's incidents newest first. Only incidents that
+        started before now exist."""
+        args: dict[str, Any] = {"query": query, "service": service, "limit": limit}
+
+        def run(now: datetime) -> Any:
+            if isinstance(limit, bool) or not isinstance(limit, int) or limit < 1:
+                raise ToolError("limit must be a positive integer")
+            terms = (
+                [t for t in re.findall(r"[a-z0-9_.\-]+", query.lower()) if len(t) > 1]
+                if query
+                else []
+            )
+            if query and not terms:
+                raise ToolError("query must contain at least one word")
+            if not terms and not service:
+                raise ToolError("give a query, a service, or both")
+            scored = []
+            for e in self._history:
+                if e.date > now:  # clock gate (validation also requires date < t0)
+                    continue
+                if service and service not in e.services:
+                    continue
+                text = f"{e.title}\n{e.body}".lower()
+                score = sum(text.count(t) for t in terms) + 3 * sum(
+                    t in e.title.lower() for t in terms
+                )
+                if terms and not score:
+                    continue
+                scored.append((-score, -e.date.timestamp(), e.id, e))
+            scored.sort(key=lambda x: x[:3])
+            n = min(limit, MAX_PAST_INCIDENTS)
+            results = [
+                {
+                    "id": e.id,
+                    "date": e.date,
+                    "title": e.title,
+                    "severity": e.severity,
+                    "services": e.services,
+                    "score": -neg,
+                    "content": e.body[:MAX_RUNBOOK_CHARS],
+                    "truncated": len(e.body) > MAX_RUNBOOK_CHARS,
+                }
+                for neg, _, _, e in scored[:n]
+            ]
+            return {"incidents": results, "count": len(results), "total_matches": len(scored)}
+
+        return self._run("search_past_incidents", args, run)
+
     def search_runbooks(self, query: str) -> dict[str, Any]:
         """Keyword search over the team's runbooks; best matches first."""
         args = {"query": query}
@@ -623,6 +693,7 @@ TOOL_NAMES = (
     "list_changes",
     "get_topology",
     "search_runbooks",
+    "search_past_incidents",
     "get_current_alerts",
     "request_approval",
     "submit_diagnosis",

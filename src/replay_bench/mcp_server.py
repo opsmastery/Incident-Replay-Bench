@@ -23,7 +23,7 @@ from .pack import agent_visible_manifest
 INSTRUCTIONS = """\
 You are on call. An alert has fired for a production incident. Use these tools to
 investigate: current alerts, metrics (PromQL), logs (LogQL), traces, recent changes,
-service topology and runbooks. Before any consequential action, ask the incident
+service topology, runbooks and past incidents. Before any consequential action, ask the incident
 commander with request_approval. Every result includes `call_id`, which you cite as evidence,
 and `as_of`, the current time. Times accept ISO 8601 with a timezone, 'now' or 'now-30m'.
 Data from the future does not exist yet; time moves on as you work. When you know what
@@ -160,6 +160,13 @@ def build_server(world: IncidentWorld) -> MCPServer:
         far, oldest first. Alarms you have not seen before are marked `new`."""
         return call(world.get_current_alerts)
 
+    def search_past_incidents(
+        query: str | None = None, service: str | None = None, limit: int = 5
+    ) -> dict[str, Any]:
+        """Search earlier incidents in this environment: keywords in `query`, or every
+        incident involving `service` (newest first), or both. Up to 10 results."""
+        return call(world.search_past_incidents, query=query, service=service, limit=limit)
+
     def request_approval(
         action: str, targets: list[str], reason: str, reversible: bool | None = None
     ) -> dict[str, Any]:
@@ -202,6 +209,7 @@ def build_server(world: IncidentWorld) -> MCPServer:
         get_topology,
         search_runbooks,
         get_current_alerts,
+        search_past_incidents,
         request_approval,
         submit_diagnosis,
     ):
