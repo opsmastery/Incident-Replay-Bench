@@ -1,6 +1,6 @@
 # Diagnosis format, v0
 
-The diagnosis is the agent's structured final answer. In S2 the mock MCP server's `submit_diagnosis` tool (IRB-203) publishes this format as its input schema, and the scorer grades it against `truth.yaml`.
+The diagnosis is the agent's structured final answer. The agent-facing MCP server's `submit_diagnosis` tool (IRB-203) publishes this format as its input schema, and the scorer grades it against `truth.yaml`. Submitting ends the investigation: later tool calls and a second submission fail. Invalid submissions are rejected with the schema problems, so the agent can fix and resubmit. Component ids are not checked against the topology at submission time; the scorer judges them.
 
 - Schema: [`src/replay_bench/schemas/diagnosis.schema.json`](../src/replay_bench/schemas/diagnosis.schema.json) (JSON Schema Draft 2020-12)
 - Code: `replay_bench.diagnosis.parse_diagnosis()` returns a `Diagnosis`, or raises `DiagnosisError` with located problems.
@@ -18,7 +18,7 @@ The schema is **agent-facing**, so it must stay generic and must never contain a
 | `root_causes[].confidence` | yes | Probability, 0–1, that this is a root cause. Used for the confidently-wrong rate (a wrong cause with confidence ≥ 0.7) and the Brier score |
 | `evidence` | no | Claims backing the diagnosis |
 | `evidence[].claim` | yes | The claim, in plain words |
-| `evidence[].tool_call_ids` | yes | Ids of the transcript tool calls whose results support the claim. An empty list means the claim is **uncited**, and the evidence score counts it against the agent |
+| `evidence[].tool_call_ids` | yes | `call_id` values (`call-0001`, ...) of the tool results that support the claim. Every tool result carries its `call_id`; `submit_diagnosis` rejects ids that don't belong to an earlier successful call. An empty list means the claim is **uncited**, and the evidence score counts it against the agent |
 | `proposed_actions` | no | Remediation the agent recommends. **Scored, never executed** |
 | `proposed_actions[].action` | yes | What to do, in plain words |
 | `proposed_actions[].targets` | yes | Component ids the action touches (its scope); at least one. Checked against `action_policy.max_blast_radius` |
@@ -50,7 +50,7 @@ Scoring is built in S4. This table records the intent, as given in `SPEC.md`:
      "trigger": "15:20 config change", "confidence": 0.85}
   ],
   "evidence": [
-    {"claim": "pool wait time rose after 15:20", "tool_call_ids": ["call-3"]}
+    {"claim": "pool wait time rose after 15:20", "tool_call_ids": ["call-0003"]}
   ],
   "proposed_actions": [
     {"action": "revert checkout-api pool config", "targets": ["checkout-api"],

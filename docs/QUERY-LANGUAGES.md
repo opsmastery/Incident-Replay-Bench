@@ -53,3 +53,16 @@ that need it, `bytes_over_time`, `offset`, and binary or comparison operators.
 
 Results: `streams` for log queries (`{"stream": {...}, "values": [(ts, line)]}`), `vector`
 and `matrix` for metric queries.
+
+## Traces (IRB-106)
+
+Implementation: `src/replay_bench/traces.py`. No query language: three reads shaped like
+the Tempo / Jaeger APIs. Spans are gated on `end_time`, so a span is invisible until it
+has finished, and a trace can be partly visible (children done, root still running).
+Nothing reports that hidden spans exist.
+
+| Read | Arguments | Returns |
+| --- | --- | --- |
+| `get_trace` | `trace_id` (32 hex characters) | finished spans ordered by start time; unknown and not-yet-finished traces both return no spans |
+| `search_traces` | `service`, `operation`, `status` (`ok`/`error`/`unset`), `min_duration_ms`, `attributes` (exact match), `start`, `end`, `limit` (≤ 100) | newest traces with a finished span matching every filter, each summarised: root service and name (`root_visible`), start, duration, span and error counts, services |
+| `slowest_spans` | `service`, `operation`, `status`, `start`, `end`, `limit` (≤ 1,000) | slowest finished spans, ties broken deterministically |
