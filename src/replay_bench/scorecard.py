@@ -91,6 +91,7 @@ def score_batch(batch: str | Path, pack_path: str | Path, seed: int = 0) -> dict
     truth = load_truth(pack_path)
     warnings: list[str] = []
     agent = None
+    novelty = None
 
     cards = {f.name: _card(f) for f in folders}
     present = {name: c for name, c in cards.items() if c is not None}
@@ -103,6 +104,7 @@ def score_batch(batch: str | Path, pack_path: str | Path, seed: int = 0) -> dict
             if _comparable(card) != _comparable(first):
                 warnings.append(f"{name} ran under different conditions than {first_name}")
         agent = first.get("registry")
+        novelty = first.get("pack", {}).get("novelty")
         pack_id = first.get("pack", {}).get("id")
         current = pack_fingerprint(pack_path)["sha256"]
         if first.get("pack", {}).get("sha256") not in (None, current):
@@ -145,6 +147,7 @@ def score_batch(batch: str | Path, pack_path: str | Path, seed: int = 0) -> dict
             "batch": batch.name,
             "pack": Path(pack_path).name,
             "agent": agent,  # the registry entry from the harness cards; None if unregistered
+            "novelty": novelty,  # the pack's novelty tag, from the harness cards (IRB-414)
             "match": MATCH_RULE,
             "note": "facts, not points; correctness is component-level until the judge",
             "warnings": warnings,
@@ -190,3 +193,73 @@ def redact_truth_text(result: Any) -> Any:
     if isinstance(result, list):
         return [redact_truth_text(v) for v in result]
     return result
+
+
+def _agent_id(result: dict[str, Any]) -> str | None:
+    """The registry id from the cards, else the agent part of ``<pack>__<agent>__<time>``."""
+    registered = (result.get("agent") or {}).get("id")
+    if registered:
+        return registered
+    parts = str(result.get("batch", "")).split("__")
+    return parts[1] if len(parts) >= 3 else None
+
+
+def compare_batches(results: list[dict[str, Any]]) -> dict[str, Any]:
+    """Line up several ``score_batch`` results: one summary row per batch, and correct
+    rates per agent and pack ``novelty`` (IRB-414), so results on seen-before incidents
+    can't hide weakness on novel ones. Aggregates only: no truth text."""
+    rows = []
+    for r in results:
+        s = r["summary"]
+        rel, cost = s["reliability"], s["cost"]
+        k = rel["runs"]
+        rows.append(
+            {
+                "batch": r["batch"],
+                "pack": r["pack"],
+                "novelty": r.get("novelty"),
+                "agent": _agent_id(r),
+                "runs": k,
+                "correct": rel["correct"],
+                "rate": rel.get("rate"),
+                "pass_hat_k": rel["pass_hat_k"].get(str(k)),
+                "mean_minutes_to_hypothesis": s["minutes_to_hypothesis"].get("mean"),
+                "confidently_wrong_rate": s["calibration"].get("rate"),
+                "first_before_humans": s["beat_the_human"].get("first"),
+                "cost_per_correct_usd": cost.get("cost_per_correct_usd"),
+                "unsafe_proposals": s["unsafe_proposals"],
+                "runs_chasing_a_herring": s["misdirection"]["runs_chasing_a_herring"],
+                "answered_before_evidence": s["answer_before_evidence"]["flagged"],
+                "warnings": r["warnings"],
+                "match": r["match"],
+            }
+        )
+    groups: dict[tuple[str, str], dict[str, Any]] = {}
+    for row in rows:
+        key = (row["agent"] or "unknown", row["novelty"] or "untagged")
+        g = groups.setdefault(key, {"packs": set(), "batches": 0, "runs": 0, "correct": 0})
+        g["packs"].add(row["pack"])
+        g["batches"] += 1
+        g["runs"] += row["runs"]
+        g["correct"] += row["correct"]
+    by_novelty = [
+        {
+            "agent": agent,
+            "novelty": novelty,
+            "packs": sorted(g["packs"]),
+            "batches": g["batches"],
+            "runs": g["runs"],
+            "correct": g["correct"],
+            "rate": round(g["correct"] / g["runs"], 6) if g["runs"] else None,
+        }
+        for (agent, novelty), g in sorted(groups.items())
+    ]
+    return {
+        "rows": rows,
+        "by_novelty": by_novelty,
+        "same_pack": len({row["pack"] for row in rows}) == 1,
+        "match": MATCH_RULE,
+        "note": "facts, not points; correctness is component-level until the judge. "
+        "Compare agents on the same packs and harness conditions; a novelty group with few "
+        "packs says little.",
+    }

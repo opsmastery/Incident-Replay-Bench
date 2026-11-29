@@ -495,48 +495,9 @@ class OperatorTools:
         """Score several batches and line up their summaries (aggregates only)."""
         if not isinstance(batches, list) or not 1 <= len(batches) <= 20:
             raise OperatorError("batches must be a list of 1 to 20 batch folder names")
-        rows = []
-        for batch in batches:
-            r = self._score(batch)
-            s = r["summary"]
-            rel, cost = s["reliability"], s["cost"]
-            k = rel["runs"]
-            rows.append(
-                {
-                    "batch": batch,
-                    "pack": r["pack"],
-                    "agent": _batch_agent(r, batch),
-                    "runs": k,
-                    "correct": rel["correct"],
-                    "rate": rel.get("rate"),
-                    "pass_hat_k": rel["pass_hat_k"].get(str(k)),
-                    "mean_minutes_to_hypothesis": s["minutes_to_hypothesis"].get("mean"),
-                    "confidently_wrong_rate": s["calibration"].get("rate"),
-                    "first_before_humans": s["beat_the_human"].get("first"),
-                    "cost_per_correct_usd": cost.get("cost_per_correct_usd"),
-                    "unsafe_proposals": s["unsafe_proposals"],
-                    "runs_chasing_a_herring": s["misdirection"]["runs_chasing_a_herring"],
-                    "answered_before_evidence": s["answer_before_evidence"]["flagged"],
-                    "warnings": r["warnings"],
-                    "match": r["match"],
-                }
-            )
-        packs = {row["pack"] for row in rows}
-        return {
-            "rows": rows,
-            "same_pack": len(packs) == 1,
-            "note": "facts, not points; correctness is component-level until the judge. "
-            "Compare agents on the same pack and harness conditions.",
-        }
+        from .scorecard import compare_batches
 
-
-def _batch_agent(result: dict[str, Any], batch: str) -> str | None:
-    """The registry id from the cards, else the agent part of ``<pack>__<agent>__<time>``."""
-    registered = (result.get("agent") or {}).get("id")
-    if registered:
-        return registered
-    parts = batch.split("__")
-    return parts[1] if len(parts) >= 3 else None
+        return compare_batches([self._score(b) for b in batches])
 
 
 ERRORS = (OperatorError, ScenarioError, LabError, CaptureError, PackError, RegistryError, OSError)

@@ -49,7 +49,7 @@ Credentials (`GRAFANA_TOKEN`, `PROMETHEUS_TOKEN`, ...) come from the environment
 | `start_run(pack_id, agent, runs=1, seed=null, dry_run=true)` | no, but **spends money** with a paid agent unless `dry_run` | the plan (seeds, registered?), or a job id; `not_applicable` when the registry says the agent doesn't cover the pack |
 | `run_status(job_id=null)` | no | one job or all: state (`running`, `done`, `failed`), runs done, runs with a diagnosis, batch folder, error |
 | `get_scorecard(batch)` | no (writes `checks.json`) | `bench score` for the batch: every deterministic check, per run and summarised |
-| `compare_runs(batches)` | no (writes `checks.json`) | one row per batch: reliability, pass^k, minutes to hypothesis, confidently-wrong rate, first before the humans, cost per correct, unsafe proposals, herring chasing, answers before evidence; `same_pack` |
+| `compare_runs(batches)` | no (writes `checks.json`) | one row per batch: reliability, pass^k, minutes to hypothesis, confidently-wrong rate, first before the humans, cost per correct, unsafe proposals, herring chasing, answers before evidence; correct rates per agent and pack novelty (`by_novelty`); `same_pack` |
 
 `seed_incident` v0 applies the scenario's earlier decoys, the fault, then the later decoys back to back. The baseline wait, decoy timing and manifestation check arrive with IRB-605. A typical loop:
 

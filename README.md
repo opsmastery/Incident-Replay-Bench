@@ -25,6 +25,7 @@ uv pip install -e ".[telemetry,mcp,claude]"
 bench agents                        # the agents in agents/registry.yaml
 bench run --pack example-checkout-latency --agent claude --runs 3 --config run.yaml
 bench score runs/<batch-folder>     # deterministic checks into checks.json
+bench compare runs/<batch> runs/<batch>  # several batches side by side, by pack novelty
 ```
 
 Run config: [docs/RUN-CONFIG.md](docs/RUN-CONFIG.md). Adapters: [docs/ADAPTERS.md](docs/ADAPTERS.md). Agent registry: [docs/AGENT-REGISTRY.md](docs/AGENT-REGISTRY.md).

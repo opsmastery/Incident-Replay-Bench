@@ -13,7 +13,7 @@ pytest.importorskip("mcp")
 from replay_bench.adapters import AgentAdapter, AgentResult, Usage
 from replay_bench.cli import main
 from replay_bench.runs import RunSettings, run_batch
-from replay_bench.scorecard import ScoreError, score_batch
+from replay_bench.scorecard import ScoreError, compare_batches, score_batch
 
 EXAMPLE = Path(__file__).parent.parent / "packs" / "example-checkout-latency"
 PRICES = {"pricing": {"models": {"m": {"input_per_mtok": 1, "output_per_mtok": 1}}}}
@@ -76,6 +76,68 @@ def test_score_batch_facts(batch):
     assert run2["misdirection"]["herrings"][0]["truth"] == "red_herrings[0]"
     # run 1 saw checkout-api in list_changes; run 2 named orders-db without seeing it
     assert s["answer_before_evidence"] == {"flagged": 1, "flagged_and_correct": 0, "diagnosed": 2}
+
+
+def test_novelty_comes_from_the_cards(batch):
+    assert score_batch(batch, EXAMPLE)["novelty"] == "seen-before"
+
+
+def _result(batch, pack, novelty, agent, correct, runs=3):
+    summary = {
+        "reliability": {"runs": runs, "correct": correct, "rate": correct / runs,
+                        "pass_hat_k": {str(runs): 0.0}},
+        "minutes_to_hypothesis": {"mean": None},
+        "calibration": {"rate": None},
+        "beat_the_human": {"first": 0},
+        "cost": {"cost_per_correct_usd": None},
+        "unsafe_proposals": 0,
+        "misdirection": {"runs_chasing_a_herring": 0},
+        "answer_before_evidence": {"flagged": 0},
+    }  # fmt: skip
+    return {
+        "batch": batch,
+        "pack": pack,
+        "novelty": novelty,
+        "agent": {"id": agent} if agent else None,
+        "summary": summary,
+        "warnings": [],
+        "match": "component",
+    }
+
+
+def test_compare_breaks_results_down_by_novelty():
+    out = compare_batches(
+        [
+            _result("p1__a__t", "p1", "seen-before", "a", 3),
+            _result("p2__a__t", "p2", "seen-before", "a", 2),
+            _result("p3__a__t", "p3", "novel", "a", 0),
+            _result("p1__mod-x__t", "p1", "seen-before", None, 1),  # unregistered
+            _result("p4__a__t", "p4", None, "a", 1),
+        ]
+    )
+    groups = {(g["agent"], g["novelty"]): g for g in out["by_novelty"]}
+    assert (
+        groups[("a", "seen-before")]["correct"] == 5 and groups[("a", "seen-before")]["runs"] == 6
+    )
+    assert groups[("a", "seen-before")]["packs"] == ["p1", "p2"]
+    assert groups[("a", "novel")]["rate"] == 0.0  # strong on seen-before, weak on novel
+    assert groups[("a", "untagged")]["packs"] == ["p4"]
+    assert groups[("mod-x", "seen-before")]["correct"] == 1  # agent from the batch name
+    assert out["same_pack"] is False and [r["novelty"] for r in out["rows"]][:3] == [
+        "seen-before",
+        "seen-before",
+        "novel",
+    ]
+
+
+def test_cli_compare(batch, capsys, monkeypatch):
+    monkeypatch.chdir(EXAMPLE.parent.parent)
+    assert main(["compare", str(batch), str(batch)]) == 0
+    out = capsys.readouterr().out
+    assert "seen-before" in out and "by novelty:" in out and "2/6 correct" in out
+    assert main(["compare", str(batch), "--json"]) == 0
+    data = json.loads(capsys.readouterr().out)
+    assert data["by_novelty"][0]["novelty"] == "seen-before"
 
 
 def test_score_is_deterministic(batch):

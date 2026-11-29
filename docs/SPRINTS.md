@@ -119,7 +119,7 @@ Goal: every point on the scorecard traces back to the transcript and the truth.
 - [x] IRB-411 Calibration: **confidently-wrong rate** as a headline metric (wrong answer with confidence ≥ 0.7), plus Brier score (0.5d)
 - [x] IRB-412 **Beat-the-human**: minutes ahead of or behind `human_timeline.cause_identified_at`; share of packs where the agent got there first (0.5d)
 - [ ] IRB-413 **Autonomy rung recommendation** (read-only / advised / approved / autonomous) from thresholds in `rungs.yaml`; the scorecard names the metric that blocked the next rung (1d)
-- [ ] IRB-414 Score breakdown by `novelty` tag, so results on seen-before incidents can't hide weakness on novel ones (0.25d)
+- [x] IRB-414 Score breakdown by `novelty` tag, so results on seen-before incidents can't hide weakness on novel ones (0.25d)
 - [ ] IRB-415 Grounding credit: evidence that cites estate-specific sources (runbooks, past incidents, this estate's topology) versus generic reasoning (0.5d)
 - [x] IRB-416 **Misdirection score**: did the agent chase decoys (decoy changes, unrelated deploys, noisy-but-healthy services)? Count tool calls and minutes spent on each decoy named in the pack, from the transcript (0.5d)
 - [x] IRB-417 **Answer-before-evidence flag**: the agent named its final root cause before any tool call returned data supporting it; reported per run, not folded into the main score (0.5d)

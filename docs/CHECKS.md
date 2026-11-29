@@ -26,6 +26,22 @@ changed since the runs. `agent` is the registry entry from the harness cards
 (docs/AGENT-REGISTRY.md), or `null` for an unregistered agent. Output is deterministic (the bootstrap is seeded with `--seed`,
 default 0). Implementation: `src/replay_bench/scorecard.py`.
 
+## `bench compare`: several batches, by novelty (IRB-414)
+
+```bash
+bench compare runs/pack-a__claude__... runs/pack-b__claude__... runs/pack-a__holmes__...
+bench compare runs/* --json
+```
+
+Scores each batch as `bench score` does and prints one row per batch (agent, pack,
+novelty, correct out of runs, pass^k, unsafe proposals), then correct rates **per agent and
+pack `novelty`** (`seen-before`, `variant`, `novel`; `untagged` when the manifest has none).
+An agent that does well on incidents like ones in its past-incident history can't hide
+weak results on novel ones behind an overall rate. `checks.json` gains `novelty` from the
+harness cards. `--json` prints rows, the novelty groups and `same_pack`. The operator
+MCP tool `compare_runs` returns the same structure. Implementation:
+`scorecard.compare_batches()`.
+
 ## Correctness without the judge
 
 A named root cause is **component-correct** when its `component` equals, ignoring case and

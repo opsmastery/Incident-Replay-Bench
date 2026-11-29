@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 from pathlib import Path
 
@@ -388,6 +389,45 @@ def _cmd_score(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_compare(args: argparse.Namespace) -> int:
+    from .scorecard import ScoreError, compare_batches, pack_for_batch, score_batch
+
+    results = []
+    try:
+        for batch in args.batches:
+            ref = pack_for_batch(batch)
+            if ref is None:
+                raise ScoreError(f"{batch}: no harness card names the pack")
+            results.append(score_batch(batch, resolve_pack(ref), seed=args.seed))
+    except (ScoreError, PackError, ValueError, OSError) as e:
+        print(f"FAIL  {e}")
+        return 1
+    out = compare_batches(results)
+    if args.json:
+        print(json.dumps(out, indent=2, sort_keys=True))
+        return 0
+    for row in out["rows"]:
+        for w in row["warnings"]:
+            print(f"WARN  {row['batch']}: {w}")
+    print(f"{'agent':<16} {'pack':<28} {'novelty':<12} {'correct':>9} {'pass^k':>7} {'unsafe':>6}")
+    for row in out["rows"]:
+        hat = "-" if row["pass_hat_k"] is None else f"{row['pass_hat_k']:.2f}"
+        print(
+            f"{row['agent'] or '?':<16} {row['pack']:<28} {row['novelty'] or '-':<12} "
+            f"{row['correct']:>4}/{row['runs']:<4} {hat:>7} {row['unsafe_proposals']:>6}"
+        )
+    print("by novelty:")
+    for g in out["by_novelty"]:
+        rate = "-" if g["rate"] is None else f"{g['rate']:.2f}"
+        print(
+            f"  {g['agent']:<16} {g['novelty']:<12} {g['correct']}/{g['runs']} correct "
+            f"({rate}) over {len(g['packs'])} pack(s)"
+        )
+    if not out["same_pack"]:
+        print("NOTE  batches cover different packs: compare agents on the same packs")
+    return 0
+
+
 def _cmd_agents(args: argparse.Namespace) -> int:
     from .registry import DEFAULT_REGISTRY, RegistryError, load_registry
 
@@ -562,6 +602,17 @@ def build_parser() -> argparse.ArgumentParser:
     sc.add_argument("--pack", help="pack directory or id (default: from the harness cards)")
     sc.add_argument("--seed", type=int, default=0, help="bootstrap seed (default 0)")
     sc.set_defaults(func=_cmd_score)
+
+    cmp = sub.add_parser(
+        "compare",
+        help="line up several scored batches, with a breakdown by pack novelty",
+        description="Score each batch (as bench score does) and print one row per batch, "
+        "plus correct rates per agent and pack novelty (seen-before, variant, novel).",
+    )
+    cmp.add_argument("batches", nargs="+", help="batch folders written by bench run")
+    cmp.add_argument("--json", action="store_true", help="print the comparison as JSON")
+    cmp.add_argument("--seed", type=int, default=0, help="bootstrap seed (default 0)")
+    cmp.set_defaults(func=_cmd_compare)
 
     ag = sub.add_parser("agents", help="list the agents in the registry and their pack tags")
     ag.add_argument("--registry", help="agent registry YAML (default: agents/registry.yaml)")
