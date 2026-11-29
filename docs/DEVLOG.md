@@ -14,6 +14,12 @@ PR: <link>
 
 ---
 
+## 2026-11-29 · IRB-505 · Importer spike (ITBench, OpenRCA)
+Plan: check licenses at the source and the data layouts; recommend which importer to build.
+Result: `docs/IMPORTERS-SPIKE.md`. ITBench repos and the ITBench-Lite dataset are Apache 2.0; its 35 SRE snapshots (OTel Demo, TSV telemetry, per-minute alerts, `ground_truth.yaml`) map onto the pack format, with gaps: no change log, Kubernetes-entity root causes, no runbooks or history. OpenRCA code is MIT, but its telemetry (Google Drive, about 68 GB, UTC+8) has no stated license, so it is on hold.
+Left / follow-ups: IRB-505b (ITBench importer), IRB-505c (ask OpenRCA maintainers; needs a human).
+PR: (this PR)
+
 ## 2026-11-29 · IRB-423 (partial) · Re-gradable scorecard bundles
 Plan: `bundle.py`: `write_bundle` (deterministic `.tar.gz` of run files, truth-redacted `checks.json`, `bundle.json` with file hashes, pack fingerprint, truth hash, seed) and `verify_bundle` (hashes, same pack and truth, re-grade reproduces). CLI `bench bundle`, `bench score --verify`. Signing left out: it needs a signing identity.
 Result: as planned. Reading a bundle accepts only regular files under one batch folder (no absolute paths, `..`, links). 10 tests: round trip, determinism, tampered and missing files, a stale `checks.json`, a changed truth, unsafe tar members, links, CLI.
