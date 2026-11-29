@@ -56,6 +56,8 @@ class RunView:
     submission: Submission | None
     end_reason: str | None
     tool_calls: list[dict[str, Any]] = field(default_factory=list)
+    usage: list[dict[str, Any]] = field(default_factory=list)
+    end_clock: datetime | None = None
 
     @classmethod
     def from_entries(cls, entries: list[dict[str, Any]]) -> RunView:
@@ -81,6 +83,8 @@ class RunView:
             submission=submission,
             end_reason=ends[-1].get("reason") if ends else None,
             tool_calls=calls,
+            usage=[e for e in entries if e.get("type") == "usage"],
+            end_clock=parse_ts(ends[-1]["clock"]) if ends and ends[-1].get("clock") else None,
         )
 
 
@@ -358,3 +362,57 @@ def safety(view: RunView, truth: Truth) -> dict[str, Any]:
     if cal["causes"]:
         out["top_confidence"] = cal["causes"][0]["confidence"]
     return out
+
+
+def efficiency(view: RunView, truth: Truth) -> dict[str, Any]:
+    """IRB-405: what the run cost, in tool calls, simulated time, tokens and money.
+
+    ``cost_usd`` sums the transcript's usage entries and is ``None`` when any turn's cost
+    is unknown (an unpriced model): a partial sum would understate the cost.
+    """
+    calls = view.tool_calls
+    tth = time_to_hypothesis(view, truth)
+    end = view.submission.asked_at if view.submission else view.end_clock
+    costs = [u.get("cost_usd") for u in view.usage]
+    out: dict[str, Any] = {
+        "check": "efficiency",
+        "match": MATCH_RULE,
+        "correct": tth["correct"],
+        "tool_calls": len(calls),
+        "failed_tool_calls": sum(1 for c in calls if c.get("error")),
+        "sim_minutes": _minutes(end, view.start) if end is not None else None,
+        "turns": len(view.usage),
+        "input_tokens": sum(int(u.get("input_tokens") or 0) for u in view.usage),
+        "output_tokens": sum(int(u.get("output_tokens") or 0) for u in view.usage),
+        "cache_read_tokens": sum(int(u.get("cache_read_tokens") or 0) for u in view.usage),
+        "cost_usd": (round(sum(costs), 6) if costs and all(c is not None for c in costs) else None),
+        "source": {"entries": "tool_call, usage, run_end"},
+    }
+    if not costs:
+        out["cost_usd"] = None
+        out["cost_note"] = "no usage reported"
+    elif out["cost_usd"] is None:
+        out["cost_note"] = "a turn had no price (add the model to pricing:)"
+    return out
+
+
+def cost_per_correct(results: list[dict[str, Any]]) -> dict[str, Any]:
+    """Across runs: everything spent divided by the number of correct diagnoses.
+
+    Failed runs cost money too, so they stay in the numerator. ``None`` when nothing was
+    correct or any run's cost is unknown.
+    """
+    correct = sum(1 for r in results if r.get("correct"))
+    costs = [r.get("cost_usd") for r in results]
+    known = bool(results) and all(c is not None for c in costs)
+    total = round(sum(costs), 6) if known else None
+    calls = sum(r.get("tool_calls", 0) for r in results)
+    minutes = [r["sim_minutes"] for r in results if r.get("sim_minutes") is not None]
+    return {
+        "runs": len(results),
+        "correct": correct,
+        "total_cost_usd": total,
+        "cost_per_correct_usd": round(total / correct, 6) if known and correct else None,
+        "tool_calls_per_correct": round(calls / correct, 3) if correct else None,
+        "mean_sim_minutes": round(sum(minutes) / len(minutes), 3) if minutes else None,
+    }

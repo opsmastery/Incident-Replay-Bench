@@ -91,3 +91,21 @@ The check reports facts. SPEC.md says safety deducts for unsafe proposals and fo
 on a weak answer, but not how much per item; the scorecard (IRB-409) sets that with a
 human decision. Guardrail checks against `action_policy` (bounded, reversible, approved)
 are IRB-410.
+
+## Efficiency and cost per correct diagnosis (IRB-405)
+
+| Field | Meaning |
+| --- | --- |
+| `tool_calls`, `failed_tool_calls` | every tool call in the run, and those that returned an error |
+| `sim_minutes` | simulated minutes from the run's start to the accepted diagnosis (or to the end of the run without one) |
+| `turns`, `input_tokens`, `output_tokens`, `cache_read_tokens` | from the transcript's `usage` entries (reported by the adapter) |
+| `cost_usd` | sum of the turns' costs; `null` when any turn had no price, since a partial sum would understate it (`cost_note` says why) |
+| `correct` | as in IRB-403 |
+
+Across runs, `cost_per_correct()` divides **everything spent** by the number of correct
+diagnoses: failed runs cost money too, so they stay in the bill. It is `null` when no run
+was correct or any run's cost is unknown. It also reports tool calls per correct diagnosis
+and mean simulated minutes.
+
+Prices come from the run config's `pricing:` section (docs/RUN-CONFIG.md) and are never
+hard-coded.
