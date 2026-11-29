@@ -1,0 +1,8 @@
+{
+  "timestamp": "2025-07-14T15:42:00Z",
+  "name": "CheckoutLatencyP99High",
+  "severity": "page",
+  "service": "checkout-api",
+  "summary": "checkout-api p99 latency 4.8s (threshold 1.5s) for 5m",
+  "labels": {"env": "prod", "team": "payments"}
+}

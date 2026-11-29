@@ -1,0 +1,6 @@
+[
+  {"timestamp": "2025-07-14T14:05:00Z", "type": "deploy", "service": "search-api", "description": "search-api v2.31.0: ranking tweak"},
+  {"timestamp": "2025-07-14T15:20:00Z", "type": "config", "service": "checkout-api", "description": "Reduce DB connection pool max from 50 to 10 (cost reduction ticket OPS-1182)"},
+  {"timestamp": "2025-07-14T15:35:00Z", "type": "flag", "service": "web-frontend", "description": "Enable new-cart-banner for 10% of users"},
+  {"timestamp": "2025-07-14T16:10:00Z", "type": "config", "service": "checkout-api", "description": "Revert pool max to 50"}
+]

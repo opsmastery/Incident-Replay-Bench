@@ -117,7 +117,8 @@ probably missing something. `bench compare` flags packs that separate no one.
 
 - `bench pack gap` copies a pack with a signal or one service's rows removed, to see how
   much results fall off with patchy telemetry (PACK-SPEC, "Telemetry-gap variants").
-- A stale-runbook variant swaps in a runbook that points the wrong way.
+- `bench pack stale-runbook` copies a pack with a runbook that points the wrong way and
+  adds the matching red herring to truth (PACK-SPEC, "Stale-runbook variants").
 
 ## Checklist
 

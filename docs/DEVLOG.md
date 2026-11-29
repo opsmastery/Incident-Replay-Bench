@@ -14,6 +14,12 @@ PR: <link>
 
 ---
 
+## 2026-11-29 · IRB-509 (partial) · Stale-runbook variants
+Plan: `variants.stale_runbook_pack` and `bench pack stale-runbook`: copy a pack, add or replace a runbook the author wrote, append a herring (which must name an identifier) to truth `red_herrings` so the existing misdirection check scores following it. Commit one variant of the checkout pack.
+Result: as planned. Found on the way: `bench pack gap` copied its source's canary GUID, which breaks "never share a canary"; `canary.replace_canary()` now gives every variant a fresh one, and variant manifests start with a comment naming their source. `example-checkout-stale-runbook` has an outdated runbook pointing at orders-db (telemetry shows it healthy; restarting or failing it over is already unsafe). Tests: the variant, errors leave nothing behind, a run blaming orders-db is reported as `red_herrings[2]`, the committed pack differs from its source only where it should, CLI.
+Left / follow-ups: two more variants once public packs exist (IRB-501).
+PR: (this PR)
+
 ## 2026-11-29 · IRB-507 · README quickstart, CONTRIBUTING, pack-authoring guide
 Plan: a quickstart that runs end to end with no API key, CONTRIBUTING.md (setup, the invariants, how to change things, packs and adapters), docs/PACK-AUTHORING.md (source, story, files, telemetry, truth, leak review, trying it, variants, checklist).
 Result: as planned. The free path needed an agent, so `replay_bench/scripted_agent.py` is a naive baseline (blames the most recent change on a service the page names) run through `mcp-command` with `examples/scripted-run.yaml`; it reports zero-token usage priced at 0 so cost is a known $0. It runs as `python -m` because command agents start in an empty scratch folder. Checked by hand: right on example-checkout-latency, fooled by the herring on example-belief-revision; tests do the same through `bench run` and `bench score`.

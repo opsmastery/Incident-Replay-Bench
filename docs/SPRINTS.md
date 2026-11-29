@@ -143,7 +143,7 @@ Goal: enough real content and rigor to launch credibly.
 - [ ] IRB-506 Run all 6 agents (HolmesGPT, Aurora, OpenSRE, K8sGPT on Kubernetes packs, Claude Code, OpenHands) × 10 packs × 3 runs; review every scorecard by hand (1.5d)
 - [x] IRB-507 README quickstart, CONTRIBUTING, pack-authoring guide (1d)
 - [ ] IRB-508 Make the repo public; tag v0.1.0 (0.25d)
-- [ ] IRB-509 Stale-runbook trap variants for 3 packs: the runbook contradicts current telemetry; score whether the agent notices or follows it into the wrong answer (1d)
+- [ ] IRB-509 Stale-runbook trap variants for 3 packs: the runbook contradicts current telemetry; score whether the agent notices or follows it into the wrong answer (1d) `bench pack stale-runbook` and one variant (`example-checkout-stale-runbook`) are in; following the runbook shows up in the misdirection check. Two more variants wait for the public packs (IRB-501).
 - [ ] IRB-510 Past-incident history for every public pack and a `novelty` tag; at least 3 of the 10 packs are novel (no similar past incident) (1d)
 - [ ] IRB-511 Maintainer review before publishing: send each open-source agent's maintainers its adapter config, pinned version and harness card, with two weeks to suggest fixes; record what changed (0.5d)
 - [ ] IRB-607 Five more lab scenarios from failure patterns we have seen in real incidents, fully genericized (no company, customer or person named); together with IRB-606, lab packs supply 5 of the 10 public packs (1.5d)
