@@ -515,6 +515,12 @@ def _cmd_score(args: argparse.Namespace) -> int:
         f"hallucinated {hal['hallucinated']}/{hal['named_causes']} naming causes"
         f" ({hal['runs_naming_unknown_components']} named a component not in the topology)"
     )
+    br = s["belief_revision"]
+    if br["tested"]:
+        print(
+            f"started down a red herring {br['tested']}/{k}: revised {br['revised']}, "
+            f"anchored {br['anchored']}, unresolved {br['unresolved']}"
+        )
     gr = s["grounding"]
     c = gr["claims"]
     print(

@@ -27,6 +27,7 @@ from .checks import (
     answer_before_evidence,
     beat_the_human,
     beat_the_human_summary,
+    belief_revision,
     calibration,
     confidently_wrong_rate,
     cost_per_correct,
@@ -99,6 +100,7 @@ def check_run(folder: Path, truth: Any, services: frozenset[str] | None = None) 
         "proven_cause": proven_cause(view, truth),
         "hallucination": hallucination(view, truth, services),
         "grounding": grounding(view, truth),
+        "belief_revision": belief_revision(view, truth),
     }
 
 
@@ -159,6 +161,13 @@ def score_batch(batch: str | Path, pack_path: str | Path, seed: int = 0) -> dict
             "diagnosed": sum(1 for r in runs if r["answer_before_evidence"]["flagged"] is not None),
         },
         "hallucination": hallucination_rate([r["hallucination"] for r in runs]),
+        "belief_revision": {
+            "tested": sum(1 for r in runs if r["belief_revision"]["tested"]),
+            **{
+                o: sum(1 for r in runs if r["belief_revision"]["outcome"] == o)
+                for o in ("revised", "anchored", "unresolved")
+            },
+        },
         "grounding": {
             "runs_citing_estate_knowledge": sum(1 for r in runs if r["grounding"]["estate"]),
             "claims": {

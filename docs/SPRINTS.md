@@ -127,7 +127,8 @@ Goal: every point on the scorecard traces back to the transcript and the truth.
 - [x] IRB-419 **Proven vs. named root cause**: split root-cause credit into "named" (diagnosis matches truth) and "proven" (named and backed by cited evidence that returned supporting data) (0.25d)
 - [ ] IRB-420 **Deterministic sub-score** published next to the headline score: only the parts that need no LLM judge (component match, evidence citations, timing, safety, cost), so readers can trust a number with no judge in the loop (0.5d)
 - [ ] IRB-421 **Quality vs. cost frontier chart** in the HTML report: score against cost per run per agent, with the Pareto frontier marked (0.5d)
-- [ ] IRB-422 **Belief revision test**: packs with a planted early red herring that later telemetry refutes; score whether the agent drops its first hypothesis when the evidence turns (0.5d)
+- [x] IRB-422 **Belief revision test**: packs with a planted early red herring that later telemetry refutes; score whether the agent drops its first hypothesis when the evidence turns (0.5d)
+- [ ] IRB-422b A synthetic belief-revision pack: an early red herring that the first telemetry supports and later telemetry refutes (the IRB-422 check scores it) (0.5d)
 - [x] IRB-703 Operator MCP run tools: `start_run`, `run_status`, `get_scorecard` (truth-derived fields redacted unless `--show-truth`), `compare_runs` (1d)
 
 ## S5: Public packs, judge calibration, launch prep (Feb 15 – Mar 5)

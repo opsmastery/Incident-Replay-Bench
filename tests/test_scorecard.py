@@ -84,6 +84,7 @@ def test_score_batch_facts(batch):
         "runs_naming_unknown_components": 0,
     }
     assert set(s["grounding"]["claims"]) == {"estate", "telemetry", "uncited"}
+    assert set(s["belief_revision"]) == {"tested", "revised", "anchored", "unresolved"}
 
 
 def test_novelty_comes_from_the_cards(batch):
