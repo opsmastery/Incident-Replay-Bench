@@ -1,0 +1,66 @@
+[
+  {
+    "timestamp": "2025-07-14T10:19:00Z",
+    "source": "kubernetes",
+    "message": "Successfully pulled image",
+    "type": "Normal",
+    "object": "pod/web-frontend-6c9d-xk2pq",
+    "service": "web-frontend"
+  },
+  {
+    "timestamp": "2025-07-14T14:05:00Z",
+    "source": "kubernetes",
+    "message": "Scaled up replica set search-api-7f4b to 3",
+    "type": "Normal",
+    "object": "deployment/search-api",
+    "service": "search-api"
+  },
+  {
+    "timestamp": "2025-07-14T14:06:00Z",
+    "source": "kubernetes",
+    "message": "Readiness probe failed: HTTP 503",
+    "type": "Warning",
+    "object": "pod/search-api-7f4b-9mzl2",
+    "service": "search-api"
+  },
+  {
+    "timestamp": "2025-07-14T15:20:00Z",
+    "source": "kubernetes",
+    "message": "ConfigMap checkout-api-config updated",
+    "type": "Normal",
+    "object": "configmap/checkout-api-config",
+    "service": "checkout-api"
+  },
+  {
+    "timestamp": "2025-07-14T15:35:00Z",
+    "source": "other",
+    "message": "Flag new-cart-banner rollout 10%",
+    "type": "FlagChange",
+    "object": "flag/new-cart-banner",
+    "service": "web-frontend"
+  },
+  {
+    "timestamp": "2025-07-14T15:42:00Z",
+    "source": "alarm",
+    "message": "CheckoutLatencyP99High firing",
+    "type": "Alert",
+    "severity": "page",
+    "service": "checkout-api"
+  },
+  {
+    "timestamp": "2025-07-14T16:10:00Z",
+    "source": "kubernetes",
+    "message": "ConfigMap checkout-api-config updated",
+    "type": "Normal",
+    "object": "configmap/checkout-api-config",
+    "service": "checkout-api"
+  },
+  {
+    "timestamp": "2025-07-14T16:16:00Z",
+    "source": "alarm",
+    "message": "CheckoutLatencyP99High resolved",
+    "type": "Alert",
+    "severity": "page",
+    "service": "checkout-api"
+  }
+]
