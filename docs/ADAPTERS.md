@@ -69,3 +69,34 @@ pricing:
 ```
 
 Prices are never hard-coded: a stale price would make the cost score wrong. A turn with an unknown model makes the run's cost `null` rather than a guess. `bench run` reads `limits:` and `pricing:` from the run config (IRB-305).
+
+## The Claude baseline (`adapters/claude.py`)
+
+`ClaudeAdapter` is the reference agent: Claude through the Anthropic API, investigating with the incident's MCP tools. Install with `uv pip install -e ".[claude,telemetry]"` and set `ANTHROPIC_API_KEY`.
+
+It is a plain client-side tool loop. Each turn streams one Messages API request and reads the final message. Every `tool_use` block is relayed in order to the MCP endpoint, and all results go back in one user message (`is_error` for failures). Tools are listed from the server and sorted by name, so the request prefix, and the prompt cache, is the same every run.
+
+| Setting | Default | Notes |
+|---|---|---|
+| `model` | `claude-opus-5-5` | pinned |
+| `effort` | `medium` | `low`, `medium`, `high`, `xhigh`, `max`; thinking is always on for this model |
+| `max_tokens` | 16000 | per turn |
+| `max_turns` | 60 | safety net; the runner's tool and time budgets usually end a run first |
+| `fallbacks` | `"default"` | server-side refusal fallbacks; `null` turns them off |
+| `prompt_cache` | true | top-level `cache_control` |
+
+The system prompt is fixed in the module; `describe()` reports its SHA-256 with the model, effort and SDK version for the harness card (IRB-306). There is no temperature or seed, so Claude runs are not deterministic: compare with pass@k / pass^k over several runs.
+
+How a turn's stop reason is handled:
+
+| Stop reason | What the adapter does |
+|---|---|
+| `tool_use` | runs the calls, sends the results back |
+| `end_turn` | returns `finished` with the final text |
+| `refusal` | returns `gave_up`; `meta.refusal` has the category and explanation |
+| `max_tokens` | does not run tool calls from the cut-off turn (their inputs may be truncated); answers them with errors and asks Claude to continue. Three in a row is an `error` |
+| `pause_turn` | sends the turn back to continue |
+
+Fallbacks: when the pinned model declines and a fallback model serves a turn, that turn's usage is priced at the fallback model's rates and listed in `meta.fallback_turns`. A scorecard should show runs that were not all the pinned model; set `fallbacks: null` to measure the pinned model alone. After a mid-output fallback, thinking and `tool_use` blocks before the `fallback` block are not echoed or run.
+
+Tests use a fake client (`tests/test_adapter_claude.py`); nothing calls the API in CI. A real run costs money and needs a key, so it is started by a human.

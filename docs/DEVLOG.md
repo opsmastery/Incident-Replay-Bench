@@ -14,6 +14,12 @@ PR: <link>
 
 ---
 
+## 2026-11-28 · IRB-302 · Claude baseline agent
+Plan: `adapters/claude.py` with a client-side tool loop over the MCP endpoint (Anthropic SDK, optional `claude` extra); pin model, effort, max_tokens and system prompt (hash in describe()); per-turn usage; handle refusal, max_tokens, pause_turn; server-side fallbacks on by default and flagged per turn. Tests with a fake client through run_adapter. Acceptance: diagnosis submitted through the tool by a scripted fake, all stop reasons covered, no network in tests.
+Result: `ClaudeAdapter` + `ClaudeConfig`. Manual loop rather than the SDK tool runner: the runner is beta, and we need per-turn usage, ordered relay through our own `mcp.Client`, and control over what is echoed after a fallback. Streams each turn (long thinking) without eager_input_streaming (tool inputs are small, so the API keeps validating them). `anthropic` (MIT) added in a new `claude` extra. 20 tests; suite 547 passed.
+Left / follow-ups: no paid run yet (IRB-302b, needs a key and budget). `bench run --agent claude` comes with IRB-305; harness card with IRB-306. Cost rounding per turn noted in the backlog.
+PR: stacked on IRB-301
+
 ## 2026-11-29 · IRB-601a · Lab on an existing Compose stack (Podman), first live seeding
 Plan: run the lab against an existing Grafana OSS stack on a second machine (Podman, no OTel Demo: not enough RAM) instead of the bundled demo; add what that needs (container CLI and compose command, optional annotations); seed one private scenario end to end, render, capture over an SSH tunnel, validate, query. Lab specifics stay in gitignored files (`lab.yaml`, `lab/scenarios.local/`, `packs.local/`).
 Result: `container_cli` (docker|podman), `compose_command`, `annotations` in lab config; injector uses them throughout. First live run: decoy, fault, decoy, alert fired about 10 minutes after the fault as the rule's `for:` predicts, undo restored the service; injection and undo ran on the lab machine, render and capture on this one. Captured pack (66 minutes, 20k metric points, 217k log lines, no traces) validates; through IncidentWorld the fault is visible in metrics (a last-success timestamp freezes at the fault time) and the three changes list in order. Findings:
