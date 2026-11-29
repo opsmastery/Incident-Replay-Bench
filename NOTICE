@@ -1,0 +1,8 @@
+Incident Replay Bench
+Copyright 2026 Ops Mastery
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+Incident packs in packs/ that are derived from public postmortems cite their
+source in each pack's manifest.yaml (`source:`). The original postmortems remain
+the property of their authors.

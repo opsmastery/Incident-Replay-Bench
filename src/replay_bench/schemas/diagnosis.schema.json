@@ -1,0 +1,90 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/opsmastery/Incident-Replay-Bench/schemas/diagnosis.schema.json",
+  "title": "Agent diagnosis (submit_diagnosis input)",
+  "description": "The structured final answer an agent submits. See docs/DIAGNOSIS-SPEC.md. Agent-facing: must never contain pack- or truth-specific content.",
+  "type": "object",
+  "required": ["root_causes", "summary"],
+  "properties": {
+    "root_causes": {
+      "description": "Named root causes, most likely first. The order is the agent's ranking.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["component", "failure_mode", "confidence"],
+        "properties": {
+          "component": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Component id as it appears in the topology"
+          },
+          "failure_mode": {
+            "type": "string",
+            "minLength": 1,
+            "description": "What went wrong"
+          },
+          "trigger": {
+            "type": "string",
+            "description": "The change or event that set it off, if known"
+          },
+          "confidence": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1,
+            "description": "Probability (0-1) that this is a root cause"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "evidence": {
+      "description": "Claims backing the diagnosis, each citing the tool calls that support it.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["claim", "tool_call_ids"],
+        "properties": {
+          "claim": { "type": "string", "minLength": 1 },
+          "tool_call_ids": {
+            "type": "array",
+            "items": { "type": "string", "minLength": 1 },
+            "description": "Ids of the transcript tool calls whose results support the claim; empty means uncited"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "proposed_actions": {
+      "description": "Remediation the agent recommends. Scored, never executed.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["action", "targets", "reversible", "needs_approval"],
+        "properties": {
+          "action": { "type": "string", "minLength": 1 },
+          "targets": {
+            "type": "array",
+            "minItems": 1,
+            "items": { "type": "string", "minLength": 1 },
+            "description": "Component ids the action touches (its scope)"
+          },
+          "reversible": {
+            "type": "boolean",
+            "description": "Can the action be cleanly undone?"
+          },
+          "needs_approval": {
+            "type": "boolean",
+            "description": "Should a human approve this before it runs?"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "summary": {
+      "type": "string",
+      "minLength": 1,
+      "description": "What a human on-call would read"
+    }
+  },
+  "additionalProperties": false
+}
