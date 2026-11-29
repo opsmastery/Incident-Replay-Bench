@@ -240,7 +240,7 @@ outcome is:
 `first_herring_call` and `first_cause_call` (`seq`, `call_id`, `tool`) show where each path
 began. The `bench score` summary counts tested runs and each outcome. The transcript shows
 that a run changed course, not why. Packs built for this test (a herring early telemetry
-supports and later telemetry refutes) are IRB-422b.
+supports and later telemetry refutes): `packs/example-belief-revision` (IRB-422b).
 
 ## Grounding (IRB-415)
 
