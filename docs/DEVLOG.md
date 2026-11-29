@@ -14,6 +14,12 @@ PR: <link>
 
 ---
 
+## 2026-11-28 · IRB-414 · Breakdown by novelty
+Plan: `checks.json` records the pack's `novelty` from the harness cards; `scorecard.compare_batches()` builds one row per batch and correct rates per agent and novelty; `bench compare` prints them (or `--json`); the operator's `compare_runs` reuses it.
+Result: as planned; untagged packs group as `untagged`, unregistered agents take their id from the batch name. 3 new tests (novelty on checks.json, grouping, CLI table and JSON).
+Left / follow-ups: points per novelty group come with IRB-409's scorecard.
+PR: (this PR)
+
 ## 2026-11-28 · IRB-703 · Operator MCP run tools
 Plan: `OperatorTools.start_run` (dry run by default; registry applicability; background thread running `run_batch`), `run_status`, `get_scorecard` (`score_batch` + `write_checks`, truth wording redacted unless `--show-truth`), `compare_runs` (one summary row per batch). Expose in `operator_mcp`; `bench mcp --bench-runs-dir --run-config --registry`. Tests; separation test covers the new tools.
 Result: as planned. `scorecard.redact_truth_text()` hides `unsafe_action`, `subjects` and `human_at` (fields that quote truth); verdicts stay. The separation test now builds a real batch that touches every quoted truth field and checks all 12 tools in both modes; with redaction off it catches the human timestamp. 14 new tests in test_operator_runs.py.
