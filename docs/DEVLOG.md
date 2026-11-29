@@ -14,6 +14,35 @@ PR: <link>
 
 ---
 
+## 2026-11-28 · IRB-302 · Claude baseline agent
+Plan: `adapters/claude.py` with a client-side tool loop over the MCP endpoint (Anthropic SDK, optional `claude` extra); pin model, effort, max_tokens and system prompt (hash in describe()); per-turn usage; handle refusal, max_tokens, pause_turn; server-side fallbacks on by default and flagged per turn. Tests with a fake client through run_adapter. Acceptance: diagnosis submitted through the tool by a scripted fake, all stop reasons covered, no network in tests.
+Result: `ClaudeAdapter` + `ClaudeConfig`. Manual loop rather than the SDK tool runner: the runner is beta, and we need per-turn usage, ordered relay through our own `mcp.Client`, and control over what is echoed after a fallback. Streams each turn (long thinking) without eager_input_streaming (tool inputs are small, so the API keeps validating them). `anthropic` (MIT) added in a new `claude` extra. 20 tests; suite 547 passed.
+Left / follow-ups: no paid run yet (IRB-302b, needs a key and budget). `bench run --agent claude` comes with IRB-305; harness card with IRB-306. Cost rounding per turn noted in the backlog.
+PR: stacked on IRB-301
+
+## 2026-11-29 · IRB-601a · Lab on an existing Compose stack (Podman), first live seeding
+Plan: run the lab against an existing Grafana OSS stack on a second machine (Podman, no OTel Demo: not enough RAM) instead of the bundled demo; add what that needs (container CLI and compose command, optional annotations); seed one private scenario end to end, render, capture over an SSH tunnel, validate, query. Lab specifics stay in gitignored files (`lab.yaml`, `lab/scenarios.local/`, `packs.local/`).
+Result: `container_cli` (docker|podman), `compose_command`, `annotations` in lab config; injector uses them throughout. First live run: decoy, fault, decoy, alert fired about 10 minutes after the fault as the rule's `for:` predicts, undo restored the service; injection and undo ran on the lab machine, render and capture on this one. Captured pack (66 minutes, 20k metric points, 217k log lines, no traces) validates; through IncidentWorld the fault is visible in metrics (a last-success timestamp freezes at the fault time) and the three changes list in order. Findings:
+- the lab machine's clock was 43 s slow (fixed with sntp); record fault times from the controlling machine, not the lab's;
+- the stack's Grafana token is read-only, so annotations are off and changes come from the scenario;
+- the first capture hit `max_log_lines` and lost the end of the window (logs page forward); dropping debug lines fixed it; documented in CAPTURE.md;
+- a restart-time warning burst lands exactly at the fault: a realistic correlated-but-unrelated clue; the leak scanner flagged it and it is allowlisted with that reason;
+- the PromQL subset lacks `time()`, so the alert's own expression can't be evaluated by an agent; added to the backlog with two capture follow-ups.
+Left / follow-ups: IRB-601b (OTel Demo or bundled LGTM for contributors). The pack stays private (`packs.local/`).
+PR: stacked on IRB-301
+
+## 2026-11-28 · Planning · Open-source agents to benchmark
+Plan: add adapter tasks for the open-source AI SREs and general-purpose baselines; no code.
+Result: SPRINTS.md gains IRB-308 to IRB-312 (Aurora, OpenSRE, K8sGPT with an optional `k8s/` pack snapshot, Claude Code and OpenHands baselines, agent registry) and IRB-511 (maintainer review before publishing); MVP and IRB-506 now cover 6 agents; 2 backlog items; FEATURE-RESEARCH.md addendum.
+Left / follow-ups: IRB-310 changes the pack spec (optional `k8s/`), so it should land before more Kubernetes packs are captured.
+PR: (to open, separately from IRB-601)
+
+## 2026-11-28 · IRB-301 · Adapter interface
+Plan: `adapters/base.py` (AgentAdapter ABC with start/investigate/stop and describe(); AgentTask from agent-visible fields only; McpEndpoint url-or-in-process; AgentResult; Usage; Limits; Prices from config, never hard-coded) and `adapters/runner.py` (`run_adapter`: wall timeout, tool-call and simulated-time budgets, adapter-returned diagnosis submitted through the tool, usage + cost into the transcript, end reason). `IncidentWorld.end_investigation()` closes the world but can keep submit_diagnosis open. Tests with fake adapters over an in-process MCP client. Acceptance: every end reason reachable and recorded; budgets deterministic; cost estimated or null.
+Result: as planned; docs/ADAPTERS.md. 527 tests.
+Left / follow-ups: IRB-305 wires `limits:` and `pricing:` into the run config and builds world/server/recorder per run; IRB-306 writes describe() into the harness card. Default limits (900 s, 100 calls) are my guess; revisit once real agents run.
+PR: stacked on IRB-702
+
 ## 2026-11-28 · IRB-702 · Separation tests
 Plan: tests/test_separation.py: (1) static import graph from mcp_server (including imports inside functions) reaches no operator, lab, scenario, leaks or scoring module; (2) a `bench serve` subprocess, stopped where it would start serving, has loaded none of them; (3) every operator tool called over MCP, with and without --show-truth, never returns truth.yaml or any of its lines; by default no truth-only text. Acceptance: tests pass, and fail when a forbidden import or a truth leak is planted.
 Result: as planned. `bench serve` was loading the leak scanner (a top-level import in cli.py); it is now imported lazily in `pack validate`. Both planted faults were caught. 501 tests.
