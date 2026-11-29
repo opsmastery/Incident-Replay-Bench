@@ -14,6 +14,12 @@ PR: <link>
 
 ---
 
+## 2026-11-29 · IRB-423 (partial) · Re-gradable scorecard bundles
+Plan: `bundle.py`: `write_bundle` (deterministic `.tar.gz` of run files, truth-redacted `checks.json`, `bundle.json` with file hashes, pack fingerprint, truth hash, seed) and `verify_bundle` (hashes, same pack and truth, re-grade reproduces). CLI `bench bundle`, `bench score --verify`. Signing left out: it needs a signing identity.
+Result: as planned. Reading a bundle accepts only regular files under one batch folder (no absolute paths, `..`, links). 10 tests: round trip, determinism, tampered and missing files, a stale `checks.json`, a changed truth, unsafe tar members, links, CLI.
+Left / follow-ups: Sigstore or minisign signing, and judge outputs in the bundle once the judge exists.
+PR: (this PR)
+
 ## 2026-11-29 · IRB-402 (partial) · Evidence backing
 Plan: a check `evidence_backing(view, truth)`: per evidence claim, which cited calls ran earlier, succeeded and returned data (a non-empty list somewhere in the result), and which don't count and why; `backed` when at least one counts. Run totals and share, batch summary, CLI line, schema, CHECKS.md.
 Result: as planned, facts only. 3 new tests plus summary and schema coverage.
