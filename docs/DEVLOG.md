@@ -14,6 +14,12 @@ PR: <link>
 
 ---
 
+## 2026-11-28 · IRB-702 · Separation tests
+Plan: tests/test_separation.py: (1) static import graph from mcp_server (including imports inside functions) reaches no operator, lab, scenario, leaks or scoring module; (2) a `bench serve` subprocess, stopped where it would start serving, has loaded none of them; (3) every operator tool called over MCP, with and without --show-truth, never returns truth.yaml or any of its lines; by default no truth-only text. Acceptance: tests pass, and fail when a forbidden import or a truth leak is planted.
+Result: as planned. `bench serve` was loading the leak scanner (a top-level import in cli.py); it is now imported lazily in `pack validate`. Both planted faults were caught. 501 tests.
+Left / follow-ups: IRB-703 run tools must be added to the operator exercise list (the test fails until they are).
+PR: stacked on IRB-701
+
 ## 2026-11-28 · IRB-701 · Operator MCP server `bench mcp` v0
 Plan: `operator.py` (`OperatorTools`, plain Python) and `operator_mcp.py` (thin MCP layer, warning banner). Pack tools list/validate/info; lab tools list_scenarios, seed_incident, lab_status, capture_pack, reset_lab; dry_run defaults to true on stack-changing tools; ids resolve only inside the configured dirs; truth-derived output hidden unless `--show-truth`. CLI `bench mcp`. Tests with the injector/capture fakes and an in-process MCP client. Acceptance: tools listed and callable over MCP; dry runs change nothing; seed then reset restores the flag; no truth in default output.
 Result: as planned; docs/OPERATOR-MCP.md. 495 tests. stdio only. Not run against a live lab.
