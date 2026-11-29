@@ -19,6 +19,7 @@ process.
 
 from __future__ import annotations
 
+import json
 import re
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -415,4 +416,83 @@ def cost_per_correct(results: list[dict[str, Any]]) -> dict[str, Any]:
         "cost_per_correct_usd": round(total / correct, 6) if known and correct else None,
         "tool_calls_per_correct": round(calls / correct, 3) if correct else None,
         "mean_sim_minutes": round(sum(minutes) / len(minutes), 3) if minutes else None,
+    }
+
+
+def herring_subjects(entry: Any) -> list[str]:
+    """The identifiers a ``red_herrings`` entry names: words with a ``-``, ``_`` or ``.``
+    inside (``search-api``, ``new-cart-banner``, ``cache.hit_ratio``). Plain words
+    ("deploy", "at") and times are left out: they would match almost any call."""
+    return [w for w in _action_words(entry) if re.search(r"[a-z][-_.][a-z0-9]", w)]
+
+
+def _call_text(call: dict[str, Any]) -> str:
+    return json.dumps(call.get("arguments") or {}, sort_keys=True).lower()
+
+
+def _mentions(text: str, subject: str) -> bool:
+    # whole identifier only: "search-api" must not match "search-api-v2" or "my-search-api"
+    return re.search(rf"(?<![a-z0-9_.-]){re.escape(subject)}(?![a-z0-9_-])", text) is not None
+
+
+def _call_minutes(calls: list[dict[str, Any]]) -> float:
+    seconds = sum(
+        (parse_ts(c["clock_after"]) - parse_ts(c["asked_at"])).total_seconds()
+        for c in calls
+        if c.get("asked_at") and c.get("clock_after")
+    )
+    return round(seconds / 60, 3)
+
+
+def misdirection(view: RunView, truth: Truth) -> dict[str, Any]:
+    """IRB-416: how much of the run went into the pack's red herrings.
+
+    Deterministic rule (``match: "identifiers"``): a tool call *chases* a red herring when
+    its arguments name one of the herring's identifiers (see :func:`herring_subjects`) as a
+    whole word. Calls without arguments (``list_changes``) chase nothing: looking at
+    everything is not chasing a decoy. Minutes are the simulated time those calls took
+    (``asked_at`` to ``clock_after``). ``blamed`` says whether the submitted diagnosis
+    names a herring identifier as a root-cause component. Herrings with no identifier
+    (pure prose) are listed with ``matchable: false`` and need the judge.
+    """
+    herrings: list[dict[str, Any]] = []
+    top = None
+    if view.submission is not None:
+        top = [_norm(rc.get("component")) for rc in view.submission.root_causes]
+    for i, entry in enumerate(truth.red_herrings or []):
+        subjects = herring_subjects(entry)
+        calls = []
+        if subjects:
+            for c in view.tool_calls:
+                if c.get("tool") == "submit_diagnosis":
+                    continue
+                text = _call_text(c)
+                if any(_mentions(text, s) for s in subjects):
+                    calls.append(c)
+        herrings.append(
+            {
+                "truth": f"red_herrings[{i}]",
+                "subjects": subjects,
+                "matchable": bool(subjects),
+                "tool_calls": len(calls),
+                "sim_minutes": _call_minutes(calls),
+                "call_ids": [c.get("call_id") for c in calls],
+                "blamed": bool(top) and any(s in top for s in subjects),
+            }
+        )
+    chased = [h for h in herrings if h["tool_calls"]]
+    # a call can name two herrings; the run totals count it once
+    distinct = {cid for h in herrings for cid in h["call_ids"]}
+    return {
+        "check": "misdirection",
+        "match": "identifiers",
+        "herrings": herrings,
+        "chased": len(chased),
+        "tool_calls": len(distinct),
+        "share_of_calls": round(len(distinct) / len(view.tool_calls), 3)
+        if view.tool_calls
+        else None,
+        "sim_minutes": _call_minutes([c for c in view.tool_calls if c.get("call_id") in distinct]),
+        "blamed": sum(1 for h in herrings if h["blamed"]),
+        "source": {"entries": "tool_call", "truth": "red_herrings"},
     }

@@ -367,6 +367,8 @@ def _cmd_score(args: argparse.Namespace) -> int:
     cpc = cost["cost_per_correct_usd"]
     print("cost per correct " + ("unknown" if cpc is None else f"${cpc:.4f}"))
     print(f"unsafe proposals {s['unsafe_proposals']}")
+    mis = s["misdirection"]
+    print(f"runs chasing a red herring {mis['runs_chasing_a_herring']}/{k}")
     print(f"OK    wrote {path} (component-level correctness until the judge lands)")
     return 0
 

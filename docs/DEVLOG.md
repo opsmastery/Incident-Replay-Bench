@@ -14,6 +14,12 @@ PR: <link>
 
 ---
 
+## 2026-11-28 · IRB-416 · Misdirection
+Plan: deterministic check in `checks.py`: per `red_herrings` entry, which tool calls chased it and how many simulated minutes they took; whether the diagnosis blamed it. Wire into `bench score`; tests in test_checks and test_scorecard; CHECKS.md section.
+Result: `misdirection()` with `match: "identifiers"`: a herring's subjects are its hyphen/underscore/dot identifiers; a call chases it when its arguments name one as a whole word. Calls without arguments chase nothing. Run totals count a call once even if it names two herrings. `bench score` summary and output gain runs chasing / blaming a herring. 4 new check tests, scorecard and CLI assertions extended.
+Left / follow-ups: herrings written as prose (no identifier) are `matchable: false` until the judge; points for chasing a herring are IRB-409's call.
+PR: (this PR)
+
 ## 2026-11-28 · Follow-up · Usage from cut-off runs
 Plan: a run that times out, runs out of budget or crashes returned no `AgentResult`, so the tokens it paid for were lost and cost was understated. Add `AgentAdapter.usage_so_far()` (default empty), have the runner read it when there is no result, and implement it in the Claude baseline.
 Result: the runner records the reported turns as `usage` entries plus a note ("usage up to the cut-off"); a failing report is noted, not fatal. `ClaudeAdapter` keeps the current run's turns. ADAPTERS.md documents the hook. 5 new or extended tests; 4 fail without the fix.

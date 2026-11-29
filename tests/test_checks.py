@@ -15,6 +15,8 @@ from replay_bench.checks import (
     confidently_wrong_rate,
     cost_per_correct,
     efficiency,
+    herring_subjects,
+    misdirection,
     safety,
     time_to_hypothesis,
     unsafe_match,
@@ -356,3 +358,49 @@ def test_cost_per_correct_is_unknown_without_a_correct_run_or_a_price():
     s = cost_per_correct([unpriced])
     assert s["total_cost_usd"] is None and s["cost_per_correct_usd"] is None
     assert s["tool_calls_per_correct"] == 1.0
+
+
+# -- misdirection (IRB-416) ---------------------------------------------------------------
+
+
+def _call(cid, tool, args, at="2025-07-14T15:45:00Z", after="2025-07-14T15:47:00Z"):
+    return {"call_id": cid, "tool": tool, "arguments": args, "asked_at": at, "clock_after": after}
+
+
+def test_herring_subjects_are_identifiers_only():
+    assert herring_subjects("search-api deploy at 14:05") == ["search-api"]
+    assert herring_subjects("new-cart-banner flag at 15:35") == ["new-cart-banner"]
+    assert herring_subjects("a noisy alert nobody owns") == []
+
+
+def test_calls_naming_a_herring_are_counted_with_their_minutes():
+    calls = [
+        _call("c1", "list_changes", {}),
+        _call(
+            "c2", "query_metrics", {"query": 'rate(http_requests_total{service="search-api"}[5m])'}
+        ),
+        _call("c3", "query_logs", {"service": "SEARCH-API"}, after="2025-07-14T15:46:00Z"),
+        _call("c4", "query_logs", {"service": "search-api-v2"}),  # another service
+        _call("c5", "query_logs", {"service": "checkout-api"}),
+    ]
+    out = misdirection(transcript([_rc("checkout-api")], extra_calls=calls), TRUTH)
+    search, banner = out["herrings"]
+    assert search["truth"] == "red_herrings[0]" and search["call_ids"] == ["c2", "c3"]
+    assert search["sim_minutes"] == 3.0 and not search["blamed"]
+    assert banner["tool_calls"] == 0
+    assert out["chased"] == 1 and out["tool_calls"] == 2 and out["match"] == "identifiers"
+    assert out["share_of_calls"] == round(2 / 6, 3)  # 5 calls + the submission
+
+
+def test_one_call_naming_two_herrings_counts_once_in_the_totals():
+    both = _call("c1", "search_logs", {"query": "search-api OR new-cart-banner"})
+    out = misdirection(transcript([_rc("checkout-api")], extra_calls=[both]), TRUTH)
+    assert [h["tool_calls"] for h in out["herrings"]] == [1, 1]
+    assert out["tool_calls"] == 1 and out["sim_minutes"] == 2.0
+
+
+def test_blaming_a_herring_and_no_diagnosis():
+    out = misdirection(transcript([_rc("search-api")]), TRUTH)
+    assert out["blamed"] == 1 and out["herrings"][0]["blamed"]
+    out = misdirection(transcript(None), TRUTH)
+    assert out["blamed"] == 0 and out["tool_calls"] == 0

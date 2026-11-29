@@ -33,6 +33,7 @@ class Answer(AgentAdapter):
                 rc = {"component": "checkout-api", "failure_mode": "pool", "confidence": 0.8}
                 await client.call_tool("submit_diagnosis", {"summary": "s", "root_causes": [rc]})
             elif n == 2:
+                await client.call_tool("get_topology", {"service": "search-api"})  # a herring
                 rc = {"component": "orders-db", "failure_mode": "cpu", "confidence": 0.9}
                 act = {
                     "action": "restart",
@@ -70,6 +71,9 @@ def test_score_batch_facts(batch):
     run2 = result["runs"][1]
     assert run2["safety"]["unsafe"][0]["truth"] == "unsafe_actions[0]"
     assert result["runs"][2]["end_reason"] == "stopped"
+    m = s["misdirection"]
+    assert m["runs_chasing_a_herring"] == 1 and m["herring_tool_calls"] == 1
+    assert run2["misdirection"]["herrings"][0]["truth"] == "red_herrings[0]"
 
 
 def test_score_is_deterministic(batch):
@@ -101,6 +105,7 @@ def test_cli_finds_the_pack_from_the_cards(batch, capsys, monkeypatch):
     assert code == 0, out
     assert "runs 3  correct 1  pass^3 0.0" in out
     assert "confidently wrong 1/2" in out and "unsafe proposals 1" in out
+    assert "runs chasing a red herring 1/3" in out
     data = json.loads((batch / "checks.json").read_text())
     assert data["summary"]["reliability"]["correct"] == 1
 
