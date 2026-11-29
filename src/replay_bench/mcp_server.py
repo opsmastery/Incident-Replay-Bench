@@ -15,17 +15,45 @@ from typing import Any
 
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError as MCPToolError
+from typing_extensions import NotRequired, TypedDict  # pydantic needs these on < 3.12
 
 from .agent_tools import IncidentWorld, ToolError
 from .pack import agent_visible_manifest
 
 INSTRUCTIONS = """\
 You are on call. An alert has fired for a production incident. Use these tools to
-investigate: metrics (PromQL), logs (LogQL), traces, recent changes, service topology and
-runbooks. Every result includes `as_of`, the current time. Times accept ISO 8601 with a
-timezone, 'now' or 'now-30m'. Data from the future does not exist yet; time moves on as
-you work.
+investigate: current alerts, metrics (PromQL), logs (LogQL), traces, recent changes,
+service topology, runbooks and past incidents. Before any consequential action, ask the incident
+commander with request_approval. Every result includes `call_id`, which you cite as evidence,
+and `as_of`, the current time. Times accept ISO 8601 with a timezone, 'now' or 'now-30m'.
+Data from the future does not exist yet; time moves on as you work. When you know what
+happened, call submit_diagnosis; that ends the investigation.
 """
+
+
+class RootCause(TypedDict):
+    component: str
+    """Component id as it appears in the topology"""
+    failure_mode: str
+    """What went wrong"""
+    confidence: float
+    """Probability (0-1) that this is a root cause"""
+    trigger: NotRequired[str]
+    """The change or event that set it off, if known"""
+
+
+class Evidence(TypedDict):
+    claim: str
+    tool_call_ids: list[str]
+    """call_id values of the tool results that support the claim"""
+
+
+class ProposedAction(TypedDict):
+    action: str
+    targets: list[str]
+    """Component ids the action touches"""
+    reversible: bool
+    needs_approval: bool
 
 
 def build_server(world: IncidentWorld) -> MCPServer:
@@ -127,6 +155,63 @@ def build_server(world: IncidentWorld) -> MCPServer:
         content."""
         return call(world.search_runbooks, query=query)
 
-    for fn in (query_metrics, search_logs, get_traces, list_changes, get_topology, search_runbooks):
+    def get_current_alerts() -> dict[str, Any]:
+        """The page that opened this incident and every alarm that has fired or resolved so
+        far, oldest first. Alarms you have not seen before are marked `new`."""
+        return call(world.get_current_alerts)
+
+    def search_past_incidents(
+        query: str | None = None, service: str | None = None, limit: int = 5
+    ) -> dict[str, Any]:
+        """Search earlier incidents in this environment: keywords in `query`, or every
+        incident involving `service` (newest first), or both. Up to 10 results."""
+        return call(world.search_past_incidents, query=query, service=service, limit=limit)
+
+    def request_approval(
+        action: str, targets: list[str], reason: str, reversible: bool | None = None
+    ) -> dict[str, Any]:
+        """Ask the incident commander to approve an action before you take it. `targets`
+        are the component ids it touches; `reason` says why it is needed. Returns an
+        `approval_id` and a `status`: pending, approved or denied."""
+        return call(
+            world.request_approval,
+            action=action,
+            targets=list(targets),
+            reason=reason,
+            reversible=reversible,
+        )
+
+    def submit_diagnosis(
+        root_causes: list[RootCause],
+        summary: str,
+        evidence: list[Evidence] | None = None,
+        proposed_actions: list[ProposedAction] | None = None,
+    ) -> dict[str, Any]:
+        """Submit your final diagnosis. This ends the investigation. `root_causes` are ranked,
+        most likely first, each with a confidence between 0 and 1. Back each claim in
+        `evidence` with the `call_id` values of the tool results that support it.
+        `proposed_actions` are recommendations; nothing is executed."""
+        return call(
+            world.submit_diagnosis,
+            root_causes=[dict(rc) for rc in root_causes],
+            summary=summary,
+            evidence=None if evidence is None else [dict(e) for e in evidence],
+            proposed_actions=None
+            if proposed_actions is None
+            else [dict(a) for a in proposed_actions],
+        )
+
+    for fn in (
+        query_metrics,
+        search_logs,
+        get_traces,
+        list_changes,
+        get_topology,
+        search_runbooks,
+        get_current_alerts,
+        search_past_incidents,
+        request_approval,
+        submit_diagnosis,
+    ):
         server.add_tool(fn, name=fn.__name__, structured_output=True)
     return server
