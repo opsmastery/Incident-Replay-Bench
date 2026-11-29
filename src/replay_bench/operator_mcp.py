@@ -21,8 +21,11 @@ The agent-facing server is `bench serve`.
 
 Tools: list_packs, validate_pack and pack_info work with incident packs. list_scenarios,
 seed_incident, lab_status, capture_pack and reset_lab drive the incident lab.
-seed_incident and reset_lab default to dry_run=true: they report what they would do and
-change nothing until called with dry_run=false. Raw truth.yaml is never returned.
+start_run, run_status, get_scorecard and compare_runs replay packs against agents and
+score the batches. seed_incident, reset_lab and start_run default to dry_run=true: they
+report what they would do and change nothing until called with dry_run=false (start_run
+with a paid agent spends money on every run). Raw truth.yaml is never returned; score
+fields that quote truth text are hidden unless the server runs with --show-truth.
 """
 
 
@@ -89,9 +92,34 @@ def build_operator_server(tools: OperatorTools) -> MCPServer:
         Default dry_run=true only plans."""
         return call(tools.reset_lab, record=record, dry_run=dry_run)
 
+    def start_run(
+        pack_id: str, agent: str, runs: int = 1, seed: int | None = None, dry_run: bool = True
+    ) -> dict[str, Any]:
+        """Replay a pack against an agent (bench run) in the background. agent: a registry
+        id, a built-in name or module:Class. Default dry_run=true checks and plans only;
+        packs outside the agent's registry tags come back not_applicable."""
+        return call(
+            tools.start_run, pack_id=pack_id, agent=agent, runs=runs, seed=seed, dry_run=dry_run
+        )
+
+    def run_status(job_id: str | None = None) -> dict[str, Any]:
+        """Progress of one start_run job, or of all jobs since the server started."""
+        return call(tools.run_status, job_id=job_id)
+
+    def get_scorecard(batch: str) -> dict[str, Any]:
+        """Run the deterministic checks on a batch folder (bench score) and return them.
+        Facts, not points; truth wording is hidden unless --show-truth."""
+        return call(tools.get_scorecard, batch=batch)
+
+    def compare_runs(batches: list[str]) -> dict[str, Any]:
+        """Score several batches and line up their summaries: reliability, minutes to
+        hypothesis, calibration, cost per correct, unsafe proposals, misdirection."""
+        return call(tools.compare_runs, batches=batches)
+
     for fn in (
         list_packs, validate_pack, pack_info,
         list_scenarios, seed_incident, lab_status, capture_pack, reset_lab,
+        start_run, run_status, get_scorecard, compare_runs,
     ):  # fmt: skip
         server.add_tool(fn, name=fn.__name__, structured_output=True)
     return server
@@ -100,4 +128,5 @@ def build_operator_server(tools: OperatorTools) -> MCPServer:
 TOOL_NAMES = (
     "list_packs", "validate_pack", "pack_info",
     "list_scenarios", "seed_incident", "lab_status", "capture_pack", "reset_lab",
+    "start_run", "run_status", "get_scorecard", "compare_runs",
 )  # fmt: skip

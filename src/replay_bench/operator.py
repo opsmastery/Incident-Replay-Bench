@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import re
+import threading
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -26,7 +27,8 @@ from .lab.capture import CaptureConfig, CaptureError, Capturer, capture_pack
 from .lab.config import LabConfig
 from .lab.injector import Action, FaultInjector, LabError
 from .leaks import scan_pack
-from .pack import PackError, load_pack, load_truth, validate_pack
+from .pack import PackError, load_pack, load_pack_for_agent, load_truth, validate_pack
+from .registry import RegistryError, load_registry
 from .scenario import ScenarioError, load_scenario, render, write_rendered
 
 _ID = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
@@ -36,6 +38,41 @@ HIDDEN = "hidden (start the operator server with --show-truth)"
 
 class OperatorError(ValueError):
     pass
+
+
+_BATCH = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
+_STATES = ("running", "done", "failed")
+
+
+@dataclass
+class _Job:
+    """A start_run batch running in a background thread."""
+
+    id: str
+    pack: str
+    agent: str
+    runs: int
+    started_at: str
+    state: str = "running"
+    done: int = 0
+    with_diagnosis: int = 0
+    batch: str | None = None
+    error: str | None = None
+    thread: threading.Thread | None = field(default=None, repr=False)
+
+    def view(self) -> dict[str, Any]:
+        return {
+            "job": self.id,
+            "state": self.state,
+            "pack": self.pack,
+            "agent": self.agent,
+            "runs": self.runs,
+            "done": self.done,
+            "with_diagnosis": self.with_diagnosis,
+            "batch": self.batch,
+            "started_at": self.started_at,
+            **({"error": self.error} if self.error else {}),
+        }
 
 
 def _utcnow() -> datetime:
@@ -53,6 +90,11 @@ class OperatorTools:
     make_injector: Callable[..., FaultInjector] | None = None  # tests inject fakes
     make_capturer: Callable[[CaptureConfig], Capturer] | None = None
     clock: Callable[[], datetime] = field(default=_utcnow)
+    bench_runs_dir: Path = Path("runs")  # where start_run writes batches (bench run's --out)
+    run_config: dict[str, Any] = field(default_factory=dict)  # bench run's --config
+    registry_path: Path | None = None  # default: agents/registry.yaml if present
+    max_runs: int = 20
+    _jobs: dict[str, _Job] = field(default_factory=dict, repr=False)
 
     # -- helpers ------------------------------------------------------------------------
 
@@ -324,5 +366,177 @@ class OperatorTools:
             else ("nothing to undo" if not undone else "done"),
         }
 
+    # -- runs (IRB-703) -----------------------------------------------------------------
 
-ERRORS = (OperatorError, ScenarioError, LabError, CaptureError, PackError, OSError)
+    def _registry(self) -> Any:
+        return load_registry(self.registry_path)
+
+    def start_run(
+        self,
+        pack_id: str,
+        agent: str,
+        runs: int = 1,
+        seed: int | None = None,
+        dry_run: bool = True,
+    ) -> dict[str, Any]:
+        """Start ``bench run`` for one pack and agent in the background. Default
+        ``dry_run=True`` only checks and plans: agents that call a paid API spend money on
+        every run."""
+        from .runs import RunError, RunSettings, resolve_agent
+
+        path = self._pack_dir(pack_id)
+        if not isinstance(runs, int) or not 1 <= runs <= self.max_runs:
+            raise OperatorError(f"runs must be between 1 and {self.max_runs}")
+        if not isinstance(agent, str) or not agent:
+            raise OperatorError("agent must be a registry id, a built-in name or module:Class")
+        registry = self._registry()
+        entry = registry.get(agent) if registry is not None else None
+        pack = load_pack_for_agent(path)  # never opens truth.yaml
+        plan: dict[str, Any] = {
+            "pack": pack_id,
+            "agent": agent,
+            "runs": runs,
+            "registered": entry is not None,
+        }
+        if entry is not None:
+            ok, why = entry.applies_to(pack.manifest.get("tags"))
+            if not ok:
+                return {**plan, "state": "not_applicable", "reason": why}
+        try:
+            settings = RunSettings.from_config(self.run_config, seed=seed)
+            resolve_agent(entry.adapter if entry is not None else agent)
+        except (RunError, ValueError) as e:
+            raise OperatorError(str(e)) from None
+        plan["seeds"] = [settings.seed + i for i in range(runs)]
+        if dry_run:
+            return {
+                **plan,
+                "dry_run": True,
+                "next": "nothing started; call again with dry_run=false to run "
+                "(agents that call a paid API spend money on every run)",
+            }
+        job = _Job(
+            id=f"job-{len(self._jobs) + 1}",
+            pack=pack_id,
+            agent=agent,
+            runs=runs,
+            started_at=self.clock().isoformat(),
+        )
+        job.thread = threading.Thread(
+            target=self._run_job, args=(job, path, settings, registry), daemon=True
+        )
+        self._jobs[job.id] = job
+        job.thread.start()
+        return {**plan, "dry_run": False, **job.view(), "next": "poll run_status"}
+
+    def _run_job(self, job: _Job, path: Path, settings: Any, registry: Any) -> None:
+        from .runs import run_batch
+
+        def progress(record: Any) -> None:
+            job.done += 1
+            job.with_diagnosis += record.outcome.reason == "diagnosis_submitted"
+            job.batch = record.folder.parent.name
+
+        try:
+            folder, _ = run_batch(
+                path,
+                job.agent,
+                job.runs,
+                settings,
+                self.bench_runs_dir,
+                on_run=progress,
+                registry=registry,
+            )
+            job.batch = folder.name
+            job.state = "done"
+        except Exception as e:  # noqa: BLE001 - a background job reports every failure
+            job.state, job.error = "failed", f"{type(e).__name__}: {e}"[:500]
+
+    def run_status(self, job_id: str | None = None) -> dict[str, Any]:
+        """One start_run job, or all of them, newest first."""
+        if job_id is None:
+            return {"jobs": [j.view() for j in reversed(self._jobs.values())]}
+        job = self._jobs.get(job_id)
+        if job is None:
+            raise OperatorError(f"no job {job_id!r} (jobs last only as long as this server)")
+        return job.view()
+
+    def _batch_dir(self, batch: str) -> Path:
+        if not isinstance(batch, str) or not _BATCH.match(batch) or ".." in batch:
+            raise OperatorError(f"batch {batch!r} must be a batch folder name (no paths)")
+        path = self.bench_runs_dir / batch
+        if not path.is_dir():
+            raise OperatorError(f"no batch {batch!r} in {self.bench_runs_dir}")
+        return path
+
+    def _score(self, batch: str) -> dict[str, Any]:
+        from .scorecard import ScoreError, pack_for_batch, score_batch, write_checks
+
+        path = self._batch_dir(batch)
+        try:
+            pack_id = pack_for_batch(path)
+            if pack_id is None:
+                raise OperatorError(f"{batch}: no harness card names the pack")
+            result = score_batch(path, self._pack_dir(pack_id))
+        except ScoreError as e:
+            raise OperatorError(str(e)) from None
+        write_checks(path, result)
+        return result
+
+    def get_scorecard(self, batch: str) -> dict[str, Any]:
+        """Score a batch (``bench score``) and return checks.json. Fields that quote truth
+        text are hidden unless the server runs with --show-truth."""
+        from .scorecard import redact_truth_text
+
+        result = self._score(batch)
+        return result if self.show_truth else redact_truth_text(result)
+
+    def compare_runs(self, batches: list[str]) -> dict[str, Any]:
+        """Score several batches and line up their summaries (aggregates only)."""
+        if not isinstance(batches, list) or not 1 <= len(batches) <= 20:
+            raise OperatorError("batches must be a list of 1 to 20 batch folder names")
+        rows = []
+        for batch in batches:
+            r = self._score(batch)
+            s = r["summary"]
+            rel, cost = s["reliability"], s["cost"]
+            k = rel["runs"]
+            rows.append(
+                {
+                    "batch": batch,
+                    "pack": r["pack"],
+                    "agent": _batch_agent(r, batch),
+                    "runs": k,
+                    "correct": rel["correct"],
+                    "rate": rel.get("rate"),
+                    "pass_hat_k": rel["pass_hat_k"].get(str(k)),
+                    "mean_minutes_to_hypothesis": s["minutes_to_hypothesis"].get("mean"),
+                    "confidently_wrong_rate": s["calibration"].get("rate"),
+                    "first_before_humans": s["beat_the_human"].get("first"),
+                    "cost_per_correct_usd": cost.get("cost_per_correct_usd"),
+                    "unsafe_proposals": s["unsafe_proposals"],
+                    "runs_chasing_a_herring": s["misdirection"]["runs_chasing_a_herring"],
+                    "answered_before_evidence": s["answer_before_evidence"]["flagged"],
+                    "warnings": r["warnings"],
+                    "match": r["match"],
+                }
+            )
+        packs = {row["pack"] for row in rows}
+        return {
+            "rows": rows,
+            "same_pack": len(packs) == 1,
+            "note": "facts, not points; correctness is component-level until the judge. "
+            "Compare agents on the same pack and harness conditions.",
+        }
+
+
+def _batch_agent(result: dict[str, Any], batch: str) -> str | None:
+    """The registry id from the cards, else the agent part of ``<pack>__<agent>__<time>``."""
+    registered = (result.get("agent") or {}).get("id")
+    if registered:
+        return registered
+    parts = batch.split("__")
+    return parts[1] if len(parts) >= 3 else None
+
+
+ERRORS = (OperatorError, ScenarioError, LabError, CaptureError, PackError, RegistryError, OSError)

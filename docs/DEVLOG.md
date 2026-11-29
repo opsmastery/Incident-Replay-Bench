@@ -14,6 +14,12 @@ PR: <link>
 
 ---
 
+## 2026-11-28 · IRB-703 · Operator MCP run tools
+Plan: `OperatorTools.start_run` (dry run by default; registry applicability; background thread running `run_batch`), `run_status`, `get_scorecard` (`score_batch` + `write_checks`, truth wording redacted unless `--show-truth`), `compare_runs` (one summary row per batch). Expose in `operator_mcp`; `bench mcp --bench-runs-dir --run-config --registry`. Tests; separation test covers the new tools.
+Result: as planned. `scorecard.redact_truth_text()` hides `unsafe_action`, `subjects` and `human_at` (fields that quote truth); verdicts stay. The separation test now builds a real batch that touches every quoted truth field and checks all 12 tools in both modes; with redaction off it catches the human timestamp. 14 new tests in test_operator_runs.py.
+Left / follow-ups: jobs live only as long as the server process; IRB-409's scorecard (points, HTML) will replace `get_scorecard`'s facts-only output.
+PR: (this PR)
+
 ## 2026-11-28 · Backlog · Capture warns when the log cap cuts the window
 Plan: hitting `max_log_lines` only added a note without the time reached; the break left the other log queries running past the cap, and the final slice kept rows in query order, not time order.
 Result: `CaptureReport.warnings` (printed as `WARN` by `bench pack capture`, returned by the operator MCP capture tool) names the query, the last timestamp reached and the window end; all log queries stop once the cap is hit; rows are sorted by time before the cap, so the earliest lines are kept. 1 new test, which fails without the fix.
