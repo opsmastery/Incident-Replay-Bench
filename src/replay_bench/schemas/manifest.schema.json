@@ -20,7 +20,21 @@
     "entry_point": { "enum": ["alert", "page", "customer_report"] },
     "start_offset_minutes": { "type": "integer", "minimum": 0 },
     "tags": { "type": "array", "items": { "type": "string" } },
-    "canary": { "type": "string" }
+    "canary": { "type": "string" },
+    "telemetry_provenance": { "enum": ["reconstructed", "captured", "imported"] },
+    "leak_allowlist": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["location", "reason"],
+        "properties": {
+          "location": { "type": "string", "minLength": 1 },
+          "text": { "type": "string", "minLength": 1 },
+          "reason": { "type": "string", "minLength": 1 }
+        },
+        "additionalProperties": false
+      }
+    }
   },
   "additionalProperties": false
 }

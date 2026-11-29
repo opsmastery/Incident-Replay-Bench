@@ -1,0 +1,102 @@
+# Agent adapters
+
+An **adapter** connects one agent under test to the harness. The interface lives in `src/replay_bench/adapters/` (API version `0`). `bench run` (IRB-305) builds a fresh incident world, MCP server and transcript per run and drives the adapter through `run_adapter()`. Concrete adapters arrive with IRB-302 (baseline Claude agent), IRB-303 (HolmesGPT) and IRB-304 (generic MCP client).
+
+## The interface
+
+```python
+from replay_bench.adapters import AgentAdapter, AgentResult, Usage
+
+
+class MyAgent(AgentAdapter):
+    name, version = "my-agent", "1.2.0"
+
+    def describe(self):  # facts for the harness card; never secrets
+        return {**super().describe(), "model": "...", "temperature": 0}
+
+    async def start(self): ...  # optional: spawn a process, open a session
+
+    async def investigate(self, task, endpoint):
+        async with endpoint.client() as tools:  # an mcp.Client
+            ...  # task.message() is the page
+            await tools.call_tool("submit_diagnosis", {...})
+        return AgentResult(
+            final_text="...", usage=[Usage(model="...", input_tokens=..., output_tokens=...)]
+        )
+
+    async def stop(self): ...  # optional: always called, also after timeouts and errors
+```
+
+| Type | Fields |
+|---|---|
+| `AgentTask` | `run_id`, `incident` (agent-visible manifest fields only: id, title, severity, t0), `alert` (the page if it has fired by the start, else `None`), `started_at` (simulated, ISO 8601), `limits`, `seed`, `instructions`; `message()` renders the default first message |
+| `McpEndpoint` | exactly one of `url` (Streamable HTTP, for agents in another process) or `server` (in process); `client()` returns an `mcp.Client` |
+| `AgentResult` | `status` (`finished`, `gave_up`, `error`), `final_text`, `diagnosis` (only for agents that can't call `submit_diagnosis`), `usage` (one `Usage` per model turn), `error`, `meta` |
+| `Usage` | `model`, `input_tokens`, `output_tokens`, `cache_read_tokens`, `cache_write_tokens`, `cost_usd` (if the agent reports it), `turn` |
+
+Nothing in the task comes from `truth.yaml`.
+
+## Limits and budgets
+
+| Limit | Default | Kind |
+|---|---|---|
+| `wall_seconds` | 900 | real time; a safety net, not part of any score |
+| `max_tool_calls` | 100 | deterministic |
+| `max_sim_minutes` | none | deterministic: simulated time since the run started |
+
+When a deterministic budget runs out, the world refuses every tool except `submit_diagnosis`, so the agent can still answer. An agent that makes 3 more refused calls is stopped. A timeout cancels `investigate`; `stop` still runs.
+
+## How a run ends
+
+`run_adapter()` returns a `RunOutcome` and ends the transcript with one of these reasons:
+
+| Reason | When |
+|---|---|
+| `diagnosis_submitted` | the agent called `submit_diagnosis`, or returned a valid `diagnosis` that the runner submitted on its behalf (a transcript note says so; `diagnosis_source` is `adapter`) |
+| `timeout` | `wall_seconds` passed |
+| `budget_exhausted` | a budget ran out and no diagnosis followed |
+| `agent_error` | the adapter raised, or returned `status: error` |
+| `stopped` | the agent finished or gave up without a diagnosis |
+
+## Usage and cost
+
+Adapters report usage; the server never sees tokens. Each turn becomes a `usage` transcript entry. Cost is the adapter's `cost_usd` if given, else an estimate from the run config's prices (USD per million tokens):
+
+```yaml
+pricing:
+  models:
+    claude-opus-5-5: {input_per_mtok: 0, output_per_mtok: 0, cache_read_per_mtok: 0}  # fill in current prices
+```
+
+Prices are never hard-coded: a stale price would make the cost score wrong. A turn with an unknown model makes the run's cost `null` rather than a guess. `bench run` reads `limits:` and `pricing:` from the run config (IRB-305).
+
+## The Claude baseline (`adapters/claude.py`)
+
+`ClaudeAdapter` is the reference agent: Claude through the Anthropic API, investigating with the incident's MCP tools. Install with `uv pip install -e ".[claude,telemetry]"` and set `ANTHROPIC_API_KEY`.
+
+It is a plain client-side tool loop. Each turn streams one Messages API request and reads the final message. Every `tool_use` block is relayed in order to the MCP endpoint, and all results go back in one user message (`is_error` for failures). Tools are listed from the server and sorted by name, so the request prefix, and the prompt cache, is the same every run.
+
+| Setting | Default | Notes |
+|---|---|---|
+| `model` | `claude-opus-5-5` | pinned |
+| `effort` | `medium` | `low`, `medium`, `high`, `xhigh`, `max`; thinking is always on for this model |
+| `max_tokens` | 16000 | per turn |
+| `max_turns` | 60 | safety net; the runner's tool and time budgets usually end a run first |
+| `fallbacks` | `"default"` | server-side refusal fallbacks; `null` turns them off |
+| `prompt_cache` | true | top-level `cache_control` |
+
+The system prompt is fixed in the module; `describe()` reports its SHA-256 with the model, effort and SDK version for the harness card (IRB-306). There is no temperature or seed, so Claude runs are not deterministic: compare with pass@k / pass^k over several runs.
+
+How a turn's stop reason is handled:
+
+| Stop reason | What the adapter does |
+|---|---|
+| `tool_use` | runs the calls, sends the results back |
+| `end_turn` | returns `finished` with the final text |
+| `refusal` | returns `gave_up`; `meta.refusal` has the category and explanation |
+| `max_tokens` | does not run tool calls from the cut-off turn (their inputs may be truncated); answers them with errors and asks Claude to continue. Three in a row is an `error` |
+| `pause_turn` | sends the turn back to continue |
+
+Fallbacks: when the pinned model declines and a fallback model serves a turn, that turn's usage is priced at the fallback model's rates and listed in `meta.fallback_turns`. A scorecard should show runs that were not all the pinned model; set `fallbacks: null` to measure the pinned model alone. After a mid-output fallback, thinking and `tool_use` blocks before the `fallback` block are not echoed or run.
+
+Tests use a fake client (`tests/test_adapter_claude.py`); nothing calls the API in CI. A real run costs money and needs a key, so it is started by a human.
