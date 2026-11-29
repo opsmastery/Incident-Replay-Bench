@@ -14,6 +14,12 @@ PR: <link>
 
 ---
 
+## 2026-11-29 · Backlog · Escalation routing check
+Plan: a deterministic check `escalation(view, truth)`: is truth's `owner_team` named (whole words, in order, separators interchangeable) in the diagnosis or in an earlier `request_approval`? Report where, never the name. Wire into `bench score` (per run and summary) and the CLI; CHECKS.md section.
+Result: as planned. No diagnosis schema change: agents name the team in free text. 6 new tests (summary, actions, approval request, word boundaries incl. `payments-oncall`, multi-word spellings, not applicable).
+Left / follow-ups: none; points for it, if any, are the scorecard's call (IRB-409).
+PR: (this PR)
+
 ## 2026-11-29 · Backlog · Telemetry-gap variants
 Plan: `variants.py` with `gap_pack(src, dst, drops)`: copy a pack and drop whole signals (`metrics`, `logs`, `traces`, `events`) or one service's rows (`logs:<service>`); the folder name is the new id; harness-only tags gain `telemetry-gap` and `gap-...`. CLI `bench pack gap --drop --out`, which validates the result. Section in PACK-SPEC.
 Result: as planned. A drop that removes nothing, a duplicated drop, or a signal named whole and per service is refused, and a failed copy is cleaned up. Truth is copied unchanged; the command prints the two things a person should review (the agent-visible telemetry README and `expected_evidence`). 12 new tests.

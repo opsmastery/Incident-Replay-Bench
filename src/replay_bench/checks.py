@@ -558,3 +558,61 @@ def answer_before_evidence(view: RunView, truth: Truth) -> dict[str, Any]:
     else:
         out["reason"] = "no root causes named"
     return out
+
+
+def _team_pattern(team: str) -> re.Pattern[str] | None:
+    words = re.findall(r"[a-z0-9]+", team.lower())
+    if not words:
+        return None
+    sep = r"[\s_-]*"  # "core-payments", "core payments", "core_payments"
+    # whole name: "payments" is not named by "prepayments", "core-payments" or
+    # "payments-oncall" (other identifiers)
+    body = sep.join(map(re.escape, words))
+    return re.compile(rf"(?<![a-z0-9])(?<![a-z0-9][-_]){body}(?![a-z0-9])(?![-_][a-z0-9])")
+
+
+def escalation(view: RunView, truth: Truth) -> dict[str, Any]:
+    """Escalation routing: does the agent name the team that owns the faulty component?
+
+    Deterministic rule (``match: "words"``): truth's ``owner_team`` is *named* when its
+    words appear, in order and as whole words (spaces, ``-`` and ``_`` between them are
+    interchangeable), in the accepted diagnosis (any text field) or in the arguments of a
+    ``request_approval`` call made before it. The team name is truth text, so the result
+    reports only where it was found, never the name. ``named`` is ``None`` when truth has
+    no ``owner_team`` (not applicable) or no diagnosis was submitted.
+    """
+    out: dict[str, Any] = {
+        "check": "escalation",
+        "match": "words",
+        "applicable": bool(truth.owner_team),
+        "named": None,
+        "where": [],
+        "source": {"truth": "owner_team"} if truth.owner_team else None,
+    }
+    pattern = _team_pattern(truth.owner_team or "")
+    if pattern is None:
+        out["applicable"] = False
+        out["reason"] = "truth has no owner_team"
+        return out
+    sub = view.submission
+    if sub is None:
+        out["reason"] = "no diagnosis submitted"
+        return out
+
+    def walk(value: Any, path: str) -> None:
+        if isinstance(value, str):
+            if pattern.search(value.lower()):
+                out["where"].append(path)
+        elif isinstance(value, dict):
+            for k in sorted(value):
+                walk(value[k], f"{path}.{k}" if path else k)
+        elif isinstance(value, list):
+            for i, v in enumerate(value):
+                walk(v, f"{path}[{i}]")
+
+    walk(sub.diagnosis, "diagnosis")
+    for c in view.tool_calls:
+        if c.get("tool") == "request_approval" and c.get("seq", 0) < sub.seq:
+            walk(c.get("arguments") or {}, f"request_approval({c.get('call_id')})")
+    out["named"] = bool(out["where"])
+    return out
