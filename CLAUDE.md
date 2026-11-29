@@ -12,7 +12,7 @@ Source of truth for design: `docs/SPEC.md`. Plan and task list: `docs/SPRINTS.md
 
 ```bash
 uv venv && source .venv/bin/activate
-uv pip install -e ".[dev,telemetry,mcp]"
+uv pip install -e ".[dev,telemetry,mcp]"   # add ,claude for the Claude baseline
 pytest -q                            # all tests must pass before any commit
 ruff check . && ruff format --check .
 bench pack validate packs/example-checkout-latency
@@ -43,13 +43,17 @@ src/replay_bench/
   history.py      incident_history/ entries (front matter + Markdown) for search_past_incidents
   leaks.py        leak scanner for `bench pack validate` (reads truth: harness-side only)
   scenario.py     lab seed scenarios: validate, render truth/changes/alert/manifest
+  lab/            operator-side lab tooling (never imported by bench serve): config, injector, capture
+  adapters/       agent adapter interface, run_adapter() (timeout, budgets, usage, cost), claude.py baseline
+  operator.py     operator tools (packs, lab) in plain Python; truth-derived output redacted by default
+  operator_mcp.py `bench mcp`: operator MCP server; never connect an agent under test to it
   clock.py     SimulatedClock: hides anything stamped after clock.now
   scoring.py   rubric weights, root-cause set matching, pass@k / pass^k
   cli.py       `bench` entry point (argparse)
 packs/         incident packs; example-checkout-latency is synthetic
 lab/scenarios/ lab seed scenarios (docs/LAB-SCENARIOS.md)
 tests/         pytest, one test file per module
-docs/          SPEC, SPRINTS, FEATURE-RESEARCH, PACK-SPEC, DIAGNOSIS-SPEC, QUERY-LANGUAGES, RUN-CONFIG, AGENT-TOOLS, TRANSCRIPT, LAB-SCENARIOS, adr/, DEVLOG
+docs/          SPEC, SPRINTS, FEATURE-RESEARCH, PACK-SPEC, DIAGNOSIS-SPEC, QUERY-LANGUAGES, RUN-CONFIG, AGENT-TOOLS, TRANSCRIPT, LAB-SCENARIOS, CAPTURE, OPERATOR-MCP, ADAPTERS, adr/, DEVLOG
 ```
 
 ## Invariants: never break these

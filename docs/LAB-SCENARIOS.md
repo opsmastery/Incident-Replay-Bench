@@ -69,6 +69,68 @@ Leave it out for faults that leave no trace in the change log.
   what the change log shows); `red_herrings` from the decoys; a terse `timeline` (decoys,
   fault, alert) that never copies agent-visible text; no `human_timeline` (nobody responded).
 
+## Injecting faults (IRB-603)
+
+`bench lab inject` breaks the lab on purpose. It **plans by default** and acts only with
+`--execute`. The seeding loop (IRB-605) calls the same code with the right timing.
+
+```bash
+bench lab inject lab/scenarios/example-payment-flag.yaml --config lab.yaml            # plan
+bench lab inject lab/scenarios/example-payment-flag.yaml --config lab.yaml --execute --record runs/seed.jsonl
+bench lab inject lab/scenarios/example-payment-flag.yaml --config lab.yaml --decoy 0 --execute --record runs/seed.jsonl
+bench lab undo --config lab.yaml --from-record runs/seed.jsonl --execute
+```
+
+The lab config (`lab.yaml`, git-ignored) names the one Compose project the lab may touch.
+Credentials come from the environment only; a config key that looks like a credential is
+rejected.
+
+```yaml
+compose_project: otel-demo
+compose_files: [/path/to/opentelemetry-demo/docker-compose.yml]   # for config faults
+flagd_file: /path/to/opentelemetry-demo/src/flagd/demo.flagd.json  # for flag faults
+grafana_url: http://localhost:3000
+container_cli: docker              # or podman
+compose_command: [docker, compose] # default [<container_cli>, compose]; or [podman, compose]
+annotations: true                  # false if the Grafana token can't write annotations
+# GRAFANA_TOKEN=...  (environment variable: a Grafana service account token, Editor role)
+```
+
+**Using a lab stack you already run.** The lab doesn't have to be the OpenTelemetry Demo:
+any Compose project with an instrumented app works, under Docker or Podman. Point
+`compose_project` and `compose_files` at it. Variables its Compose file needs (for
+example one that is normally set by its Makefile) must be set in the environment that runs
+`bench lab`, because config faults recreate the target through Compose. Keep scenarios for a
+private stack in `lab/scenarios.local/` and captured packs in `packs.local/` (both
+git-ignored), so its names and logs never reach the repo.
+
+**Annotations off.** With `annotations: false` the injector writes nothing to Grafana; each
+change is recorded as `skipped` in the run record, and the pack's `changes.json` comes from
+the scenario (rendered with the real fault time). Use it when the only token you have is
+read-only.
+
+| Fault | What runs |
+| --- | --- |
+| `flag` | sets the flag's `defaultVariant` in the flagd file (flagd reloads it); the variant must exist |
+| `docker` `stop` / `pause` / `restart` | `docker stop|pause|restart <container>` (`podman` with `container_cli: podman`) |
+| `docker` `cpu_limit` / `memory_limit` | `docker update --cpus <limit>` / `--memory <limit> --memory-swap <limit>` |
+| `config` | writes a Compose override with the `env` values, then `docker compose -p <project> ... up -d --no-deps --force-recreate <target>` |
+
+Safety:
+
+- Before any container action, the service's container is looked up **by the lab's Compose
+  project label**. A service with no container in that project, or with more than one, is
+  refused, and so is any row whose label doesn't match.
+- Only *changes* become Grafana annotations (tag `irb-change`, plus `service:` and `type:`):
+  decoys and the fault's `change` entry. Capture (IRB-604) turns these into `changes.json`,
+  so a fault with no `change` leaves no annotation. It is in the run record only.
+- `--record` appends every action (time, command or request, outcome, undo step) as JSON
+  Lines. The Grafana token is sent in a header and never recorded.
+- Undo: `stop` → `start`, `pause` → `unpause`, limits → the previous limits (read with
+  `docker inspect` first), flags → the previous variant, `config` → recreate without the
+  override. `bench lab undo` replays a record's undo steps newest first, and skips any the
+  record shows were already undone.
+
 The example scenario, `lab/scenarios/example-payment-flag.yaml`, is a format reference.
 Its OpenTelemetry Demo service names, flag and PromQL check haven't been verified against a
 running lab yet; IRB-605/606 do that.
