@@ -90,8 +90,9 @@ docs/          SPEC, SPRINTS, FEATURE-RESEARCH, PACK-SPEC, DIAGNOSIS-SPEC, QUERY
    - task checkbox ticked in `docs/SPRINTS.md`
    - DEVLOG entry finished: what changed, what's left, any follow-up tasks (add those to the backlog in SPRINTS.md)
 6. **Commit.** Conventional, imperative messages that reference the task: `feat(clock): gate trace queries by simulated time (IRB-106)`.
-7. **Push and open a PR** titled `IRB-XXX: <task title>`, with a body covering summary, how it was tested, invariants checked, and follow-ups. Do not merge your own PR.
-8. **One task per PR.** If a task turns out larger than about 2 ideal days, split it: finish a coherent slice, open the PR, and add the remainder as new task IDs in SPRINTS.md.
+7. **Push and open a PR** titled `IRB-XXX: <task title>`, with a body covering summary, how it was tested, invariants checked, and follow-ups.
+8. **Merge.** Once CI is green and the PR has been reviewed (a self-review against the definition of done counts), merge it with a merge commit (`gh pr merge --merge`). For stacked PRs, merge bottom-up, or top-down into each base and then the bottom one into `main`. Don't delete a branch while another open PR targets it.
+9. **One task per PR.** If a task turns out larger than about 2 ideal days, split it: finish a coherent slice, open the PR, and add the remainder as new task IDs in SPRINTS.md.
 
 ## Stop and ask a human, rather than guessing
 
@@ -106,6 +107,6 @@ Stop, leave the branch in a clean state, write what you found in DEVLOG and the 
 
 ## Out of scope for autonomous sessions
 
-- Merging PRs, force-pushing, rewriting history, deleting branches other than your own
+- Merging a PR whose CI is red, or one that needs a human (see "Stop and ask"); force-pushing, rewriting history, deleting branches other than your own
 - Changing CI to make failing checks pass
 - Making the repo public, tagging releases, publishing packages
