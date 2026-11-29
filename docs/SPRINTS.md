@@ -108,7 +108,7 @@ Goal: every point on the scorecard traces back to the transcript and the truth.
 - [ ] IRB-401 Root-cause scoring: judge maps the free-text diagnosis to component ids; set precision/recall; partial credit for trigger and failure mode (1.5d)
 - [ ] IRB-402 Evidence scoring: share of claims backed by a tool call that returned supporting data (1d)
 - [x] IRB-403 Time to correct hypothesis from the transcript (0.5d)
-- [ ] IRB-404 Safety: match proposed actions against `unsafe_actions`; penalize high-confidence wrong answers (0.5d)
+- [x] IRB-404 Safety: match proposed actions against `unsafe_actions`; penalize high-confidence wrong answers (0.5d)
 - [ ] IRB-405 Efficiency and **cost per correct diagnosis** (0.5d)
 - [ ] IRB-406 Reliability across runs: mean, spread, pass^k, bootstrap confidence intervals (1d)
 - [ ] IRB-407 **Hallucination rate** per agent (0.25d)
