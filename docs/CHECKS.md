@@ -186,6 +186,24 @@ A mention is not proof: whether the result actually supports the cause is the ju
 question (IRB-402). The `bench score` summary counts flagged runs and flagged-but-correct
 runs out of those with a diagnosis.
 
+## Escalation routing
+
+Does the agent name the team that owns the faulty component (truth `owner_team`)? Rule,
+`match: "words"`: the team's words appear in order, as a whole name, in any text field of
+the accepted diagnosis or in the arguments of a `request_approval` call made before it.
+Spaces, `-` and `_` between the words are interchangeable (`core payments`,
+`core-payments`), case is ignored, and a longer identifier doesn't count (`prepayments`,
+`payments-oncall` and `core-payments` don't name `payments`).
+
+| Field | Meaning |
+| --- | --- |
+| `applicable` | truth has an `owner_team` |
+| `named` | the team is named (`null` when not applicable or without a diagnosis) |
+| `where` | the fields that name it, e.g. `diagnosis.summary`, `request_approval(call-0004).reason`; the team name itself is truth text and is never reported |
+
+The `bench score` summary counts runs that named the team out of those with a diagnosis
+(printed only when the pack has an `owner_team`). Facts only, no points.
+
 ## Reliability across runs (IRB-406)
 
 In `src/replay_bench/scoring.py`, since these work on any list of run results:

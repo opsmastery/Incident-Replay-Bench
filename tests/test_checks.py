@@ -16,6 +16,7 @@ from replay_bench.checks import (
     confidently_wrong_rate,
     cost_per_correct,
     efficiency,
+    escalation,
     herring_subjects,
     misdirection,
     safety,
@@ -460,3 +461,71 @@ def test_answer_before_evidence_without_a_diagnosis():
     assert out["flagged"] is None and out["reason"] == "no diagnosis submitted"
     out = answer_before_evidence(transcript([]), TRUTH)
     assert out["flagged"] is None and out["reason"] == "no root causes named"
+
+
+# -- escalation routing --------------------------------------------------------------------
+
+
+assert TRUTH.owner_team == "payments"  # the example truth; the check never echoes it
+
+
+def _esc(summary="s", actions=None, approvals=(), truth=TRUTH):
+    entries = [{"seq": 1, "type": "run_start", "t0": T0, "start": T0}]
+    for i, args in enumerate(approvals):
+        entries.append(
+            {"seq": 2 + i, "type": "tool_call", "call_id": f"call-{2 + i:04d}",
+             "tool": "request_approval", "arguments": args, "error": None}
+        )  # fmt: skip
+    diagnosis = {"summary": summary, "root_causes": [_rc("checkout-api")]}
+    if actions is not None:
+        diagnosis["proposed_actions"] = actions
+    entries.append(
+        {"seq": 20, "type": "tool_call", "call_id": "call-0020", "tool": "submit_diagnosis",
+         "arguments": diagnosis, "asked_at": T0, "error": None}
+    )  # fmt: skip
+    entries.append({"seq": 21, "type": "run_end", "reason": "diagnosis_submitted"})
+    return escalation(RunView.from_entries(entries), truth)
+
+
+def test_owner_team_named_in_the_summary():
+    out = _esc("Page the Payments team: the pool is exhausted")
+    assert out["named"] is True and out["where"] == ["diagnosis.summary"]
+    assert out["match"] == "words" and out["source"] == {"truth": "owner_team"}
+    assert all("payments" not in w for w in out["where"])
+
+
+def test_owner_team_in_actions_or_an_approval_request():
+    act = {"action": "escalate to payments-oncall", "targets": ["checkout-api"],
+           "reversible": True, "needs_approval": False}  # fmt: skip
+    out = _esc(actions=[act])
+    assert out["named"] is False  # "payments-oncall" is another name, not the team
+    act["action"] = "escalate to payments"
+    out = _esc(actions=[act])
+    assert out["where"] == ["diagnosis.proposed_actions[0].action"]
+    out = _esc(approvals=[{"action": "raise pool", "targets": ["x"], "reason": "ask payments"}])
+    assert out["where"] == ["request_approval(call-0002).reason"]
+
+
+def test_owner_team_word_boundaries():
+    assert _esc("prepayments backlog")["named"] is False
+    assert _esc("payment issue")["named"] is False
+    assert _esc("core-payments owns it")["named"] is False
+    assert _esc("hand to payments.")["named"] is True
+
+
+def test_escalation_not_applicable_or_no_diagnosis():
+    from dataclasses import replace
+
+    out = _esc("payments", truth=replace(TRUTH, owner_team=None))
+    assert out["applicable"] is False and out["named"] is None
+    out = escalation(transcript(None), TRUTH)
+    assert out["applicable"] is True and out["named"] is None
+
+
+def test_multi_word_team_spellings():
+    from dataclasses import replace
+
+    truth = replace(TRUTH, owner_team="Core Payments")
+    for text in ("core-payments", "CORE_PAYMENTS on-call", "the core payments team"):
+        assert _esc(text, truth=truth)["named"] is True, text
+    assert _esc("payments core", truth=truth)["named"] is False

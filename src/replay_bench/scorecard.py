@@ -31,6 +31,7 @@ from .checks import (
     confidently_wrong_rate,
     cost_per_correct,
     efficiency,
+    escalation,
     misdirection,
     safety,
     time_to_hypothesis,
@@ -81,6 +82,7 @@ def check_run(folder: Path, truth: Any) -> dict[str, Any]:
         "efficiency": efficiency(view, truth),
         "misdirection": misdirection(view, truth),
         "answer_before_evidence": answer_before_evidence(view, truth),
+        "escalation": escalation(view, truth),
     }
 
 
@@ -138,6 +140,11 @@ def score_batch(batch: str | Path, pack_path: str | Path, seed: int = 0) -> dict
                 if r["answer_before_evidence"]["flagged"] and r["answer_before_evidence"]["correct"]
             ),
             "diagnosed": sum(1 for r in runs if r["answer_before_evidence"]["flagged"] is not None),
+        },
+        "escalation": {
+            "applicable": bool(runs) and runs[0]["escalation"]["applicable"],
+            "named": sum(1 for r in runs if r["escalation"]["named"]),
+            "diagnosed": sum(1 for r in runs if r["escalation"]["named"] is not None),
         },
     }
     return jsonable(
