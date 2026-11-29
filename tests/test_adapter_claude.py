@@ -249,8 +249,11 @@ def test_turn_limit():
 
 def test_runner_budget_stops_a_looping_model():
     loop = lambda m: reply([use(len(m), "list_changes", {})], "tool_use")
-    out, *_ = _run(FakeClaude(loop), limits=Limits(wall_seconds=20, max_tool_calls=3))
+    out, _, rec = _run(FakeClaude(loop), limits=Limits(wall_seconds=20, max_tool_calls=3))
     assert out.reason == "budget_exhausted"
+    # The cancelled run's turns still count (100 input tokens each).
+    turns = [e for e in rec.entries if e["type"] == "usage"]
+    assert turns and out.usage.input_tokens == 100 * len(turns)
 
 
 # -- fallbacks ---------------------------------------------------------------------------

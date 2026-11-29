@@ -106,6 +106,7 @@ class ClaudeAdapter(AgentAdapter):
         self.config = config or ClaudeConfig()
         self._client = client
         self._owns_client = client is None
+        self._run: _Run | None = None
 
     def describe(self) -> dict[str, Any]:
         c = self.config
@@ -136,10 +137,13 @@ class ClaudeAdapter(AgentAdapter):
             await self._client.close()
             self._client = None
 
+    def usage_so_far(self) -> list[Usage]:
+        return list(self._run.usage) if self._run is not None else []
+
     async def investigate(self, task: AgentTask, endpoint: McpEndpoint) -> AgentResult:
         if self._client is None:
             await self.start()
-        run = _Run()
+        run = self._run = _Run()
         async with endpoint.client() as mcp_client:
             tools = await _list_tools(mcp_client)
             system = self._system(task.instructions or getattr(mcp_client, "instructions", None))

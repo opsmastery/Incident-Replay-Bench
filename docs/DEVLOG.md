@@ -14,6 +14,12 @@ PR: <link>
 
 ---
 
+## 2026-11-28 · Follow-up · Usage from cut-off runs
+Plan: a run that times out, runs out of budget or crashes returned no `AgentResult`, so the tokens it paid for were lost and cost was understated. Add `AgentAdapter.usage_so_far()` (default empty), have the runner read it when there is no result, and implement it in the Claude baseline.
+Result: the runner records the reported turns as `usage` entries plus a note ("usage up to the cut-off"); a failing report is noted, not fatal. `ClaudeAdapter` keeps the current run's turns. ADAPTERS.md documents the hook. 5 new or extended tests; 4 fail without the fix.
+Left / follow-ups: none. (Noted under IRB-305 and IRB-301.)
+PR: (this PR)
+
 ## 2026-11-28 · Review nits · Truth seal ignores case; leak scanner skips empty log bodies
 Plan: two nits from the stack review. `sealing._is_truth` compared basenames case-sensitively, so `TRUTH.YAML` slipped past the seal on case-insensitive file systems (macOS, Windows); `leaks` crashed on a log row whose body is null.
 Result: `_is_truth` and the harness card's pack fingerprint compare `casefold()`ed names; the leak scanner skips null log bodies. 4 new tests (3 seal cases, 1 null-body log file), which fail without the fix.

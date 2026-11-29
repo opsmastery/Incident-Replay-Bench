@@ -218,5 +218,11 @@ class AgentAdapter(abc.ABC):
         """Run the agent on one incident until it stops. May be cancelled on timeout or
         when a budget runs out; clean up in :meth:`stop`."""
 
+    def usage_so_far(self) -> list[Usage]:
+        """Usage of the current run up to now. The runner calls it only when
+        :meth:`investigate` returned no result (timeout, budget, exception), so the tokens
+        spent before the cut-off still count. Override in adapters that pay per turn."""
+        return []
+
     async def stop(self) -> None:
         """Called once after the run, also after errors and timeouts."""

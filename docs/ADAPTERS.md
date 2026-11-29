@@ -24,6 +24,7 @@ class MyAgent(AgentAdapter):
             final_text="...", usage=[Usage(model="...", input_tokens=..., output_tokens=...)]
         )
 
+    def usage_so_far(self): ...  # optional: usage up to now, read when the run is cut off
     async def stop(self): ...  # optional: always called, also after timeouts and errors
 ```
 
@@ -60,7 +61,7 @@ When a deterministic budget runs out, the world refuses every tool except `submi
 
 ## Usage and cost
 
-Adapters report usage; the server never sees tokens. Each turn becomes a `usage` transcript entry. Cost is the adapter's `cost_usd` if given, else an estimate from the run config's prices (USD per million tokens):
+Adapters report usage; the server never sees tokens. Each turn becomes a `usage` transcript entry. When a run is cut off (timeout, budget, exception), `investigate` returns nothing, so the runner asks `usage_so_far()` for the turns paid for before the cut-off and records them with a note; an adapter that pays per turn should override it (the Claude baseline does), or cut-off runs understate cost. A failing `usage_so_far()` is noted, not fatal. Cost is the adapter's `cost_usd` if given, else an estimate from the run config's prices (USD per million tokens):
 
 ```yaml
 pricing:
