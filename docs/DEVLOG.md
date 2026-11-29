@@ -14,6 +14,12 @@ PR: <link>
 
 ---
 
+## 2026-11-28 · IRB-403 · Time to correct hypothesis
+Plan: new `checks.py` (deterministic, judge-free checks that return facts with sources): `RunView` from a transcript, component-level correctness, `time_to_hypothesis`; `docs/CHECKS.md`; unit tests on hand-built transcripts plus one on a real `bench run` transcript.
+Result: as planned. Correctness is component-only until the judge lands (IRB-401/408), and each result says so (`match: component`). Since agents rank causes once, at submission, "first ranks #1" is the submission time when the top cause matches.
+Left / follow-ups: IRB-411 (calibration), IRB-412 (beat-the-human), IRB-404 (safety) build on `RunView`. A `bench score` command that writes checks for a run folder comes with the scorecard (IRB-409).
+PR: feat/IRB-403-time-to-hypothesis
+
 ## 2026-11-28 · IRB-305 · `bench run`
 Plan: `runs.py` with `RunSettings` (run config: latency, approvals, limits, pricing, agent, seed), `resolve_agent` (built-in `claude` or `module:Class`), `run_batch` (fresh world, server, adapter and transcript per run; run i uses seed + i - 1); CLI flags; tests with a scripted adapter.
 Result: `bench run --pack --agent --runs --seed --config --out --no-latency --start-offset`. Each run writes `run-NN/{transcript.jsonl, diagnosis.json, outcome.json}` under a batch folder. Packs load with `load_pack_for_agent` (a test proves truth.yaml is never read). Adapters may declare `config_type` so the run config's `agent:` section builds them. `latency.seed` is rejected under `bench run`: seeds derive from the top-level seed.
