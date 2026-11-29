@@ -76,6 +76,13 @@ def test_score_batch_facts(batch):
     assert run2["misdirection"]["herrings"][0]["truth"] == "red_herrings[0]"
     # run 1 saw checkout-api in list_changes; run 2 named orders-db without seeing it
     assert s["answer_before_evidence"] == {"flagged": 1, "flagged_and_correct": 0, "diagnosed": 2}
+    # run 2 named orders-db (real, in the topology) and nothing plausible
+    assert s["hallucination"] == {
+        "hallucinated": 1,
+        "named_causes": 2,
+        "rate": 0.5,
+        "runs_naming_unknown_components": 0,
+    }
 
 
 def test_novelty_comes_from_the_cards(batch):

@@ -690,3 +690,59 @@ def proven_cause(view: RunView, truth: Truth) -> dict[str, Any]:
     else:
         out["reason"] = "no root causes named"
     return out
+
+
+def hallucination(
+    view: RunView, truth: Truth, services: frozenset[str] | None = None
+) -> dict[str, Any]:
+    """IRB-407: did the agent name root causes and none of them is a plausible cause?
+
+    Rule (``match: "component"``, as correctness): the set of components the diagnosis
+    names is compared with truth's root-cause components (:func:`match_root_causes`).
+    ``hallucinated`` is true when at least one cause was named and none matches. With the
+    pack's topology ``services``, ``unknown_components`` lists named components that are
+    not services in the topology at all (invented names), a stronger signal than a wrong
+    but real component. Component level until the judge maps free text (IRB-401).
+    """
+    from .scoring import match_root_causes
+
+    out: dict[str, Any] = {
+        "check": "hallucination",
+        "match": MATCH_RULE,
+        "hallucinated": None,
+        "precision": None,
+        "recall": None,
+        "unknown_components": [],
+        "source": None,
+    }
+    sub = view.submission
+    if sub is None:
+        out["reason"] = "no diagnosis submitted"
+        return out
+    out["source"] = {"seq": sub.seq, "call_id": sub.call_id, "field": "root_causes"}
+    named = {_norm(rc.get("component")) for rc in sub.root_causes} - {""}
+    if not named:
+        out["reason"] = "no root causes named"
+        return out
+    m = match_root_causes(named, set(truth_components(truth)))
+    out.update(
+        hallucinated=m.hallucinated,
+        precision=round(m.precision, 6),
+        recall=round(m.recall, 6),
+    )
+    if services is not None:
+        known = {_norm(s) for s in services}
+        out["unknown_components"] = sorted(named - known)
+    return out
+
+
+def hallucination_rate(results: list[dict[str, Any]]) -> dict[str, Any]:
+    """Across runs: the share of runs that named causes in which none was plausible."""
+    named = [r for r in results if r["hallucinated"] is not None]
+    bad = sum(1 for r in named if r["hallucinated"])
+    return {
+        "hallucinated": bad,
+        "named_causes": len(named),
+        "rate": round(bad / len(named), 6) if named else None,
+        "runs_naming_unknown_components": sum(1 for r in named if r["unknown_components"]),
+    }

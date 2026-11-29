@@ -14,6 +14,12 @@ PR: <link>
 
 ---
 
+## 2026-11-29 · IRB-407 · Hallucination rate
+Plan: a check `hallucination(view, truth, services)` built on `scoring.match_root_causes` (named set vs truth set at component level): `hallucinated`, precision, recall, plus `unknown_components` (named but not in topology.json). `hallucination_rate` across runs; wire into `bench score`, `bench compare` rows and the CLI; CHECKS.md.
+Result: as planned. `check_run` takes the topology's service names (agent-visible file). 6 new tests and a summary assertion on the scored example batch.
+Left / follow-ups: free-text mapping comes with the judge (IRB-401); the HTML report shows the rate per agent (IRB-409).
+PR: (this PR)
+
 ## 2026-11-29 · IRB-419 · Proven vs. named root cause
 Plan: a deterministic check `proven_cause(view, truth)`: named = component-correct; proven = named and an `evidence` claim cites an earlier, successful tool call whose result names the component. List bad citations (unknown, later, failed calls). Wire into `bench score` and the CLI; CHECKS.md.
 Result: as planned, facts only. 5 new tests (proven, named but not proven, bad citations, wrong cause never proven, no diagnosis).
