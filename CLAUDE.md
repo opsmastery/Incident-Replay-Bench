@@ -42,6 +42,7 @@ src/replay_bench/
   approvals.py    ApprovalScript: scripted replies for request_approval (from run config)
   history.py      incident_history/ entries (front matter + Markdown) for search_past_incidents
   leaks.py        leak scanner for `bench pack validate` (reads truth: harness-side only)
+  scrub.py        `bench pack scrub`: salted, stable pseudonyms for hosts, IPs, emails, secrets (operator-side)
   scenario.py     lab seed scenarios: validate, render truth/changes/alert/manifest
   lab/            operator-side lab tooling (never imported by bench serve): config, injector, capture
   adapters/       agent adapter interface, run_adapter() (timeout, budgets, usage, cost), claude.py baseline, command.py any MCP-capable agent as a subprocess
@@ -59,7 +60,7 @@ agents/        registry.yaml: the agents the benchmark runs (docs/AGENT-REGISTRY
 packs/         incident packs; example-checkout-latency is synthetic
 lab/scenarios/ lab seed scenarios (docs/LAB-SCENARIOS.md)
 tests/         pytest, one test file per module
-docs/          SPEC, SPRINTS, FEATURE-RESEARCH, PACK-SPEC, DIAGNOSIS-SPEC, QUERY-LANGUAGES, RUN-CONFIG, AGENT-TOOLS, TRANSCRIPT, LAB-SCENARIOS, CAPTURE, OPERATOR-MCP, ADAPTERS, AGENT-REGISTRY, CHECKS, adr/, DEVLOG
+docs/          SPEC, SPRINTS, FEATURE-RESEARCH, PACK-SPEC, DIAGNOSIS-SPEC, QUERY-LANGUAGES, RUN-CONFIG, AGENT-TOOLS, TRANSCRIPT, LAB-SCENARIOS, CAPTURE, OPERATOR-MCP, ADAPTERS, AGENT-REGISTRY, CHECKS, SCRUB, adr/, DEVLOG
 ```
 
 ## Invariants: never break these

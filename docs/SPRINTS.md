@@ -169,7 +169,7 @@ Ranked; see `FEATURE-RESEARCH.md` for the evidence behind each.
 - [ ] Escalation routing: score whether the agent names the right owning team (`owner_team`)
 - [ ] Telemetry-gap variants: drop a signal (traces, or one service's logs) and measure how gracefully each agent degrades
 - [ ] Shadow-trial capture: during a live read-only trial, capture each real incident as a pack automatically so live and replay results share one scorecard
-- [ ] `bench pack scrub`: consistent hashing of hosts, IPs, emails, tokens
+- [x] `bench pack scrub`: consistent hashing of hosts, IPs, emails, tokens
 - [ ] Source-code / repo snapshot tool in the MCP server
 - [ ] Failure-mode taxonomy tagging on transcripts
 - [ ] Difficulty calibration (flag packs every agent passes or fails)

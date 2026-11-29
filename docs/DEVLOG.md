@@ -14,6 +14,12 @@ PR: <link>
 
 ---
 
+## 2026-11-28 · Backlog · `bench pack scrub`
+Plan: `scrub.py`: a `Scrubber` with HMAC-SHA256 pseudonyms (salt from an env var) for literal replacements, secrets, emails, hostnames under named domains, IPv4/IPv6; `scrub_pack` copies a pack to a new folder and scrubs text files and the telemetry Parquet tables (ids, timestamps, enums kept). CLI `bench pack scrub --out --domain --replace --salt-env`. SCRUB.md.
+Result: as planned. Truth and topology are scrubbed with the same mapping, so they stay consistent with the telemetry; unknown file types are copied and listed. 16 new tests (each kind, what's left alone, stability and salting, ordering of literal replacements, consistency across a runbook and logs.parquet with ids kept and the output still valid, unsafe targets, CLI).
+Left / follow-ups: names of companies and people need the operator's `--replace` list; automatic name detection is out of scope.
+PR: (this PR)
+
 ## 2026-11-28 · Backlog · Capture topology without traces
 Plan: a tracing-free capture wrote services with no dependencies. Add two sources merged with span edges: `compose_file` (Compose `depends_on`, list or mapping form; path relative to the capture config) and `dependency_metrics` (Prometheus instant query at the window end; each series with the client and server labels adds an edge).
 Result: as planned. The report names the sources used and notes when there were none. 8 new tests (compose forms, bad compose files, capture without traces using both sources, the no-source note, config validation).
