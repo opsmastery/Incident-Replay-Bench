@@ -109,3 +109,21 @@ and mean simulated minutes.
 
 Prices come from the run config's `pricing:` section (docs/RUN-CONFIG.md) and are never
 hard-coded.
+
+## Reliability across runs (IRB-406)
+
+In `src/replay_bench/scoring.py`, since these work on any list of run results:
+
+- `reliability(correct)`: for one agent on one pack, the success rate with a bootstrap
+  interval, plus pass@k (at least one of k runs succeeds) and **pass^k** (all k succeed)
+  for every k from 1 to n. pass^k is the number to trust before letting an agent act: an
+  agent right two times out of three has pass^3 = 0.
+- `summarize(values)`: mean, sample standard deviation, min, max and a bootstrap interval
+  for one metric (minutes to hypothesis, cost, Brier score) over runs. `None` values, such
+  as an unknown cost, are left out and counted in `missing`.
+- `bootstrap_ci(values)`: percentile bootstrap of the mean, 2000 resamples, 95% by
+  default. It is seeded (`seed=0` by default), so the same inputs always give the same
+  interval (invariant 4), and it is `None` for fewer than two values.
+
+With 3 runs per pack the intervals are wide. That is honest: the scorecard should show
+them rather than a bare mean.

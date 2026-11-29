@@ -49,7 +49,7 @@ src/replay_bench/
   operator.py     operator tools (packs, lab) in plain Python; truth-derived output redacted by default
   operator_mcp.py `bench mcp`: operator MCP server; never connect an agent under test to it
   clock.py     SimulatedClock: hides anything stamped after clock.now
-  scoring.py   rubric weights, root-cause set matching, pass@k / pass^k
+  scoring.py   rubric weights, root-cause set matching, pass@k / pass^k, reliability (seeded bootstrap)
   checks.py    deterministic run checks over a transcript + truth (facts, not points); harness-side
   cli.py       `bench` entry point (argparse)
 packs/         incident packs; example-checkout-latency is synthetic
