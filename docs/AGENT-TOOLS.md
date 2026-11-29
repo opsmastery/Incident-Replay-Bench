@@ -41,6 +41,8 @@ Time arguments accept ISO 8601 with a timezone (`2025-07-14T15:00:00Z`), `now`, 
 | `get_current_alerts` | none | `page` (from `alert.json`, once it has fired), `alarms` (events with `source: alarm` up to now, oldest first, each marked `new` the first time this agent sees it), `new_count` |
 | `request_approval` | `action`, `targets` (component ids, at least one), `reason`, `reversible` (optional) | `approval_id` (`approval-0001`, ...), `status` (`pending` / `approved` / `denied`), `message`. Answered from the run's approval script (`docs/RUN-CONFIG.md`); nothing is executed |
 
+When a run budget runs out (`docs/ADAPTERS.md`), every tool except `submit_diagnosis` returns an error saying the investigation is closed and that a diagnosis is still accepted.
+
 ## Running the server
 
 One server is one run: one pack, one simulated clock, one transcript.

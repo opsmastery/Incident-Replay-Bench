@@ -90,13 +90,29 @@ compose_project: otel-demo
 compose_files: [/path/to/opentelemetry-demo/docker-compose.yml]   # for config faults
 flagd_file: /path/to/opentelemetry-demo/src/flagd/demo.flagd.json  # for flag faults
 grafana_url: http://localhost:3000
-# GRAFANA_TOKEN=...  (environment variable: a Grafana service account token)
+container_cli: docker              # or podman
+compose_command: [docker, compose] # default [<container_cli>, compose]; or [podman, compose]
+annotations: true                  # false if the Grafana token can't write annotations
+# GRAFANA_TOKEN=...  (environment variable: a Grafana service account token, Editor role)
 ```
+
+**Using a lab stack you already run.** The lab doesn't have to be the OpenTelemetry Demo:
+any Compose project with an instrumented app works, under Docker or Podman. Point
+`compose_project` and `compose_files` at it. Variables its Compose file needs (for
+example one that is normally set by its Makefile) must be set in the environment that runs
+`bench lab`, because config faults recreate the target through Compose. Keep scenarios for a
+private stack in `lab/scenarios.local/` and captured packs in `packs.local/` (both
+git-ignored), so its names and logs never reach the repo.
+
+**Annotations off.** With `annotations: false` the injector writes nothing to Grafana; each
+change is recorded as `skipped` in the run record, and the pack's `changes.json` comes from
+the scenario (rendered with the real fault time). Use it when the only token you have is
+read-only.
 
 | Fault | What runs |
 | --- | --- |
 | `flag` | sets the flag's `defaultVariant` in the flagd file (flagd reloads it); the variant must exist |
-| `docker` `stop` / `pause` / `restart` | `docker stop|pause|restart <container>` |
+| `docker` `stop` / `pause` / `restart` | `docker stop|pause|restart <container>` (`podman` with `container_cli: podman`) |
 | `docker` `cpu_limit` / `memory_limit` | `docker update --cpus <limit>` / `--memory <limit> --memory-swap <limit>` |
 | `config` | writes a Compose override with the `env` values, then `docker compose -p <project> ... up -d --no-deps --force-recreate <target>` |
 
