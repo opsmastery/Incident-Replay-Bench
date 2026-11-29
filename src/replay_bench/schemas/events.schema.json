@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/opsmastery/Incident-Replay-Bench/schemas/events.schema.json",
+  "title": "Pack telemetry events (telemetry/events.json, pack spec v0)",
+  "description": "Discrete events: Kubernetes events, alarms, SNMP traps. See docs/PACK-SPEC.md.",
+  "type": "array",
+  "items": {
+    "type": "object",
+    "required": ["timestamp", "source", "message"],
+    "properties": {
+      "timestamp": { "type": "string" },
+      "source": { "enum": ["kubernetes", "alarm", "trap", "other"] },
+      "type": { "type": "string", "description": "e.g. Warning, BackOff, linkDown" },
+      "object": { "type": "string", "description": "What the event is about, e.g. pod/checkout-api-7d9f" },
+      "service": { "type": "string" },
+      "severity": { "type": "string" },
+      "message": { "type": "string", "minLength": 1 }
+    },
+    "additionalProperties": false
+  }
+}
