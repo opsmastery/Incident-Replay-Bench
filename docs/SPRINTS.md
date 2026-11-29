@@ -159,7 +159,7 @@ Ranked; see `FEATURE-RESEARCH.md` for the evidence behind each.
 - [x] Cost is rounded to 6 decimals per turn before summing (adapters/runner.py); sum unrounded and round once
 - [x] PromQL subset: support `time()` (and `vector()`), so an agent can evaluate staleness alerts such as `time() - last_success_timestamp > 600` as written
 - [ ] Capture: derive topology from something besides spans (Prometheus `up` targets, Compose service graph) for stacks without tracing; today a tracing-free capture yields services with no dependencies
-- [ ] Capture: warn when `max_log_lines` cuts off before the window ends, with the last timestamp reached
+- [x] Capture: warn when `max_log_lines` cuts off before the window ends, with the last timestamp reached
 - [ ] Adapters for RunLore (Apache 2.0), Faultline and IncidentFox (confirm license first)
 - [ ] Adapters for the ITBench and AIOpsLab reference agents, for comparability with academic results
 - [ ] Legal check: may we build packs from postmortems with no license or "all rights reserved"? Decide per source in `docs/PACK-CANDIDATES.md` before IRB-501 (needs a human)

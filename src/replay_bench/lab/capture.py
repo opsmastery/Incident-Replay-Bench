@@ -146,6 +146,7 @@ class CaptureReport:
     counts: dict[str, int] = field(default_factory=dict)
     written: list[str] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
+    warnings: list[str] = field(default_factory=list)  # data is missing: read before using
 
 
 # -- helpers -----------------------------------------------------------------------------
@@ -287,6 +288,7 @@ class Capturer:
 
     def logs(self, start: datetime, end: datetime, report: CaptureReport) -> list[dict[str, Any]]:
         rows: dict[tuple, dict[str, Any]] = {}
+        full = False
         for spec in self.config.logs:
             limit = int(spec.get("limit", 5000))
             cursor = _ns(start)
@@ -321,14 +323,23 @@ class Capturer:
                         got += 1
                         newest = max(newest, ts)
                 if len(rows) >= self.config.max_log_lines:
-                    report.notes.append(
-                        f"logs stopped at max_log_lines ({self.config.max_log_lines}); narrow the queries"
+                    full = True
+                    reached = _from_ns(newest).isoformat().replace("+00:00", "Z")
+                    report.warnings.append(
+                        f"logs stopped at max_log_lines ({self.config.max_log_lines}) "
+                        f"while reading {spec['query']!r}: reached {reached}, window ends "
+                        f"{end.isoformat().replace('+00:00', 'Z')}; the end of the window "
+                        "(where the incident is) is missing. Narrow the queries"
                     )
                     break
                 if got < limit:
                     break
                 cursor = newest + 1
+            if full:
+                break  # later queries would only add more rows past the cap
         out = [r for r in rows.values() if start <= r["timestamp"] <= end]
+        # keep the earliest lines: paging is forward, so the cap cuts off the end
+        out.sort(key=lambda r: (r["timestamp"], r["service"] or "", r["body"]))
         return out[: self.config.max_log_lines]
 
     # traces

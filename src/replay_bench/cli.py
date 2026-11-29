@@ -167,6 +167,8 @@ def _cmd_pack_capture(args: argparse.Namespace) -> int:
     )
     for name in report.written:
         print(f"WROTE {name}")
+    for warning in report.warnings:
+        print(f"WARN  {warning}")
     for note in report.notes:
         print(f"NOTE  {note}")
     print(f"NOTE  next: bench pack validate {args.path}")

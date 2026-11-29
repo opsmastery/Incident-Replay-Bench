@@ -14,6 +14,12 @@ PR: <link>
 
 ---
 
+## 2026-11-28 · Backlog · Capture warns when the log cap cuts the window
+Plan: hitting `max_log_lines` only added a note without the time reached; the break left the other log queries running past the cap, and the final slice kept rows in query order, not time order.
+Result: `CaptureReport.warnings` (printed as `WARN` by `bench pack capture`, returned by the operator MCP capture tool) names the query, the last timestamp reached and the window end; all log queries stop once the cap is hit; rows are sorted by time before the cap, so the earliest lines are kept. 1 new test, which fails without the fix.
+Left / follow-ups: none.
+PR: (this PR)
+
 ## 2026-11-28 · Backlog · Sum cost before rounding
 Plan: `Prices.cost` rounded each turn to 6 decimals and the runner summed the rounded values, so many cheap turns (cache reads) undercounted. Return unrounded costs, sum, round once.
 Result: `Prices.cost` is unrounded; the runner rounds the total to 6 places and each transcript `usage` entry to 9 (display only; `efficiency` sums those and rounds to 6, so drift stays below a nano-dollar per turn). 1 new test (100 one-token cache reads cost 3e-5, not 0), which fails without the fix.

@@ -277,6 +277,29 @@ def test_loki_pages_forward(tmp_path):
     assert all(r["trace_id"] == TRACE_A and r["severity"] == "error" for r in payment)
 
 
+def test_log_cap_warns_with_the_time_reached_and_keeps_the_earliest_lines(tmp_path):
+    import pyarrow.parquet as pq
+
+    pack = _pack(tmp_path)
+    second = '{service_name="ad"}'
+    config = {
+        **CONFIG,
+        "max_log_lines": 3,
+        "logs": [CONFIG["logs"][0], {"query": second, "limit": 2}],
+    }
+    report, stack = _capture(pack, config)
+    (warning,) = report.warnings
+    assert "max_log_lines (3)" in warning and "reached 2026-01-10T14:00:09Z" in warning
+    assert "window ends" in warning and "missing" in warning
+    assert not any(c[1].get("query") == second for c in stack.calls)  # stopped all queries
+    rows = pq.read_table(pack / "telemetry" / "logs.parquet").to_pylist()
+    assert [r["body"] for r in rows] == [
+        "charge failed: injected failure",
+        "payment call returned 500",
+        "payment call returned 500",
+    ]
+
+
 def test_traces_v1_v2_base64_and_hex(tmp_path):
     import pyarrow.parquet as pq
 
