@@ -15,6 +15,8 @@ from typing import Any
 
 import yaml
 
+from .canary import canary_guid
+from .history import history_problems
 from .schema import schema_problems
 from .telemetry_layout import validate_telemetry
 
@@ -132,11 +134,16 @@ def _validate_manifest_rules(root: Path, manifest: dict[str, Any], problems: lis
     if manifest.get("id") and manifest["id"] != root.resolve().name:
         problems.append(f"manifest.yaml: id '{manifest['id']}' must match the directory name")
     source = manifest.get("source")
-    if source is not None and source != "synthetic":
+    if source == "lab":
+        if manifest.get("telemetry_provenance") != "captured":
+            problems.append("manifest.yaml: lab packs need telemetry_provenance: captured")
+    elif source is not None and source != "synthetic":
         if not str(source).startswith(("http://", "https://")):
-            problems.append("manifest.yaml: source must be a postmortem URL or 'synthetic'")
+            problems.append("manifest.yaml: source must be a postmortem URL, 'lab' or 'synthetic'")
         if "review" not in manifest:
             problems.append("manifest.yaml: packs from real incidents need 'review' (pending)")
+        if "telemetry_provenance" not in manifest:
+            problems.append("manifest.yaml: packs from real incidents need telemetry_provenance")
 
 
 def _validate_truth_rules(truth: dict[str, Any], problems: list[str]) -> None:
@@ -199,13 +206,32 @@ def validate_pack(path: str | Path, include_truth: bool = True) -> list[str]:
     if isinstance(manifest, dict):
         problems += validate_telemetry(root, manifest)
 
+    if isinstance(manifest, dict):
+        _check_canary(problems, "manifest.yaml", manifest)
+        t0 = None
+        if "t0" in manifest:
+            try:
+                t0 = parse_ts(manifest["t0"])
+            except (TypeError, ValueError):
+                t0 = None  # already reported
+        problems += history_problems(root, t0)
+
     if not include_truth:
         return problems
     truth = _read_yaml(root / TRUTH) or {}
     problems += schema_problems("truth.yaml", "truth", truth)
     if isinstance(truth, dict):
         _validate_truth_rules(truth, problems)
+        _check_canary(problems, "truth.yaml", truth)
+        if isinstance(manifest, dict) and manifest.get("canary") != truth.get("canary"):
+            problems.append("truth.yaml: canary must match manifest.yaml (both or neither)")
     return problems
+
+
+def _check_canary(problems: list[str], where: str, data: dict[str, Any]) -> None:
+    value = data.get("canary")
+    if isinstance(value, str) and canary_guid(value) is None:
+        problems.append(f"{where}: canary is malformed; regenerate it with `bench pack canary`")
 
 
 def load_pack_for_agent(path: str | Path) -> Pack:

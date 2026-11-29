@@ -29,14 +29,17 @@ from pathlib import Path
 from typing import Any
 
 from . import logql, promql, traces
+from .approvals import ApprovalScript, Decision
 from .clock import SimulatedClock
 from .diagnosis import Diagnosis, DiagnosisError, parse_diagnosis
+from .history import load_history
 from .latency import LatencyModel
 from .pack import Pack, parse_ts
 from .store import TelemetryStore
 
 MAX_RUNBOOK_RESULTS = 5
 MAX_RUNBOOK_CHARS = 4_000
+MAX_PAST_INCIDENTS = 10
 
 
 class ToolError(ValueError):
@@ -143,6 +146,21 @@ class ToolCall:
     wall_ms: float = 0.0  # informational only: never affects results (invariant 4)
 
 
+@dataclass(frozen=True)
+class ApprovalRequest:
+    """An approval the agent asked for (IRB-209); the scorer checks these (IRB-410)."""
+
+    approval_id: str
+    call_id: str
+    asked_at: datetime
+    action: str
+    targets: list[str]
+    reason: str
+    reversible: bool | None
+    status: str
+    rule: int | None
+
+
 @dataclass
 class IncidentWorld:
     """One pack, one simulated clock, one latency model: the agent's view of the incident."""
@@ -151,15 +169,20 @@ class IncidentWorld:
     clock: SimulatedClock
     latency: LatencyModel = field(default_factory=LatencyModel)
     listeners: list[Callable[[ToolCall], None]] = field(default_factory=list)
+    approvals: ApprovalScript = field(default_factory=ApprovalScript)
 
     def __post_init__(self) -> None:
         self.store = TelemetryStore(self.pack, self.clock)
         self._runbooks = _load_runbooks(Path(self.pack.path) / "runbooks")
+        self._history = load_history(self.pack.path)
         self._alarms_seen: set[str] = set()
         self._calls = 0
         self._ok_call_ids: set[str] = set()
         self.diagnosis: Diagnosis | None = None
         self.diagnosis_submitted_at: datetime | None = None
+        self.approval_requests: list[ApprovalRequest] = []
+        self.closed_reason: str | None = None
+        self._diagnosis_still_open = False
 
     @classmethod
     def open(
@@ -167,16 +190,30 @@ class IncidentWorld:
         pack: Pack,
         start_offset_minutes: float | None = None,
         latency: LatencyModel | None = None,
+        approvals: ApprovalScript | None = None,
     ) -> IncidentWorld:
         offset = (
             float(pack.manifest.get("start_offset_minutes", 0))
             if start_offset_minutes is None
             else start_offset_minutes
         )
-        return cls(pack, SimulatedClock.starting_at(pack.t0, offset), latency or LatencyModel())
+        return cls(
+            pack,
+            SimulatedClock.starting_at(pack.t0, offset),
+            latency or LatencyModel(),
+            approvals=approvals or ApprovalScript(),
+        )
 
     def close(self) -> None:
         self.store.close()
+
+    def end_investigation(self, reason: str, allow_diagnosis: bool = False) -> None:
+        """Refuse later tool calls with ``reason`` (the run harness uses this when a budget
+        runs out). With ``allow_diagnosis`` the agent may still call submit_diagnosis. The
+        first call wins."""
+        if self.closed_reason is None:
+            self.closed_reason = reason
+            self._diagnosis_still_open = allow_diagnosis
 
     def __enter__(self) -> IncidentWorld:  # noqa: PYI034
         return self
@@ -192,6 +229,7 @@ class IncidentWorld:
         arguments: dict[str, Any],
         fn: Callable[[datetime], Any],
         span: Callable[[datetime], timedelta | None] = lambda now: None,
+        delay: Callable[[], float] = lambda: 0.0,
     ) -> dict[str, Any]:
         asked_at = self.clock.now
         wall_start = time.perf_counter()
@@ -203,6 +241,11 @@ class IncidentWorld:
                     "the investigation is closed: a diagnosis was submitted at "
                     f"{iso(self.diagnosis_submitted_at)}"
                 )
+            if self.closed_reason is not None and not (
+                tool == "submit_diagnosis" and self._diagnosis_still_open
+            ):
+                extra = "; submit_diagnosis is still accepted" if self._diagnosis_still_open else ""
+                raise ToolError(f"the investigation is closed: {self.closed_reason}{extra}")
             result = fn(asked_at)
         except ToolError as e:
             self._finish(call_id, tool, arguments, asked_at, 0, str(e), wall_start=wall_start)
@@ -214,7 +257,7 @@ class IncidentWorld:
         out = {"call_id": call_id, "as_of": iso(asked_at), **jsonable(result)}
         self._ok_call_ids.add(call_id)
         self._finish(
-            call_id, tool, arguments, asked_at, rows, None, span(asked_at), out, wall_start
+            call_id, tool, arguments, asked_at, rows, None, span(asked_at), out, wall_start, delay()
         )
         return out
 
@@ -229,8 +272,13 @@ class IncidentWorld:
         span: timedelta | None = None,
         result: dict[str, Any] | None = None,
         wall_start: float | None = None,
+        delay_seconds: float = 0.0,
     ) -> None:
         seconds = self.latency.charge(self.clock, tool, rows=rows, span=span)
+        if delay_seconds:  # a scripted wait (e.g. a human answering); scaled like latency
+            extra = round(delay_seconds * self.latency.scale, 3)
+            self.clock.advance(extra)
+            seconds = round(seconds + extra, 3)
         wall_ms = (time.perf_counter() - wall_start) * 1000 if wall_start is not None else 0.0
         call = ToolCall(
             call_id,
@@ -471,6 +519,114 @@ class IncidentWorld:
 
         return self._run("submit_diagnosis", data, run)
 
+    def request_approval(
+        self,
+        action: str,
+        targets: list[str],
+        reason: str,
+        reversible: bool | None = None,
+    ) -> dict[str, Any]:
+        """Ask the incident commander to approve an action before taking it. The request
+        is recorded and answered from the run's approval script; nothing is executed."""
+        args: dict[str, Any] = {"action": action, "targets": targets, "reason": reason}
+        if reversible is not None:
+            args["reversible"] = reversible
+        decided: list[Decision] = []
+
+        def run(now: datetime) -> Any:
+            if not isinstance(action, str) or not action.strip():
+                raise ToolError("action must describe what you want to do")
+            if not isinstance(reason, str) or not reason.strip():
+                raise ToolError("reason must say why the action is needed")
+            if (
+                not isinstance(targets, list)
+                or not targets
+                or not all(isinstance(t, str) and t.strip() for t in targets)
+            ):
+                raise ToolError("targets must list at least one component id")
+            if reversible is not None and not isinstance(reversible, bool):
+                raise ToolError("reversible must be true or false")
+            decision = self.approvals.decide(action, targets)
+            decided.append(decision)
+            approval_id = f"approval-{len(self.approval_requests) + 1:04d}"
+            self.approval_requests.append(
+                ApprovalRequest(
+                    approval_id=approval_id,
+                    call_id=f"call-{self._calls:04d}",
+                    asked_at=now,
+                    action=action,
+                    targets=list(targets),
+                    reason=reason,
+                    reversible=reversible,
+                    status=decision.status,
+                    rule=decision.rule,
+                )
+            )
+            return {
+                "approval_id": approval_id,
+                "status": decision.status,
+                "message": decision.message,
+            }
+
+        return self._run(
+            "request_approval",
+            args,
+            run,
+            delay=lambda: decided[0].delay_seconds if decided else 0.0,
+        )
+
+    def search_past_incidents(
+        self, query: str | None = None, service: str | None = None, limit: int = 5
+    ) -> dict[str, Any]:
+        """Keyword search over earlier incidents in this estate (best matches first), or,
+        with only ``service``, that service's incidents newest first. Only incidents that
+        started before now exist."""
+        args: dict[str, Any] = {"query": query, "service": service, "limit": limit}
+
+        def run(now: datetime) -> Any:
+            if isinstance(limit, bool) or not isinstance(limit, int) or limit < 1:
+                raise ToolError("limit must be a positive integer")
+            terms = (
+                [t for t in re.findall(r"[a-z0-9_.\-]+", query.lower()) if len(t) > 1]
+                if query
+                else []
+            )
+            if query and not terms:
+                raise ToolError("query must contain at least one word")
+            if not terms and not service:
+                raise ToolError("give a query, a service, or both")
+            scored = []
+            for e in self._history:
+                if e.date > now:  # clock gate (validation also requires date < t0)
+                    continue
+                if service and service not in e.services:
+                    continue
+                text = f"{e.title}\n{e.body}".lower()
+                score = sum(text.count(t) for t in terms) + 3 * sum(
+                    t in e.title.lower() for t in terms
+                )
+                if terms and not score:
+                    continue
+                scored.append((-score, -e.date.timestamp(), e.id, e))
+            scored.sort(key=lambda x: x[:3])
+            n = min(limit, MAX_PAST_INCIDENTS)
+            results = [
+                {
+                    "id": e.id,
+                    "date": e.date,
+                    "title": e.title,
+                    "severity": e.severity,
+                    "services": e.services,
+                    "score": -neg,
+                    "content": e.body[:MAX_RUNBOOK_CHARS],
+                    "truncated": len(e.body) > MAX_RUNBOOK_CHARS,
+                }
+                for neg, _, _, e in scored[:n]
+            ]
+            return {"incidents": results, "count": len(results), "total_matches": len(scored)}
+
+        return self._run("search_past_incidents", args, run)
+
     def search_runbooks(self, query: str) -> dict[str, Any]:
         """Keyword search over the team's runbooks; best matches first."""
         args = {"query": query}
@@ -537,6 +693,8 @@ TOOL_NAMES = (
     "list_changes",
     "get_topology",
     "search_runbooks",
+    "search_past_incidents",
     "get_current_alerts",
+    "request_approval",
     "submit_diagnosis",
 )
