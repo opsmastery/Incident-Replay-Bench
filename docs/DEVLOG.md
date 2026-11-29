@@ -14,6 +14,12 @@ PR: <link>
 
 ---
 
+## 2026-11-28 · IRB-412 · Beat-the-human
+Plan: `beat_the_human()` per run (minutes ahead of `human_timeline.cause_identified_at`, from the IRB-403 answer time) and `beat_the_human_summary()` across runs; tests; CHECKS.md.
+Result: as planned. A wrong or missing answer never counts as first; packs without a human time are marked not comparable and left out of the share.
+Left / follow-ups: "share of packs where the agent got there first" needs runs grouped per pack; the scorecard (IRB-409) decides whether a pack counts as first by majority of runs or by any run.
+PR: feat/IRB-412-beat-the-human
+
 ## 2026-11-28 · IRB-411 · Calibration
 Plan: `calibration()` per run (confidently wrong: top cause wrong with confidence >= 0.7 per SPEC; Brier score over every named cause) and `confidently_wrong_rate()` across runs; tests; CHECKS.md.
 Result: as planned, on the component-level correctness from IRB-403. The rate's denominator is diagnosed runs; runs without a diagnosis are counted beside it.

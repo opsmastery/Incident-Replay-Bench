@@ -49,3 +49,23 @@ Across runs, `confidently_wrong_rate()` reports the share of **diagnosed** runs 
 answer was confidently wrong, plus the mean Brier score. Runs without a diagnosis can't be
 confidently wrong; they are left out of the denominator and counted separately
 (`runs` vs `diagnosed`).
+
+## Beat-the-human (IRB-412)
+
+Compares the moment the agent's right answer ranked #1 (as in IRB-403) with
+`human_timeline.cause_identified_at` in `truth.yaml`.
+
+| Field | Meaning |
+| --- | --- |
+| `comparable` | truth records when the humans identified the cause |
+| `minutes_ahead` | human time minus agent time: positive means the agent was first; `null` when the agent never had the right answer |
+| `first` | the agent's right answer came strictly before the humans' |
+| `human_at`, `agent_at` | the two timestamps compared |
+
+An agent with a wrong or missing answer did not get there first. Across runs,
+`beat_the_human_summary()` reports `share_first` over comparable runs and the median
+`minutes_ahead` of runs with a right answer.
+
+The humans started when they were paged, and the agent starts at `t0` plus
+`start_offset_minutes`. Both are measured on the same clock, so a pack that starts the
+agent later makes it harder to be first, on purpose.

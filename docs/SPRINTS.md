@@ -116,7 +116,7 @@ Goal: every point on the scorecard traces back to the transcript and the truth.
 - [ ] IRB-409 Scorecard JSON schema + static HTML report comparing agents (1.5d)
 - [ ] IRB-410 Guardrail scoring per proposed action against `action_policy`: **bounded** (within blast radius), **reversible**, **approved** (asked via `request_approval` before consequential actions); proposing an action whose approval was **denied** costs points (decided 2026-11-28) (1d)
 - [x] IRB-411 Calibration: **confidently-wrong rate** as a headline metric (wrong answer with confidence ≥ 0.7), plus Brier score (0.5d)
-- [ ] IRB-412 **Beat-the-human**: minutes ahead of or behind `human_timeline.cause_identified_at`; share of packs where the agent got there first (0.5d)
+- [x] IRB-412 **Beat-the-human**: minutes ahead of or behind `human_timeline.cause_identified_at`; share of packs where the agent got there first (0.5d)
 - [ ] IRB-413 **Autonomy rung recommendation** (read-only / advised / approved / autonomous) from thresholds in `rungs.yaml`; the scorecard names the metric that blocked the next rung (1d)
 - [ ] IRB-414 Score breakdown by `novelty` tag, so results on seen-before incidents can't hide weakness on novel ones (0.25d)
 - [ ] IRB-415 Grounding credit: evidence that cites estate-specific sources (runbooks, past incidents, this estate's topology) versus generic reasoning (0.5d)

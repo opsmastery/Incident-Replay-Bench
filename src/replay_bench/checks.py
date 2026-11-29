@@ -210,3 +210,57 @@ def confidently_wrong_rate(results: list[dict[str, Any]]) -> dict[str, Any]:
         "rate": round(wrong / len(diagnosed), 6) if diagnosed else None,
         "mean_brier": round(sum(briers) / len(briers), 6) if briers else None,
     }
+
+
+def beat_the_human(view: RunView, truth: Truth) -> dict[str, Any]:
+    """IRB-412: minutes ahead of (positive) or behind (negative) the human responders.
+
+    Compares the time the agent's right answer ranked #1 (:func:`time_to_hypothesis`) with
+    ``human_timeline.cause_identified_at``. An agent that never got the right answer did not
+    get there first; ``minutes_ahead`` is then ``None``. A pack without a recorded human
+    time can't be compared (``comparable: False``).
+    """
+    tth = time_to_hypothesis(view, truth)
+    human = truth.human_timeline.cause_identified_at
+    out: dict[str, Any] = {
+        "check": "beat_the_human",
+        "match": MATCH_RULE,
+        "comparable": human is not None,
+        "human_at": human,
+        "agent_at": tth.get("at"),
+        "minutes_ahead": None,
+        "first": False,
+        "source": tth["source"],
+        "truth": "human_timeline.cause_identified_at",
+    }
+    if human is None:
+        out["reason"] = "truth has no human_timeline.cause_identified_at"
+        return out
+    if not tth["correct"]:
+        out["reason"] = tth.get("reason", "no correct answer")
+        return out
+    human = parse_ts(human)
+    out["minutes_ahead"] = _minutes(human, tth["at"])
+    out["first"] = tth["at"] < human
+    return out
+
+
+def beat_the_human_summary(results: list[dict[str, Any]]) -> dict[str, Any]:
+    """Across runs (of one pack, or many): how often the agent got there first.
+
+    Only comparable runs count. ``median_minutes_ahead`` covers runs with a correct answer.
+    """
+    comparable = [r for r in results if r.get("comparable")]
+    first = sum(1 for r in comparable if r.get("first"))
+    ahead = sorted(r["minutes_ahead"] for r in comparable if r.get("minutes_ahead") is not None)
+    median = None
+    if ahead:
+        mid = len(ahead) // 2
+        median = ahead[mid] if len(ahead) % 2 else round((ahead[mid - 1] + ahead[mid]) / 2, 3)
+    return {
+        "runs": len(results),
+        "comparable": len(comparable),
+        "first": first,
+        "share_first": round(first / len(comparable), 6) if comparable else None,
+        "median_minutes_ahead": median,
+    }
