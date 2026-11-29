@@ -12,17 +12,19 @@ Source of truth for design: `docs/SPEC.md`. Plan and task list: `docs/SPRINTS.md
 
 ```bash
 uv venv && source .venv/bin/activate
-uv pip install -e ".[dev,telemetry,mcp]"
+uv pip install -e ".[dev,telemetry,mcp]"   # add ,claude for the Claude baseline
 pytest -q                            # all tests must pass before any commit
 ruff check . && ruff format --check .
 bench pack validate packs/example-checkout-latency
+bench serve --pack example-checkout-latency   # agent-facing MCP server (stdio)
 ```
 
 ## Layout
 
 ```
 src/replay_bench/
-  pack.py      pack loading/validation; load_truth() is for the scorer ONLY
+  pack.py      pack loading/validation; load_truth() is for the scorer ONLY;
+               agent-facing code uses load_pack_for_agent() (never opens truth.yaml)
   schema.py    loads the shipped JSON Schemas; schema_problems() for located errors
   schemas/     JSON Schemas: manifest, truth, diagnosis (shipped in the wheel)
   diagnosis.py the agent's structured final answer (parse/validate)
@@ -34,12 +36,24 @@ src/replay_bench/
   latency.py   LatencyModel: each tool call advances the clock (configurable, seeded jitter)
   agent_tools.py  IncidentWorld: every agent-facing tool in plain Python; never loads truth
   mcp_server.py   thin MCP layer over agent_tools (MCP SDK 2.x)
+  transcript.py   TranscriptRecorder: JSONL record of every call; deterministic_view()
+  sealing.py      seal_truth(): audit hook so an agent-facing process can't open truth.yaml
+  canary.py       training-data canary in manifest/truth; find_canaries() for agent output
+  approvals.py    ApprovalScript: scripted replies for request_approval (from run config)
+  history.py      incident_history/ entries (front matter + Markdown) for search_past_incidents
+  leaks.py        leak scanner for `bench pack validate` (reads truth: harness-side only)
+  scenario.py     lab seed scenarios: validate, render truth/changes/alert/manifest
+  lab/            operator-side lab tooling (never imported by bench serve): config, injector, capture
+  adapters/       agent adapter interface, run_adapter() (timeout, budgets, usage, cost), claude.py baseline
+  operator.py     operator tools (packs, lab) in plain Python; truth-derived output redacted by default
+  operator_mcp.py `bench mcp`: operator MCP server; never connect an agent under test to it
   clock.py     SimulatedClock: hides anything stamped after clock.now
   scoring.py   rubric weights, root-cause set matching, pass@k / pass^k
   cli.py       `bench` entry point (argparse)
 packs/         incident packs; example-checkout-latency is synthetic
+lab/scenarios/ lab seed scenarios (docs/LAB-SCENARIOS.md)
 tests/         pytest, one test file per module
-docs/          SPEC, SPRINTS, FEATURE-RESEARCH, PACK-SPEC, DIAGNOSIS-SPEC, QUERY-LANGUAGES, RUN-CONFIG, AGENT-TOOLS, adr/, DEVLOG
+docs/          SPEC, SPRINTS, FEATURE-RESEARCH, PACK-SPEC, DIAGNOSIS-SPEC, QUERY-LANGUAGES, RUN-CONFIG, AGENT-TOOLS, TRANSCRIPT, LAB-SCENARIOS, CAPTURE, OPERATOR-MCP, ADAPTERS, adr/, DEVLOG
 ```
 
 ## Invariants: never break these

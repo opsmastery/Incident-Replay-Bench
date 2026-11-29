@@ -45,9 +45,13 @@ def test_tool_descriptions_do_not_mention_the_benchmark():
     async def fn(client, world):
         return await client.list_tools()
 
-    text = json.dumps([t.model_dump() for t in _session(fn).tools]).lower()
-    for word in ("benchmark", "truth", "score", "replay", "pack", "root cause"):
+    tools = _session(fn).tools
+    text = json.dumps([t.model_dump() for t in tools]).lower()
+    for word in ("benchmark", "truth", "score", "replay", "pack"):
         assert word not in text
+    # asking for root causes is natural for a diagnosis tool, odd anywhere else
+    others = json.dumps([t.model_dump() for t in tools if t.name != "submit_diagnosis"]).lower()
+    assert "root cause" not in others
 
 
 def test_server_instructions_show_only_agent_visible_manifest_fields():
@@ -114,3 +118,51 @@ def test_no_truth_in_any_mcp_result():
     blob = _session(fn)
     for s in secrets:
         assert s not in blob
+
+
+def test_submit_diagnosis_schema_matches_the_diagnosis_schema():
+    from replay_bench.schema import schema
+
+    async def fn(client, world):
+        return await client.list_tools()
+
+    tool = next(t for t in _session(fn).tools if t.name == "submit_diagnosis")
+    published = tool.input_schema
+    spec = schema("diagnosis")
+    assert set(published["required"]) == set(spec["required"])
+    assert set(published["properties"]) == set(spec["properties"])
+    defs = published.get("$defs", {})
+    rc = defs["RootCause"]
+    assert set(rc["required"]) == set(spec["properties"]["root_causes"]["items"]["required"])
+    assert set(rc["properties"]) == set(spec["properties"]["root_causes"]["items"]["properties"])
+    for name, key in (("Evidence", "evidence"), ("ProposedAction", "proposed_actions")):
+        assert set(defs[name]["properties"]) == set(spec["properties"][key]["items"]["properties"])
+
+
+def test_submit_diagnosis_over_mcp():
+    async def fn(client, world):
+        q = await client.call_tool("query_metrics", {"query": "db_pool_wait_seconds"})
+        cid = q.structured_content["call_id"]
+        bad = await client.call_tool(
+            "submit_diagnosis",
+            {
+                "root_causes": [{"component": "x", "failure_mode": "y", "confidence": 5}],
+                "summary": "s",
+            },
+        )
+        good = await client.call_tool(
+            "submit_diagnosis",
+            {
+                "root_causes": [{"component": "x", "failure_mode": "y", "confidence": 0.5}],
+                "summary": "s",
+                "evidence": [{"claim": "c", "tool_call_ids": [cid]}],
+            },
+        )
+        after = await client.call_tool("get_topology", {})
+        return bad, good, after, world.diagnosis
+
+    bad, good, after, diagnosis = _session(fn)
+    assert bad.is_error
+    assert not good.is_error and good.structured_content["accepted"] is True
+    assert after.is_error and "closed" in after.content[0].text
+    assert diagnosis.evidence[0].tool_call_ids == ["call-0001"]
