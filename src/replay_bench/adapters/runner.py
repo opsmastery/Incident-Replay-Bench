@@ -172,7 +172,17 @@ async def run_adapter(
         else:
             detail = detail or f"agent {result.status} without a diagnosis"
 
-    turns = result.usage if result is not None else []
+    if result is not None:
+        turns = result.usage
+    else:  # cut off: count what the agent spent before the timeout, budget or crash
+        try:
+            turns = list(adapter.usage_so_far())
+        except Exception as e:  # noqa: BLE001 - a failing report must not hide the outcome
+            turns = []
+            if recorder is not None and not recorder.ended:
+                recorder.note(f"adapter usage_so_far failed: {type(e).__name__}: {e}"[:500])
+        if turns and recorder is not None and not recorder.ended:
+            recorder.note(f"usage up to the cut-off ({len(turns)} turns), reported by the adapter")
     total = Usage(model=_one_model(turns))
     costs = []
     for u in turns:

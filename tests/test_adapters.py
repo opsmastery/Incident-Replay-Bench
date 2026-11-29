@@ -297,3 +297,43 @@ def test_describe_and_result_validation():
 def test_no_recorder_needed():
     out, *_ = _run(Scripted(), record=False)
     assert out.reason == "diagnosis_submitted"
+
+
+class Spender(AgentAdapter):
+    """Pays for two turns, then hangs (or crashes) before returning a result."""
+
+    def __init__(self, crash=False, broken_report=False):
+        self.crash, self.broken_report = crash, broken_report
+        self.spent = []
+
+    async def investigate(self, task, endpoint):
+        self.spent += [Usage(model="m1", input_tokens=1000, turn=1)]
+        self.spent += [Usage(model="m1", input_tokens=1000, turn=2)]
+        if self.crash:
+            raise RuntimeError("connection reset")
+        await asyncio.sleep(30)
+
+    def usage_so_far(self):
+        if self.broken_report:
+            raise ValueError("lost track")
+        return self.spent
+
+
+@pytest.mark.parametrize("crash, reason", [(False, "timeout"), (True, "agent_error")])
+def test_usage_before_a_cut_off_still_counts(crash, reason):
+    out, _, rec, _ = _run(Spender(crash), Limits(wall_seconds=0.2), prices=PRICES)
+    assert out.reason == reason
+    assert out.usage.input_tokens == 2000 and out.cost_usd == pytest.approx(0.006)
+    assert [e["turn"] for e in rec.entries if e["type"] == "usage"] == [1, 2]
+    assert any("usage up to the cut-off" in e.get("text", "") for e in rec.entries)
+
+
+def test_failing_usage_report_is_noted_not_fatal():
+    out, _, rec, _ = _run(Spender(broken_report=True), Limits(wall_seconds=0.2))
+    assert out.reason == "timeout" and out.usage.input_tokens == 0
+    assert any("usage_so_far failed" in e.get("text", "") for e in rec.entries)
+
+
+def test_default_adapter_reports_no_partial_usage():
+    out, *_ = _run(Sleeper(), Limits(wall_seconds=0.2))
+    assert out.usage.input_tokens == 0 and out.cost_usd is None
