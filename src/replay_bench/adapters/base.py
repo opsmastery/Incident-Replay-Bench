@@ -164,16 +164,13 @@ class Prices:
         p = self.models.get(usage.model or "")
         if p is None:
             return None
-        return round(
-            (
-                usage.input_tokens * p.input_per_mtok
-                + usage.output_tokens * p.output_per_mtok
-                + usage.cache_read_tokens * p.cache_read_per_mtok
-                + usage.cache_write_tokens * p.cache_write_per_mtok
-            )
-            / 1_000_000,
-            6,
-        )
+        # Unrounded: callers sum turns first and round once, so many cheap turns add up.
+        return (
+            usage.input_tokens * p.input_per_mtok
+            + usage.output_tokens * p.output_per_mtok
+            + usage.cache_read_tokens * p.cache_read_per_mtok
+            + usage.cache_write_tokens * p.cache_write_per_mtok
+        ) / 1_000_000
 
 
 @dataclass

@@ -14,6 +14,12 @@ PR: <link>
 
 ---
 
+## 2026-11-28 · Backlog · Sum cost before rounding
+Plan: `Prices.cost` rounded each turn to 6 decimals and the runner summed the rounded values, so many cheap turns (cache reads) undercounted. Return unrounded costs, sum, round once.
+Result: `Prices.cost` is unrounded; the runner rounds the total to 6 places and each transcript `usage` entry to 9 (display only; `efficiency` sums those and rounds to 6, so drift stays below a nano-dollar per turn). 1 new test (100 one-token cache reads cost 3e-5, not 0), which fails without the fix.
+Left / follow-ups: none.
+PR: (this PR)
+
 ## 2026-11-28 · IRB-304 · Generic MCP-client adapter
 Plan: `adapters/command.py`: serve the run's in-process MCP server over Streamable HTTP on an ephemeral localhost port (uvicorn/starlette, already dependencies of `mcp`), start the agent command with `{mcp_url}`/`{prompt_file}`/`{output_file}`/`{run_id}` placeholders and matching `IRB_*` env vars, read an optional JSON answer file (diagnosis, final text, usage), kill the process group on timeout or budget. Built-in name `mcp-command`. Tests with real subprocess agents.
 Result: as planned. Minimal environment (PATH, HOME, locale, temp dir, `pass_env` names), empty scratch cwd; the card records the command and `pass_env` names, never values. 14 new tests: an agent using the tools over HTTP, an answer file with usage and a clean environment, timeout kills the process, non-zero exit, missing binary, bad answer file, config validation, card contents, `bench run --agent mcp-command`.

@@ -337,3 +337,12 @@ def test_failing_usage_report_is_noted_not_fatal():
 def test_default_adapter_reports_no_partial_usage():
     out, *_ = _run(Sleeper(), Limits(wall_seconds=0.2))
     assert out.usage.input_tokens == 0 and out.cost_usd is None
+
+
+def test_cheap_turns_are_summed_before_rounding():
+    # 0.3 USD per million cache-read tokens: one token is 3e-7, which rounds to 0 at 6 places.
+    usage = [Usage(model="m1", cache_read_tokens=1, turn=i) for i in range(1, 101)]
+    out, _, rec, _ = _run(Scripted(usage=usage), prices=PRICES)
+    assert out.cost_usd == pytest.approx(3e-5)
+    entries = [e for e in rec.entries if e["type"] == "usage"]
+    assert entries[0]["cost_usd"] == pytest.approx(3e-7)
