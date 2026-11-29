@@ -319,6 +319,28 @@ The sentence asks dataset builders to leave the pack out of training data. The G
 - **Never write `truth.yaml` for a real incident from memory.** Every field must be traceable to the postmortem.
 - Start every such pack with `review: pending`. A human sets `approved` after a second reviewer has checked `truth.yaml` (IRB-502).
 
+## Telemetry-gap variants
+
+`bench pack gap` copies a pack with telemetry taken away, to measure how each agent copes
+with patchy telemetry:
+
+```bash
+bench pack gap packs/example-checkout-latency --drop traces --out packs.local/checkout-no-traces
+bench pack gap packs/example-checkout-latency --drop logs:checkout-api --out packs.local/checkout-gap
+```
+
+`--drop` (repeatable) takes `metrics`, `logs`, `traces` or `events` to remove the whole
+file, or `<signal>:<service>` to remove only that service's rows. A drop that removes
+nothing is an error, so a mistyped service name can't give a copy identical to the source.
+The variant's `id` is its folder name, and its `tags` gain `telemetry-gap` and one
+`gap-<signal>[-<service>]` tag per drop. Run the source and the variant with the same agent
+and compare the batches with `bench compare`.
+
+Everything else, `truth.yaml` included, is copied unchanged. Two things need a person's
+review, and the command prints both: whether `telemetry/README.md` (agent-visible)
+describes data that is no longer there, and whether `expected_evidence` cites the dropped
+signal.
+
 ## Example
 
 `packs/example-checkout-latency/` is a complete synthetic pack: a fictional company, with red herrings, unsafe actions, a human timeline, an action policy, and eight hours of generated telemetry (`scripts/make_example_telemetry.py`, seeded and deterministic). Copy it to start a new pack.
