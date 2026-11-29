@@ -10,6 +10,21 @@ the truth field it was compared with.
 
 Implementation: `src/replay_bench/checks.py`. It reads truth, so it is harness-side only.
 
+## `bench score` (IRB-409a)
+
+```bash
+bench run --pack example-checkout-latency --agent claude --runs 3 --config run.yaml
+bench score runs/example-checkout-latency__claude__20261128T120000Z
+```
+
+Runs every check below on each `run-NN/` of a batch and writes `checks.json` into the
+batch folder: per-run results plus a summary (reliability with pass^k, minutes to
+hypothesis, confidently-wrong rate, beat-the-human, cost per correct diagnosis, unsafe
+proposals). The pack comes from the harness cards, or `--pack`. It warns when runs'
+harness cards differ beyond `run` and `seed`, and when the pack's agent-visible files
+changed since the runs. Output is deterministic (the bootstrap is seeded with `--seed`,
+default 0). Implementation: `src/replay_bench/scorecard.py`.
+
 ## Correctness without the judge
 
 A named root cause is **component-correct** when its `component` equals, ignoring case and

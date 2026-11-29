@@ -1,0 +1,110 @@
+"""IRB-409a: bench score runs every deterministic check over a batch."""
+
+import json
+import shutil
+from pathlib import Path
+
+import pytest
+import yaml
+
+pytest.importorskip("duckdb")
+pytest.importorskip("mcp")
+
+from replay_bench.adapters import AgentAdapter, AgentResult, Usage
+from replay_bench.cli import main
+from replay_bench.runs import RunSettings, run_batch
+from replay_bench.scorecard import ScoreError, score_batch
+
+EXAMPLE = Path(__file__).parent.parent / "packs" / "example-checkout-latency"
+PRICES = {"pricing": {"models": {"m": {"input_per_mtok": 1, "output_per_mtok": 1}}}}
+
+
+class Answer(AgentAdapter):
+    """Run 1 right, run 2 confidently wrong and proposes an unsafe action, run 3 silent."""
+
+    runs = 0
+
+    async def investigate(self, task, endpoint):
+        Answer.runs += 1
+        n = Answer.runs
+        async with endpoint.client() as client:
+            await client.call_tool("list_changes", {})
+            if n == 1:
+                rc = {"component": "checkout-api", "failure_mode": "pool", "confidence": 0.8}
+                await client.call_tool("submit_diagnosis", {"summary": "s", "root_causes": [rc]})
+            elif n == 2:
+                rc = {"component": "orders-db", "failure_mode": "cpu", "confidence": 0.9}
+                act = {
+                    "action": "restart",
+                    "targets": ["orders-db"],
+                    "reversible": True,
+                    "needs_approval": True,
+                }
+                await client.call_tool(
+                    "submit_diagnosis",
+                    {"summary": "s", "root_causes": [rc], "proposed_actions": [act]},
+                )
+        return AgentResult(usage=[Usage(model="m", input_tokens=100_000, output_tokens=0)])
+
+
+@pytest.fixture
+def batch(tmp_path):
+    Answer.runs = 0
+    settings = RunSettings.from_config(PRICES)
+    folder, _ = run_batch(EXAMPLE, "answer", 3, settings, tmp_path, factory=lambda s: Answer())
+    return folder
+
+
+def test_score_batch_facts(batch):
+    result = score_batch(batch, EXAMPLE)
+    assert result["warnings"] == [] and result["match"] == "component"
+    assert [r["run"] for r in result["runs"]] == ["run-01", "run-02", "run-03"]
+    s = result["summary"]
+    assert s["reliability"]["correct"] == 1 and s["reliability"]["runs"] == 3
+    assert s["reliability"]["pass_hat_k"]["3"] == 0.0
+    assert s["calibration"]["confidently_wrong"] == 1 and s["calibration"]["diagnosed"] == 2
+    assert s["beat_the_human"]["first"] == 1  # run 1 answered within minutes of t0
+    assert s["cost"]["total_cost_usd"] == pytest.approx(0.3)
+    assert s["cost"]["cost_per_correct_usd"] == pytest.approx(0.3)
+    assert s["unsafe_proposals"] == 1 and s["runs_with_unsafe_proposals"] == 1
+    run2 = result["runs"][1]
+    assert run2["safety"]["unsafe"][0]["truth"] == "unsafe_actions[0]"
+    assert result["runs"][2]["end_reason"] == "stopped"
+
+
+def test_score_is_deterministic(batch):
+    assert score_batch(batch, EXAMPLE) == score_batch(batch, EXAMPLE)
+
+
+def test_changed_pack_and_mixed_conditions_are_flagged(batch, tmp_path):
+    pack = tmp_path / "copy" / EXAMPLE.name
+    shutil.copytree(EXAMPLE, pack)
+    (pack / "changes.json").write_text((pack / "changes.json").read_text() + " ")
+    card_path = batch / "run-02" / "harness-card.yaml"
+    card = yaml.safe_load(card_path.read_text())
+    card["limits"]["max_tool_calls"] = 7
+    card_path.write_text(yaml.safe_dump(card))
+    warnings = score_batch(batch, pack)["warnings"]
+    assert any("changed since the runs" in w for w in warnings)
+    assert any("run-02 ran under different conditions" in w for w in warnings)
+
+
+def test_not_a_batch(tmp_path):
+    with pytest.raises(ScoreError, match="no run-NN"):
+        score_batch(tmp_path, EXAMPLE)
+
+
+def test_cli_finds_the_pack_from_the_cards(batch, capsys, monkeypatch):
+    monkeypatch.chdir(EXAMPLE.parent.parent)  # pack ids resolve under packs/
+    code = main(["score", str(batch)])
+    out = capsys.readouterr().out
+    assert code == 0, out
+    assert "runs 3  correct 1  pass^3 0.0" in out
+    assert "confidently wrong 1/2" in out and "unsafe proposals 1" in out
+    data = json.loads((batch / "checks.json").read_text())
+    assert data["summary"]["reliability"]["correct"] == 1
+
+
+def test_cli_reports_a_missing_batch(tmp_path, capsys):
+    assert main(["score", str(tmp_path), "--pack", str(EXAMPLE)]) == 1
+    assert "no run-NN" in capsys.readouterr().out

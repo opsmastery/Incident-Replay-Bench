@@ -14,6 +14,12 @@ PR: <link>
 
 ---
 
+## 2026-11-28 · IRB-409a · `bench score`
+Plan: `scorecard.py` with `score_batch()` (every check per run, summaries via scoring.py, warnings for mixed harness cards and a changed pack) and `bench score <batch> [--pack] [--seed]` writing `checks.json`; tests over a real 3-run batch.
+Result: as planned. Facts only; the pack is found from the harness cards. Split out of IRB-409, which keeps the JSON schema, HTML report and points.
+Left / follow-ups: IRB-409 (schema, HTML, comparing agents, rubric points once the judge and safety point values exist).
+PR: feat/IRB-409a-bench-score
+
 ## 2026-11-28 · IRB-306 + IRB-307 · Harness card and run layout
 Plan: `harness_card.py` (card per run: harness versions, pack fingerprint without truth, adapter describe(), offered tools with a schema hash, limits, latency, approvals, pricing, run, seed); `run_once` writes it before the run starts; tests. IRB-307's layout only lacked the card, so both land together.
 Result: `run-NN/harness-card.yaml` beside transcript.jsonl, diagnosis.json and outcome.json. Cards differ only in run and seed (and the derived latency seed); no wall time. The pack hash skips truth.yaml by name, keeping `bench run` truth-free.
