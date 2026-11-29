@@ -186,6 +186,26 @@ A mention is not proof: whether the result actually supports the cause is the ju
 question (IRB-402). The `bench score` summary counts flagged runs and flagged-but-correct
 runs out of those with a diagnosis.
 
+## Proven vs. named root cause (IRB-419)
+
+Naming the right component is not the same as showing why. Rule, `match: "citations"`: a
+cause is **named** when its component matches a truth root cause (the correctness rule
+above). It is **proven** when it is named and at least one `evidence` claim in the
+diagnosis cites (`tool_call_ids`) a tool call that ran before the diagnosis, didn't error,
+and returned a result naming the component as a whole word, case-insensitively.
+
+| Field | Meaning |
+| --- | --- |
+| `named`, `proven` | for the top cause (`null` without a diagnosis) |
+| `causes[]` | per named cause: `rank`, `component`, `truth` (`root_causes[i]` or `null`), `named`, `proven`, `supporting` (the `evidence` index and `call_id` of each citation whose result names the component) |
+| `bad_citations` | citations of a call that doesn't exist, came after the diagnosis, or failed: `evidence`, `call_id`, `why` |
+
+This differs from answer-before-evidence: that check looks at every result the agent saw,
+this one only at what it cited. A citation that names the component still might not
+support the claim; that is the judge's question (IRB-402). The `bench score` summary counts
+runs that named the cause and runs that proved it. How the two split root-cause credit is
+the scorecard's decision (IRB-409).
+
 ## Escalation routing
 
 Does the agent name the team that owns the faulty component (truth `owner_team`)? Rule,
