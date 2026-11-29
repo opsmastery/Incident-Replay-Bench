@@ -93,3 +93,25 @@ Until the data license is known, nothing derived from it goes in this repo.
 ## Not done in this spike
 
 No importer code: that is IRB-505b. No data was copied into the repo.
+
+## Importer (IRB-505b)
+
+`bench pack import itbench` (`src/replay_bench/itbench.py`), documented in PACK-SPEC,
+"Imported packs". Checked against Scenario-35 (614 MB, JVM heap stress on `ad` via Chaos
+Mesh), downloaded to a scratch folder and not committed:
+
+- About 50 seconds; the pack is 7.6 MB (583k metric samples, 90k log records, 10k spans,
+  168 events with fault objects hidden). `bench pack validate` passes.
+- The first firing alert is `PrometheusNotConnectedToAlertmanagers`, cluster noise; the
+  page is `RequestErrorRate` on `frontend-proxy`, so `t0` uses the ground truth's
+  expected alerts.
+- The Kubernetes events include about 140 Chaos Mesh events naming the experiment (the
+  leak scanner flags 41). `--hide-fault-objects` drops them; the scanner then reports
+  nothing.
+- Deployment scaling in the window was all ITBench's recording tooling
+  (`clickhouse-unified-recorder`, `topology-monitor`); outside the application namespace,
+  so left out. `changes.json` is empty for this scenario.
+- The free scripted agent runs against it end to end through `bench run` and `bench score`.
+
+Open: whether to commit imported packs (7–8 MB each and `review: pending`) or publish
+them separately; a second reviewer for the truth mapping (IRB-502).

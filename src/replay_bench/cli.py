@@ -262,6 +262,36 @@ def _cmd_pack_stale_runbook(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_pack_import(args: argparse.Namespace) -> int:
+    from .itbench import ImportError_, import_scenario
+    from .pack import validate_pack
+
+    try:
+        report = import_scenario(
+            args.scenario,
+            args.out,
+            snapshot=args.snapshot,
+            hide_fault_objects=args.hide_fault_objects,
+        )
+    except (ImportError_, OSError, ValueError) as e:
+        print(f"FAIL  {e}")
+        return 1
+    print(f"OK    t0 {report.t0.isoformat().replace('+00:00', 'Z')}")
+    for table, n in report.rows.items():
+        print(f"OK    {table}: {n}")
+    if args.hide_fault_objects:
+        print(f"OK    fault-injector events hidden: {report.hidden_events}")
+    for note in report.review:
+        print(f"NOTE  {note}")
+    problems = validate_pack(args.out)
+    for p in problems:
+        print(f"FAIL  {p}")
+    if problems:
+        return 1
+    print(f"OK    wrote {args.out} (valid; review: pending). Run bench pack validate for leaks.")
+    return 0
+
+
 def _cmd_pack_scrub(args: argparse.Namespace) -> int:
     import os
 
@@ -747,6 +777,29 @@ def build_parser() -> argparse.ArgumentParser:
         "--herring", required=True, help="what the runbook points at, naming an identifier"
     )
     st.set_defaults(func=_cmd_pack_stale_runbook)
+    ip = pack_sub.add_parser(
+        "import",
+        help="convert a scenario from another benchmark into a pack (itbench)",
+        description="Converts one ITBench-Lite SRE scenario folder (downloaded from Hugging "
+        "Face ibm-research/ITBench-Lite, Apache 2.0) into a pack: alerts, metrics, logs, "
+        "traces and Kubernetes events, truth derived from ground_truth.yaml, "
+        "telemetry_provenance: imported, review: pending. See docs/IMPORTERS-SPIKE.md.",
+    )
+    ip.add_argument("source", choices=["itbench"], help="the dataset the scenario comes from")
+    ip.add_argument("scenario", help="scenario folder, e.g. .../Scenario-35")
+    ip.add_argument("--out", required=True, help="new pack folder (kebab-case name)")
+    ip.add_argument(
+        "--snapshot",
+        default=None,
+        help="ITBench snapshot folder name, for the source URL (default: v0.2-B96DF826-...)",
+    )
+    ip.add_argument(
+        "--hide-fault-objects",
+        action="store_true",
+        help="drop Kubernetes events about the fault injector (Chaos Mesh objects), which "
+        "otherwise name the experiment outright",
+    )
+    ip.set_defaults(func=_cmd_pack_import)
     sb = pack_sub.add_parser(
         "scrub",
         help="copy a pack with hosts, IPs, emails and tokens replaced by stable pseudonyms",
