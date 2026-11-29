@@ -9,6 +9,7 @@ Output, one folder per batch::
 
     <out>/<batch-id>/
       run-01/
+        harness-card.yaml  the conditions of the run: versions, pack, agent, tools, limits (IRB-306)
         transcript.jsonl   every tool call, usage, how the run ended (IRB-204)
         diagnosis.json     the accepted submit_diagnosis arguments, if any
         outcome.json       RunOutcome: reason, budgets, usage, cost
@@ -169,6 +170,16 @@ def _write_json(path: Path, data: Any) -> None:
     path.write_text(text + "\n", encoding="utf-8")
 
 
+def _latency_dict(model: LatencyModel) -> dict[str, Any]:
+    return {
+        "scale": model.scale,
+        "jitter": model.jitter,
+        "seed": model.seed,
+        "tools": {name: vars(t) for name, t in sorted(model.tools.items())},
+        "default": vars(model.default),
+    }
+
+
 async def run_once(
     pack: Pack,
     adapter: AgentAdapter,
@@ -176,21 +187,31 @@ async def run_once(
     folder: Path,
     run_id: str,
     seed: int,
+    run: int = 1,
 ) -> RunOutcome:
-    """One run in a fresh world; writes transcript, diagnosis and outcome into ``folder``."""
+    """One run in a fresh world; writes the harness card, transcript, diagnosis and
+    outcome into ``folder``. The card is written first, so it exists even if the run
+    crashes."""
+    from .harness_card import build_card, list_offered_tools, write_card
     from .mcp_server import INSTRUCTIONS, build_server
 
     folder.mkdir(parents=True, exist_ok=False)
+    latency = settings.latency_for(seed)
     world = IncidentWorld.open(
         pack,
         start_offset_minutes=settings.start_offset_minutes,
-        latency=settings.latency_for(seed),
+        latency=latency,
         approvals=settings.approvals,
     )
     try:
+        endpoint = McpEndpoint(server=build_server(world))
+        tools = await list_offered_tools(endpoint)
+        card = build_card(
+            pack, adapter.describe(), tools, settings, run, seed, _latency_dict(latency)
+        )
+        write_card(folder, card)
         with TranscriptRecorder(folder / "transcript.jsonl") as recorder:
             recorder.attach(world, __version__)
-            endpoint = McpEndpoint(server=build_server(world))
             task = make_task(world, run_id, settings.limits, seed=seed, instructions=INSTRUCTIONS)
             outcome = await run_adapter(adapter, world, endpoint, task, recorder, settings.prices)
         if world.diagnosis is not None:
@@ -225,7 +246,7 @@ def run_batch(
         run_folder = folder / f"run-{i:02d}"
         adapter = factory(settings.agent)
         outcome = asyncio.run(
-            run_once(pack, adapter, settings, run_folder, f"{folder.name}/run-{i:02d}", seed)
+            run_once(pack, adapter, settings, run_folder, f"{folder.name}/run-{i:02d}", seed, i)
         )
         record = RunRecord(i, seed, run_folder, outcome)
         records.append(record)

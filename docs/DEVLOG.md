@@ -14,6 +14,12 @@ PR: <link>
 
 ---
 
+## 2026-11-28 · IRB-306 + IRB-307 · Harness card and run layout
+Plan: `harness_card.py` (card per run: harness versions, pack fingerprint without truth, adapter describe(), offered tools with a schema hash, limits, latency, approvals, pricing, run, seed); `run_once` writes it before the run starts; tests. IRB-307's layout only lacked the card, so both land together.
+Result: `run-NN/harness-card.yaml` beside transcript.jsonl, diagnosis.json and outcome.json. Cards differ only in run and seed (and the derived latency seed); no wall time. The pack hash skips truth.yaml by name, keeping `bench run` truth-free.
+Left / follow-ups: the scorecard (IRB-409) should refuse to compare runs whose cards differ beyond run and seed, or flag it.
+PR: feat/IRB-306-harness-card
+
 ## 2026-11-28 · IRB-406 · Reliability across runs
 Plan: `bootstrap_ci` (seeded percentile bootstrap), `summarize` (mean, stdev, range, interval; skips None), `reliability` (rate, interval, pass@k and pass^k for every k) in scoring.py; tests; CHECKS.md.
 Result: as planned. Deterministic for a given seed; fewer than two values gives no interval.
