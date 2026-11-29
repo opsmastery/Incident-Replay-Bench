@@ -72,7 +72,7 @@ Leave it out for faults that leave no trace in the change log.
 ## Injecting faults (IRB-603)
 
 `bench lab inject` breaks the lab on purpose. It **plans by default** and acts only with
-`--execute`. The seeding loop (IRB-605) calls the same code with the right timing.
+`--execute`. The seeding loop (`bench lab seed`, below) calls the same code with the right timing.
 
 ```bash
 bench lab inject lab/scenarios/example-payment-flag.yaml --config lab.yaml            # plan
@@ -133,4 +133,38 @@ Safety:
 
 The example scenario, `lab/scenarios/example-payment-flag.yaml`, is a format reference.
 Its OpenTelemetry Demo service names, flag and PromQL check haven't been verified against a
-running lab yet; IRB-605/606 do that.
+running lab yet; IRB-606 does that.
+
+## Seeding an incident (IRB-605)
+
+`bench lab seed` runs one seeding from start to finish. Without `--execute` it prints the
+timeline and changes nothing.
+
+```bash
+bench lab seed lab/scenarios/example-payment-flag.yaml                       # the plan
+bench lab seed lab/scenarios/example-payment-flag.yaml --config lab.yaml \
+  --capture-config capture.yaml --out packs.local/payment-seed-1 --execute
+```
+
+| Step | What happens |
+| --- | --- |
+| reset check | `symptom.check` is evaluated once. If it already holds, the lab isn't healthy: stop before touching anything |
+| baseline | wait `baseline_minutes`; each decoy with a negative `at_minutes` goes in at its time |
+| inject | the fault (as `bench lab inject`) |
+| manifestation check | evaluate the check every `--poll-seconds` (default 30) until it has held for `for_minutes`; that moment is the alert (`t0`). Decoys with `at_minutes >= 0` go in on schedule. No alert within `manifest_within_minutes` of the fault: **discard**, undo everything, write no pack |
+| settle | keep the fault in for `capture_after_minutes` after the alert |
+| capture | render the scenario's files into `--out` (a new folder), then capture telemetry (docs/CAPTURE.md) |
+| validate | `pack validate`; problems fail the seeding (the partial pack is left for inspection) |
+| undo | every action is undone, newest first, success or not; `--keep` leaves the fault in after a successful seeding |
+
+The check is a Prometheus instant query through the capture config's `prometheus_url`
+(same credentials). It holds when the result's largest value is above `above` and below
+`below`; an empty result (no errors yet, so the ratio has no value) doesn't hold. A
+symptom that stops holding resets the `for_minutes` count, as a Prometheus alert's `for`
+does.
+
+Every action and every check goes to the run record (default
+`runs/lab/<scenario>-<stamp>.jsonl`, where `bench mcp` looks), so `bench lab undo
+--from-record` can clean up after an interrupted seeding. A seeding takes about
+`baseline_minutes + time to alert + capture_after_minutes` (around 80 minutes for the
+example scenario); run it in a terminal that stays open.

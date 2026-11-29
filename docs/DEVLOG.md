@@ -14,6 +14,12 @@ PR: <link>
 
 ---
 
+## 2026-11-28 · IRB-605 · `bench lab seed`
+Plan: `lab/seed.py`: a `Seeder` that runs reset check (symptom must not hold), baseline wait with earlier decoys on time, fault injection, a manifestation loop polling `symptom.check` until it holds for `for_minutes` (discard and undo past `manifest_within_minutes`), settle for `capture_after_minutes`, render + capture into a new pack, validate, undo. Clock and sleep injectable; the PromQL check goes through the capture config's Prometheus. CLI `bench lab seed` plans by default.
+Result: as planned. Checks are recorded in the run record next to the actions (`FaultInjector.note`). `--keep` leaves the fault in. 18 new tests with a fake clock that moves only when the seeder sleeps (end to end with a real validate, symptom already present, no manifestation, a flapping symptom resetting the hold, keep, invalid pack, existing output, query failure, check semantics, Prometheus vector/scalar parsing, plan, CLI).
+Left / follow-ups: the operator MCP `seed_incident` is still the v0 back-to-back version; moving it onto `Seeder` needs a background job like `start_run` (backlog). Not run against a real lab yet (IRB-606 verifies the scenarios' PromQL there).
+PR: (this PR)
+
 ## 2026-11-28 · Backlog · Difficulty calibration
 Plan: in `compare_batches`, per pack, each agent's correct rate; flag packs where every agent (at least two) got all runs right or all wrong; print a note in `bench compare`.
 Result: as planned (`packs` in the comparison; also returned by the operator's `compare_runs`). 1 new test.

@@ -143,6 +143,12 @@ class FaultInjector:
         action = Action(kind, description, command=args, undo=undo, undo_of=undo_of)
         return self._do(action, lambda: self.runner(args)) or ""
 
+    def note(self, kind: str, description: str) -> Action:
+        """Record something observed (a symptom check, a wait) without acting."""
+        action = Action(kind, description, at=_iso(self.clock()), outcome="done")
+        self._record(action)
+        return action
+
     # -- safety -------------------------------------------------------------------------
 
     def container_for(self, service: str) -> str:

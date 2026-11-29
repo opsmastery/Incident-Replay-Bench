@@ -152,6 +152,71 @@ def _cmd_lab_undo(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_lab_seed(args: argparse.Namespace) -> int:
+    from datetime import datetime, timezone
+
+    from .lab.capture import CaptureConfig, CaptureError, Capturer
+    from .lab.config import LabConfig, LabConfigError
+    from .lab.injector import FaultInjector, LabError
+    from .lab.seed import Seeder, plan, prometheus_query
+    from .scenario import ScenarioError, load_scenario
+
+    try:
+        scenario = load_scenario(args.scenario)
+        if not args.execute:
+            for step in plan(scenario):
+                print(f"+{step.minutes:>6.1f} min  {step.what}")
+            print("(plan only: nothing changed; pass --execute to seed the lab)")
+            return 0
+        missing = [
+            f"--{n.replace('_', '-')}"
+            for n in ("config", "capture_config", "out")
+            if not getattr(args, n)
+        ]
+        if missing:
+            raise LabError(f"--execute needs {', '.join(missing)}")
+        lab = LabConfig.load(args.config)
+        capturer = Capturer(CaptureConfig.load(args.capture_config))
+        record = args.record or str(
+            Path("runs")
+            / "lab"
+            / f"{scenario.id}-{datetime.now(timezone.utc):%Y%m%dT%H%M%SZ}.jsonl"
+        )
+        inj = FaultInjector(lab, record_path=record)
+        seeder = Seeder(
+            scenario,
+            inj,
+            prometheus_query(capturer),
+            capturer,
+            args.out,
+            poll_seconds=args.poll_seconds,
+            keep=args.keep,
+        )
+    except (ScenarioError, LabConfigError, LabError, CaptureError, OSError) as e:
+        print(f"FAIL  {e}")
+        return 1
+    result = seeder.run()
+    for a in result.actions:
+        print(f"{a.outcome.upper():8}{a.description}")
+    if result.capture:
+        for w in result.capture["warnings"]:
+            print(f"WARN  {w}")
+        for n in result.capture["notes"]:
+            print(f"NOTE  {n}")
+    for p in result.problems:
+        print(f"FAIL  {p}")
+    print(f"record: {record}")
+    if not result.ok:
+        print(f"FAIL  stopped at {result.stage}: {result.error}")
+        if result.pack:
+            print(f"      partial pack left in {result.pack}; delete it before reseeding")
+        return 1
+    print(
+        f"OK    seeded {result.pack} (fault {result.fault_at:%H:%M:%S}, alert {result.alert_at:%H:%M:%S})"
+    )
+    return 0
+
+
 def _cmd_pack_scrub(args: argparse.Namespace) -> int:
     import os
 
@@ -587,6 +652,26 @@ def build_parser() -> argparse.ArgumentParser:
     li.add_argument("--execute", action="store_true", help="act on the lab (default: plan)")
     li.add_argument("--record", help="append every action to this JSONL run record")
     li.set_defaults(func=_cmd_lab_inject)
+    ls_ = lab_sub.add_parser(
+        "seed",
+        help="seed one incident: baseline, inject, manifestation check, capture, validate",
+        description="Plans by default (prints the timeline). With --execute: checks the "
+        "symptom is not already present, waits the baseline (applying earlier decoys), "
+        "injects the fault, polls the symptom check until it holds for for_minutes (else "
+        "discards and undoes), keeps the fault in for capture_after_minutes, captures and "
+        "validates a new pack, then undoes everything. Every action goes to the run record.",
+    )
+    ls_.add_argument("scenario")
+    ls_.add_argument("--config", help="lab config YAML (needed with --execute)")
+    ls_.add_argument("--capture-config", help="capture config YAML (needed with --execute)")
+    ls_.add_argument("--out", help="new pack folder (needed with --execute)")
+    ls_.add_argument("--execute", action="store_true", help="act on the lab (default: plan)")
+    ls_.add_argument(
+        "--record", help="run record (default runs/lab/<id>-<stamp>.jsonl, where bench mcp looks)"
+    )
+    ls_.add_argument("--poll-seconds", type=float, default=30, help="symptom check interval")
+    ls_.add_argument("--keep", action="store_true", help="leave the fault in after capture")
+    ls_.set_defaults(func=_cmd_lab_seed)
     lu = lab_sub.add_parser("undo", help="undo the completed actions in a run record")
     lu.add_argument("--config", required=True)
     lu.add_argument("--from-record", required=True, help="run record to undo")
