@@ -1,0 +1,14 @@
+[
+  {
+    "timestamp": "2025-09-03T08:40:00Z",
+    "type": "config",
+    "service": "storefront",
+    "description": "Enable image CDN for product pages"
+  },
+  {
+    "timestamp": "2025-09-03T10:02:00Z",
+    "type": "deploy",
+    "service": "inventory-svc",
+    "description": "inventory-svc v4.2.0: new stock cache layout"
+  }
+]

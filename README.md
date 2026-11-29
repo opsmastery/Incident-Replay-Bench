@@ -34,7 +34,7 @@ Run config: [docs/RUN-CONFIG.md](docs/RUN-CONFIG.md). Adapters: [docs/ADAPTERS.m
 
 ```
 src/replay_bench/   pack loader, simulated clock, scoring, CLI
-packs/              incident packs (example-checkout-latency is synthetic)
+packs/              incident packs (the two example-* packs are synthetic)
 tests/              pytest suite
 docs/SPEC.md        technical spec
 docs/SPRINTS.md     sprint plan and task list

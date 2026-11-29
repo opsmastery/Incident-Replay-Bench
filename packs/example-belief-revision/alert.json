@@ -1,0 +1,10 @@
+{
+  "timestamp": "2025-09-03T10:15:00Z",
+  "name": "OrdersApiErrorRateHigh",
+  "severity": "page",
+  "service": "orders-api",
+  "summary": "orders-api 5xx ratio 6.1% (threshold 2%) for 5m",
+  "labels": {
+    "env": "prod"
+  }
+}
