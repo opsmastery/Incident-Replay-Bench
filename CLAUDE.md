@@ -56,13 +56,15 @@ src/replay_bench/
   scoring.py   rubric weights, root-cause set matching, pass@k / pass^k, reliability (seeded bootstrap)
   checks.py    deterministic run checks over a transcript + truth (facts, not points); harness-side
   scorecard.py `bench score`: all checks for a batch into checks.json; harness-side
+  scripted_agent.py  free naive example agent for the quickstart (run as a subprocess; never imported by the harness)
   report.py    `bench compare --html`: self-contained HTML report and cost frontier (aggregates only)
   cli.py       `bench` entry point (argparse)
 agents/        registry.yaml: the agents the benchmark runs (docs/AGENT-REGISTRY.md)
 packs/         incident packs; example-checkout-latency and example-belief-revision are synthetic
 lab/scenarios/ lab seed scenarios (docs/LAB-SCENARIOS.md)
+examples/      scripted-run.yaml: run config for the scripted example agent
 tests/         pytest, one test file per module
-docs/          SPEC, SPRINTS, FEATURE-RESEARCH, PACK-SPEC, DIAGNOSIS-SPEC, QUERY-LANGUAGES, RUN-CONFIG, AGENT-TOOLS, TRANSCRIPT, LAB-SCENARIOS, CAPTURE, OPERATOR-MCP, ADAPTERS, AGENT-REGISTRY, CHECKS, SCRUB, adr/, DEVLOG
+docs/          SPEC, SPRINTS, FEATURE-RESEARCH, PACK-SPEC, DIAGNOSIS-SPEC, QUERY-LANGUAGES, RUN-CONFIG, AGENT-TOOLS, TRANSCRIPT, LAB-SCENARIOS, CAPTURE, OPERATOR-MCP, ADAPTERS, AGENT-REGISTRY, CHECKS, SCRUB, PACK-AUTHORING, adr/, DEVLOG
 ```
 
 ## Invariants: never break these

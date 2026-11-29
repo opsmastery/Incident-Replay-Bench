@@ -14,6 +14,12 @@ PR: <link>
 
 ---
 
+## 2026-11-29 · IRB-507 · README quickstart, CONTRIBUTING, pack-authoring guide
+Plan: a quickstart that runs end to end with no API key, CONTRIBUTING.md (setup, the invariants, how to change things, packs and adapters), docs/PACK-AUTHORING.md (source, story, files, telemetry, truth, leak review, trying it, variants, checklist).
+Result: as planned. The free path needed an agent, so `replay_bench/scripted_agent.py` is a naive baseline (blames the most recent change on a service the page names) run through `mcp-command` with `examples/scripted-run.yaml`; it reports zero-token usage priced at 0 so cost is a known $0. It runs as `python -m` because command agents start in an empty scratch folder. Checked by hand: right on example-checkout-latency, fooled by the herring on example-belief-revision; tests do the same through `bench run` and `bench score`.
+Left / follow-ups: none.
+PR: (this PR)
+
 ## 2026-11-29 · IRB-409 (partial) · checks.json schema
 Plan: a shipped JSON Schema for `checks.json` (`schemas/checks.schema.json`, `schema("checks")`): required top-level fields with no extras, every summary section and per-run check required, typed reliability/cost counts; each check's internals left open so checks can grow. Tests: a scored batch (in memory and as written) validates, a missing section or an extra top-level field fails, and the schema's lists match `check_run` and the summary.
 Result: as planned; every shipped schema is now checked as valid Draft 2020-12.
