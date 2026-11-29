@@ -152,6 +152,44 @@ def _cmd_lab_undo(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_pack_scrub(args: argparse.Namespace) -> int:
+    import os
+
+    import yaml
+
+    from .scrub import Scrubber, ScrubError, scrub_pack
+
+    salt = os.environ.get(args.salt_env, "")
+    if not salt:
+        print(f"FAIL  set {args.salt_env} to a secret of at least 16 characters (keep it)")
+        return 1
+    try:
+        replace = {}
+        if args.replace:
+            replace = yaml.safe_load(Path(args.replace).read_text(encoding="utf-8")) or {}
+            if not isinstance(replace, dict) or not all(
+                isinstance(k, str) and isinstance(v, str) for k, v in replace.items()
+            ):
+                raise ScrubError(f"{args.replace}: must map strings to strings")
+        scrubber = Scrubber(salt.encode(), tuple(args.domain), replace)
+        report = scrub_pack(args.path, args.out, scrubber)
+    except (ScrubError, OSError, yaml.YAMLError) as e:
+        print(f"FAIL  {e}")
+        return 1
+    total = sum(report.counts.values())
+    kinds = ", ".join(f"{n} {k}" for k, n in sorted(report.counts.items())) or "nothing"
+    print(f"OK    wrote {args.out}: {total} replacements ({kinds})")
+    for name, n in sorted(report.files.items()):
+        print(f"      {name}: {n}")
+    for name in report.skipped:
+        print(f"NOTE  copied without scrubbing: {name} (check it by hand)")
+    pack_id = (yaml.safe_load((Path(args.out) / "manifest.yaml").read_text()) or {}).get("id")
+    if pack_id and Path(args.out).name != pack_id:
+        print(f"NOTE  the folder name must equal the pack id ({pack_id}) for validation")
+    print(f"NOTE  next: bench pack validate {args.out}, then read the result before publishing")
+    return 0
+
+
 def _cmd_pack_capture(args: argparse.Namespace) -> int:
     from .lab.capture import CaptureConfig, CaptureError, Capturer, capture_pack
 
@@ -478,6 +516,29 @@ def build_parser() -> argparse.ArgumentParser:
     cp.add_argument("path", help="pack folder with a manifest (e.g. from lab scenario render)")
     cp.add_argument("--config", required=True, help="capture config YAML (docs/CAPTURE.md)")
     cp.set_defaults(func=_cmd_pack_capture)
+    sb = pack_sub.add_parser(
+        "scrub",
+        help="copy a pack with hosts, IPs, emails and tokens replaced by stable pseudonyms",
+        description="Writes a scrubbed copy of a pack (truth.yaml included) to a new folder. "
+        "Pseudonyms are HMAC-SHA256 of each value with a secret salt from an environment "
+        "variable, so the same value maps to the same pseudonym everywhere. Never modifies "
+        "the source. See docs/SCRUB.md.",
+    )
+    sb.add_argument("path", help="pack folder to scrub")
+    sb.add_argument("--out", required=True, help="new folder for the scrubbed pack")
+    sb.add_argument(
+        "--domain",
+        action="append",
+        default=[],
+        help="replace hostnames under this domain (repeatable), e.g. corp.example",
+    )
+    sb.add_argument("--replace", help="YAML mapping of literal strings to replace first")
+    sb.add_argument(
+        "--salt-env",
+        default="IRB_SCRUB_SALT",
+        help="environment variable holding the salt (default IRB_SCRUB_SALT)",
+    )
+    sb.set_defaults(func=_cmd_pack_scrub)
     c = pack_sub.add_parser(
         "canary",
         help="add a leak-detection canary to manifest.yaml and truth.yaml",

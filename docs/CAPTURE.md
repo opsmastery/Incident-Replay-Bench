@@ -67,7 +67,7 @@ They are never written to the pack or printed.
 Existing telemetry files are never overwritten: capture into a fresh pack folder.
 
 Captured data can hold sensitive values (hostnames, user ids in logs). Scrub before
-publishing a pack (ADR 0005). The leak scanner in `bench pack validate` also runs on
+publishing a pack (ADR 0005) with `bench pack scrub` (docs/SCRUB.md). The leak scanner in `bench pack validate` also runs on
 captured logs.
 
 The Prometheus, Loki, Tempo and Grafana APIs are used as documented, but capture has only
