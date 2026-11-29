@@ -98,7 +98,7 @@ Goal: one command runs several agents, several times, under identical conditions
 
 Lab track:
 
-- [ ] IRB-605 `bench lab seed --scenario <id>`: reset → baseline → inject → wait → **manifestation check** (expected symptom visible in captured data, else discard) → capture → `pack validate`; run record of every action (1d)
+- [x] IRB-605 `bench lab seed --scenario <id>`: reset → baseline → inject → wait → **manifestation check** (expected symptom visible in captured data, else discard) → capture → `pack validate`; run record of every action (1d)
 - [ ] IRB-606 Five lab scenarios on the OTel Demo (e.g. payment errors after a config change, consumer lag from a throttled consumer, memory leak, DB lock contention, CPU limit), each with decoys (1.5d)
 
 ## S4: Scoring engine and scorecards (Feb 1 – Feb 12)
@@ -179,3 +179,4 @@ Ranked; see `FEATURE-RESEARCH.md` for the evidence behind each.
 - [ ] Hybrid and legacy packs (PATROL, SCOM, SNMP) to tie in with Legacy Bridge
 - [ ] Hosted runner and vendor CI integration
 - [ ] Container image and air-gapped bundle
+- [ ] Operator MCP `seed_incident` on the IRB-605 `Seeder`, as a background job like `start_run` (status, discard reason, pack)

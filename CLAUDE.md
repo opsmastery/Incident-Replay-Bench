@@ -44,7 +44,7 @@ src/replay_bench/
   leaks.py        leak scanner for `bench pack validate` (reads truth: harness-side only)
   scrub.py        `bench pack scrub`: salted, stable pseudonyms for hosts, IPs, emails, secrets (operator-side)
   scenario.py     lab seed scenarios: validate, render truth/changes/alert/manifest
-  lab/            operator-side lab tooling (never imported by bench serve): config, injector, capture
+  lab/            operator-side lab tooling (never imported by bench serve): config, injector, capture, seed
   adapters/       agent adapter interface, run_adapter() (timeout, budgets, usage, cost), claude.py baseline, command.py any MCP-capable agent as a subprocess
   runs.py         `bench run`: k runs per pack and agent, a fresh world each, runs/<batch>/run-NN/
   harness_card.py the conditions of one run (versions, pack and tool hashes, agent, limits); truth-free
