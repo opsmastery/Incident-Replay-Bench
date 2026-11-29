@@ -101,7 +101,11 @@ bench run --pack example-checkout-latency --agent claude --runs 3 --config run.y
 bench run --pack my-pack --agent mypkg.adapters:MyAgent --runs 5 --out runs/
 ```
 
-`--agent` is a built-in name (`claude`) or `package.module:Class` for any `AgentAdapter`.
+`--agent` is an agent id from the registry (`agents/registry.yaml`, or `--registry`; see
+docs/AGENT-REGISTRY.md), a built-in name (`claude`) or `package.module:Class` for any
+`AgentAdapter`. A registered agent's adapter comes from its entry; a pack outside the
+agent's `pack_tags` prints `N/A ... not applicable`, runs nothing and exits 0. An agent
+missing from the registry runs with a warning.
 An adapter class with a `config_type` gets `config_type.from_config(agent)`; otherwise it
 is called with the `agent` settings as keyword arguments. Agents that call a paid API spend
 money on every run.
@@ -128,6 +132,8 @@ Scores are comparable only between runs with the same conditions. The card recor
   adapter version (never secrets)
 - `tools`: names of the tools the agent was offered and a sha256 over their names,
   descriptions and input schemas, so a reworded tool description shows up
+- `registry`: the agent's registry entry (id, name, version, license, repo, adapter,
+  pack tags), or `null` for an unregistered agent
 - `limits`, `latency` (with the run's derived seed), `approvals`, `pricing`, `run`, `seed`
 
 Two cards that differ only in `run`, `seed` and `latency.seed` describe runs under the same

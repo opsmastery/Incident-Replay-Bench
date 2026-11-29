@@ -307,7 +307,8 @@ def _cmd_mcp(args: argparse.Namespace) -> int:
 
 def _cmd_run(args: argparse.Namespace) -> int:
     try:
-        from .runs import RunError, RunSettings, run_batch
+        from .registry import RegistryError, load_registry
+        from .runs import NotApplicable, RunError, RunSettings, run_batch
     except ImportError as e:
         print(
             f"FAIL  bench run needs the mcp and telemetry extras ({e.name} missing): "
@@ -323,6 +324,9 @@ def _cmd_run(args: argparse.Namespace) -> int:
             seed=args.seed,
         )
         pack_path = resolve_pack(args.pack)
+        registry = load_registry(args.registry)
+        if registry is not None and registry.get(args.agent) is None:
+            print(f"WARN  agent {args.agent!r} is not in {registry.path}; running unregistered")
 
         def report(rec) -> None:
             o = rec.outcome
@@ -333,9 +337,12 @@ def _cmd_run(args: argparse.Namespace) -> int:
             )
 
         folder, records = run_batch(
-            pack_path, args.agent, args.runs, settings, args.out, on_run=report
+            pack_path, args.agent, args.runs, settings, args.out, on_run=report, registry=registry
         )
-    except (RunError, PackError, ValueError, OSError) as e:
+    except NotApplicable as e:
+        print(f"N/A   {e}; nothing run")
+        return 0
+    except (RunError, RegistryError, PackError, ValueError, OSError) as e:
         print(f"FAIL  {e}")
         return 1
     done = sum(1 for r in records if r.outcome.reason == "diagnosis_submitted")
@@ -372,6 +379,22 @@ def _cmd_score(args: argparse.Namespace) -> int:
     abe = s["answer_before_evidence"]
     print(f"answered before evidence {abe['flagged']}/{abe['diagnosed']} diagnosed")
     print(f"OK    wrote {path} (component-level correctness until the judge lands)")
+    return 0
+
+
+def _cmd_agents(args: argparse.Namespace) -> int:
+    from .registry import DEFAULT_REGISTRY, RegistryError, load_registry
+
+    try:
+        registry = load_registry(args.registry or DEFAULT_REGISTRY)
+    except RegistryError as e:
+        print(f"FAIL  {e}")
+        return 1
+    assert registry is not None  # a path was given, so it loads or raises
+    for entry in registry.agents.values():
+        tags = ", ".join(entry.pack_tags) or "every pack"
+        print(f"{entry.id:<16} {entry.name} {entry.version}  {entry.license}  packs: {tags}")
+        print(f"{'':<16} {entry.repo}  adapter {entry.adapter}")
     return 0
 
 
@@ -503,7 +526,14 @@ def build_parser() -> argparse.ArgumentParser:
         "Agents that call a paid API (claude) spend money on every run.",
     )
     r.add_argument("--pack", required=True, help="pack directory or pack id under packs/")
-    r.add_argument("--agent", required=True, help="claude, or package.module:AdapterClass")
+    r.add_argument(
+        "--agent",
+        required=True,
+        help="an agent id from the registry, claude, or package.module:AdapterClass",
+    )
+    r.add_argument(
+        "--registry", help="agent registry YAML (default: agents/registry.yaml if present)"
+    )
     r.add_argument("--runs", type=int, default=3, help="number of runs (default 3)")
     r.add_argument("--seed", type=int, default=None, help="seed of run 1 (default: config, or 0)")
     r.add_argument("--config", help="run config YAML; see docs/RUN-CONFIG.md")
@@ -523,6 +553,10 @@ def build_parser() -> argparse.ArgumentParser:
     sc.add_argument("--pack", help="pack directory or id (default: from the harness cards)")
     sc.add_argument("--seed", type=int, default=0, help="bootstrap seed (default 0)")
     sc.set_defaults(func=_cmd_score)
+
+    ag = sub.add_parser("agents", help="list the agents in the registry and their pack tags")
+    ag.add_argument("--registry", help="agent registry YAML (default: agents/registry.yaml)")
+    ag.set_defaults(func=_cmd_agents)
     return parser
 
 

@@ -1,0 +1,12 @@
+# Agents under test (IRB-312). docs/AGENT-REGISTRY.md explains the fields.
+# `bench run --agent <id>` builds the adapter named here; packs an agent's pack_tags
+# don't cover are skipped as "not applicable", never scored as failures.
+registry_version: 1
+agents:
+  claude:
+    name: Claude baseline
+    version: "1"                # adapter version (ClaudeAdapter.version); the model is pinned in the run config
+    license: Apache-2.0 (adapter); the model is a paid API
+    repo: https://github.com/opsmastery/Incident-Replay-Bench
+    adapter: claude
+    pack_tags: []               # every pack

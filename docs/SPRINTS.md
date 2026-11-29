@@ -94,7 +94,7 @@ Goal: one command runs several agents, several times, under identical conditions
 - [ ] IRB-309 OpenSRE adapter (Tracer, Apache 2.0, LangGraph): configure its tool integrations against the agent MCP server; pin version (1d)
 - [ ] IRB-310 K8sGPT adapter for Kubernetes-tagged packs only: add an optional pack `k8s/` snapshot (resources, events, pod status) and a clock-gated read-only `get_k8s_state` tool; document in PACK-SPEC (1.5d)
 - [ ] IRB-311 General-purpose baselines through the generic MCP-client adapter (IRB-304): Claude Code and OpenHands, pinned versions and a fixed, published prompt (1d)
-- [ ] IRB-312 Agent registry `agents/registry.yaml`: name, version, license, repo, adapter, supported pack tags (e.g. K8sGPT = kubernetes only); harness cards and scorecards read from it; packs an agent doesn't support are reported as "not applicable", never as failures (0.5d)
+- [x] IRB-312 Agent registry `agents/registry.yaml`: name, version, license, repo, adapter, supported pack tags (e.g. K8sGPT = kubernetes only); harness cards and scorecards read from it; packs an agent doesn't support are reported as "not applicable", never as failures (0.5d)
 
 Lab track:
 

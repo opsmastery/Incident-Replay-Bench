@@ -47,6 +47,7 @@ src/replay_bench/
   adapters/       agent adapter interface, run_adapter() (timeout, budgets, usage, cost), claude.py baseline
   runs.py         `bench run`: k runs per pack and agent, a fresh world each, runs/<batch>/run-NN/
   harness_card.py the conditions of one run (versions, pack and tool hashes, agent, limits); truth-free
+  registry.py     agents/registry.yaml: agents under test, their pinned versions and supported pack tags
   operator.py     operator tools (packs, lab) in plain Python; truth-derived output redacted by default
   operator_mcp.py `bench mcp`: operator MCP server; never connect an agent under test to it
   clock.py     SimulatedClock: hides anything stamped after clock.now
@@ -54,10 +55,11 @@ src/replay_bench/
   checks.py    deterministic run checks over a transcript + truth (facts, not points); harness-side
   scorecard.py `bench score`: all checks for a batch into checks.json; harness-side
   cli.py       `bench` entry point (argparse)
+agents/        registry.yaml: the agents the benchmark runs (docs/AGENT-REGISTRY.md)
 packs/         incident packs; example-checkout-latency is synthetic
 lab/scenarios/ lab seed scenarios (docs/LAB-SCENARIOS.md)
 tests/         pytest, one test file per module
-docs/          SPEC, SPRINTS, FEATURE-RESEARCH, PACK-SPEC, DIAGNOSIS-SPEC, QUERY-LANGUAGES, RUN-CONFIG, AGENT-TOOLS, TRANSCRIPT, LAB-SCENARIOS, CAPTURE, OPERATOR-MCP, ADAPTERS, CHECKS, adr/, DEVLOG
+docs/          SPEC, SPRINTS, FEATURE-RESEARCH, PACK-SPEC, DIAGNOSIS-SPEC, QUERY-LANGUAGES, RUN-CONFIG, AGENT-TOOLS, TRANSCRIPT, LAB-SCENARIOS, CAPTURE, OPERATOR-MCP, ADAPTERS, AGENT-REGISTRY, CHECKS, adr/, DEVLOG
 ```
 
 ## Invariants: never break these

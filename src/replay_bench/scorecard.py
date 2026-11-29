@@ -90,6 +90,7 @@ def score_batch(batch: str | Path, pack_path: str | Path, seed: int = 0) -> dict
     folders = _run_folders(batch)
     truth = load_truth(pack_path)
     warnings: list[str] = []
+    agent = None
 
     cards = {f.name: _card(f) for f in folders}
     present = {name: c for name, c in cards.items() if c is not None}
@@ -101,6 +102,7 @@ def score_batch(batch: str | Path, pack_path: str | Path, seed: int = 0) -> dict
         for name, card in present.items():
             if _comparable(card) != _comparable(first):
                 warnings.append(f"{name} ran under different conditions than {first_name}")
+        agent = first.get("registry")
         pack_id = first.get("pack", {}).get("id")
         current = pack_fingerprint(pack_path)["sha256"]
         if first.get("pack", {}).get("sha256") not in (None, current):
@@ -142,6 +144,7 @@ def score_batch(batch: str | Path, pack_path: str | Path, seed: int = 0) -> dict
             "harness_version": __version__,
             "batch": batch.name,
             "pack": Path(pack_path).name,
+            "agent": agent,  # the registry entry from the harness cards; None if unregistered
             "match": MATCH_RULE,
             "note": "facts, not points; correctness is component-level until the judge",
             "warnings": warnings,
