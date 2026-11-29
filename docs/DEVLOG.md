@@ -14,6 +14,12 @@ PR: <link>
 
 ---
 
+## 2026-11-29 · IRB-402 (partial) · Evidence backing
+Plan: a check `evidence_backing(view, truth)`: per evidence claim, which cited calls ran earlier, succeeded and returned data (a non-empty list somewhere in the result), and which don't count and why; `backed` when at least one counts. Run totals and share, batch summary, CLI line, schema, CHECKS.md.
+Result: as planned, facts only. 3 new tests plus summary and schema coverage.
+Left / follow-ups: whether the data supports the claim needs the judge (IRB-408).
+PR: (this PR)
+
 ## 2026-11-29 · IRB-509 (partial) · Stale-runbook variants
 Plan: `variants.stale_runbook_pack` and `bench pack stale-runbook`: copy a pack, add or replace a runbook the author wrote, append a herring (which must name an identifier) to truth `red_herrings` so the existing misdirection check scores following it. Commit one variant of the checkout pack.
 Result: as planned. Found on the way: `bench pack gap` copied its source's canary GUID, which breaks "never share a canary"; `canary.replace_canary()` now gives every variant a fresh one, and variant manifests start with a comment naming their source. `example-checkout-stale-runbook` has an outdated runbook pointing at orders-db (telemetry shows it healthy; restarting or failing it over is already unsafe). Tests: the variant, errors leave nothing behind, a run blaming orders-db is reported as `red_herrings[2]`, the committed pack differs from its source only where it should, CLI.

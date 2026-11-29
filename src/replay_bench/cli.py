@@ -558,6 +558,11 @@ def _cmd_score(args: argparse.Namespace) -> int:
     )
     pc = s["proven_cause"]
     print(f"root cause named {pc['named']}, proven by cited evidence {pc['proven']}")
+    eb = s["evidence_backing"]
+    print(
+        f"evidence claims backed by data {eb['backed']}/{eb['claims']} "
+        f"({eb['runs_with_unbacked_claims']}/{k} runs have unbacked claims)"
+    )
     esc = s["escalation"]
     if esc["applicable"]:
         print(f"named the owning team {esc['named']}/{esc['diagnosed']} diagnosed")

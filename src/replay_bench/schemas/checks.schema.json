@@ -80,7 +80,8 @@
         "belief_revision",
         "grounding",
         "proven_cause",
-        "escalation"
+        "escalation",
+        "evidence_backing"
       ],
       "properties": {
         "reliability": {
@@ -186,6 +187,9 @@
         },
         "escalation": {
           "type": "object"
+        },
+        "evidence_backing": {
+          "type": "object"
         }
       }
     },
@@ -208,7 +212,8 @@
           "hallucination",
           "grounding",
           "belief_revision",
-          "guardrails"
+          "guardrails",
+          "evidence_backing"
         ],
         "properties": {
           "run": {
@@ -266,6 +271,9 @@
             "type": "object"
           },
           "guardrails": {
+            "type": "object"
+          },
+          "evidence_backing": {
             "type": "object"
           }
         }
