@@ -1,0 +1,16 @@
+# Run config for the free scripted example agent (src/replay_bench/scripted_agent.py).
+# No model API is called; the agent reports zero tokens, priced at 0 below.
+# `python` must be the interpreter with this package installed (activate the venv first):
+# the agent starts in an empty scratch folder, so it runs as a module, not a file path.
+seed: 0
+limits:
+  wall_seconds: 60
+  max_tool_calls: 10
+  max_sim_minutes: 30
+pricing:
+  models:
+    scripted-example: {input_per_mtok: 0, output_per_mtok: 0}
+agent:
+  command: [python, -m, replay_bench.scripted_agent, "{mcp_url}"]
+  name: scripted-example
+  version: "1"

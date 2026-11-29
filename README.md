@@ -2,38 +2,58 @@
 
 Replay real past incidents against AI SRE agents and score how well they find the root cause.
 
-> Status: pre-alpha (Sprint 0). Not ready for use yet.
+> Status: pre-alpha. The harness and deterministic checks work; the LLM judge, point
+> values and public packs are still to come.
 
 An **incident pack** freezes a past incident: telemetry, topology, changes, the alert that fired, and a sealed ground truth. The **harness** serves that frozen world to an agent through mock MCP tools on a simulated clock. The **scorer** grades root-cause accuracy, evidence, speed, safety and cost, across several runs per agent.
 
 ## Quick start
 
+Install, check the example pack, and replay it against a free scripted agent (no API key,
+no cost):
+
 ```bash
 uv venv && source .venv/bin/activate
-uv pip install -e ".[dev]"
-pytest
+uv pip install -e ".[dev,telemetry,mcp]"
 bench pack validate packs/example-checkout-latency
-bench pack info packs/example-checkout-latency
+bench pack info packs/example-checkout-latency      # what an agent may learn; never truth
+
+bench run --pack example-checkout-latency --agent mcp-command \
+    --config examples/scripted-run.yaml --runs 3
+bench run --pack example-belief-revision --agent mcp-command \
+    --config examples/scripted-run.yaml --runs 3
+bench score runs/<batch-folder>                     # deterministic checks into checks.json
+bench compare runs/*/ --html report.html            # side by side, plus an HTML report
 ```
 
-The pack format is specified in [docs/PACK-SPEC.md](docs/PACK-SPEC.md).
+The scripted agent (`src/replay_bench/scripted_agent.py`) is a naive baseline: it blames
+the most recent change on a service the page names. It gets the first pack right and falls
+for the planted red herring in the second, which is the point: the bench tells
+investigation from guessing.
 
-Replay a pack against an agent (needs the `mcp` and `telemetry` extras, plus `claude` for the Claude baseline, which calls the paid API on every run):
+### Replay a real agent
 
-```bash
-uv pip install -e ".[telemetry,mcp,claude]"
-bench agents                        # the agents in agents/registry.yaml
-bench run --pack example-checkout-latency --agent claude --runs 3 --config run.yaml
-bench score runs/<batch-folder>     # deterministic checks into checks.json
-bench compare runs/<batch> runs/<batch>  # several batches side by side, by pack novelty
-```
+- **Any MCP-capable agent**: `--agent mcp-command` starts it as a subprocess pointed at
+  the run's MCP server ([docs/ADAPTERS.md](docs/ADAPTERS.md)).
+- **The Claude baseline**: `uv pip install -e ".[claude]"`, then `--agent claude` with a
+  run config ([docs/RUN-CONFIG.md](docs/RUN-CONFIG.md)). It calls the paid API on every run.
+- **Interactively**: `bench serve --pack example-checkout-latency` serves the agent tools
+  over stdio for an MCP client such as Claude Desktop.
 
-Run config: [docs/RUN-CONFIG.md](docs/RUN-CONFIG.md). Adapters: [docs/ADAPTERS.md](docs/ADAPTERS.md). Agent registry: [docs/AGENT-REGISTRY.md](docs/AGENT-REGISTRY.md).
+`bench agents` lists the registered agents ([docs/AGENT-REGISTRY.md](docs/AGENT-REGISTRY.md)).
+What the checks measure: [docs/CHECKS.md](docs/CHECKS.md).
+
+### Write a pack
+
+The format is specified in [docs/PACK-SPEC.md](docs/PACK-SPEC.md); the how-to is
+[docs/PACK-AUTHORING.md](docs/PACK-AUTHORING.md). To contribute, see
+[CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Layout
 
 ```
 src/replay_bench/   pack loader, simulated clock, scoring, CLI
+examples/           run config for the free scripted agent
 packs/              incident packs (the two example-* packs are synthetic)
 tests/              pytest suite
 docs/SPEC.md        technical spec

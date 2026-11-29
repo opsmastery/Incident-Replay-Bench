@@ -141,7 +141,7 @@ Goal: enough real content and rigor to launch credibly.
 - [ ] IRB-504 Entry-point variants: page, alert, vague customer report; start offset (1d)
 - [ ] IRB-505 Spike: importer for ITBench snapshots or OpenRCA telemetry (check licenses first) (1d)
 - [ ] IRB-506 Run all 6 agents (HolmesGPT, Aurora, OpenSRE, K8sGPT on Kubernetes packs, Claude Code, OpenHands) × 10 packs × 3 runs; review every scorecard by hand (1.5d)
-- [ ] IRB-507 README quickstart, CONTRIBUTING, pack-authoring guide (1d)
+- [x] IRB-507 README quickstart, CONTRIBUTING, pack-authoring guide (1d)
 - [ ] IRB-508 Make the repo public; tag v0.1.0 (0.25d)
 - [ ] IRB-509 Stale-runbook trap variants for 3 packs: the runbook contradicts current telemetry; score whether the agent notices or follows it into the wrong answer (1d)
 - [ ] IRB-510 Past-incident history for every public pack and a `novelty` tag; at least 3 of the 10 packs are novel (no similar past incident) (1d)
