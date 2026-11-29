@@ -134,11 +134,16 @@ def _validate_manifest_rules(root: Path, manifest: dict[str, Any], problems: lis
     if manifest.get("id") and manifest["id"] != root.resolve().name:
         problems.append(f"manifest.yaml: id '{manifest['id']}' must match the directory name")
     source = manifest.get("source")
-    if source is not None and source != "synthetic":
+    if source == "lab":
+        if manifest.get("telemetry_provenance") != "captured":
+            problems.append("manifest.yaml: lab packs need telemetry_provenance: captured")
+    elif source is not None and source != "synthetic":
         if not str(source).startswith(("http://", "https://")):
-            problems.append("manifest.yaml: source must be a postmortem URL or 'synthetic'")
+            problems.append("manifest.yaml: source must be a postmortem URL, 'lab' or 'synthetic'")
         if "review" not in manifest:
             problems.append("manifest.yaml: packs from real incidents need 'review' (pending)")
+        if "telemetry_provenance" not in manifest:
+            problems.append("manifest.yaml: packs from real incidents need telemetry_provenance")
 
 
 def _validate_truth_rules(truth: dict[str, Any], problems: list[str]) -> None:

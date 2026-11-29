@@ -109,6 +109,24 @@ A survey of public AI SRE / RCA benchmarks and vendor eval harnesses turned up e
 
 Two further ideas would change pack fields or scoring semantics, so they sit in the backlog marked "needs a human decision": a causal chain in `truth.yaml` with per-link credit, and a hard-fail tier for forbidden actions.
 
+## Addendum, Nov 28, 2026: open-source agents to benchmark
+
+Only a handful of AI SRE products are open source. The first public scorecards cover the credible ones plus two general-purpose baselines that show how far an agent gets with the same tools and no SRE-specific design.
+
+| Agent | License / home | Scope | Task |
+| --- | --- | --- | --- |
+| [HolmesGPT](https://github.com/HolmesGPT/holmesgpt) | Apache 2.0; CNCF Sandbox (Oct 2025) | Investigation across Kubernetes, VMs, cloud, SaaS | IRB-303 |
+| [Aurora](https://github.com/Arvo-AI/aurora) | Apache 2.0 (Arvo AI) | Alert correlation and autonomous investigation | IRB-308 |
+| [OpenSRE](https://github.com/Tracer-Cloud/opensre) | Apache 2.0 (Tracer); LangGraph | Framework for SRE agents, 60+ integrations | IRB-309 |
+| [K8sGPT](https://github.com/k8sgpt-ai/k8sgpt) | Apache 2.0; CNCF Sandbox (Dec 2023) | Kubernetes diagnostics only | IRB-310 |
+| Claude Code, OpenHands | General-purpose agents | Baselines over the generic MCP adapter | IRB-311 |
+| RunLore, Faultline, IncidentFox | Open source (IncidentFox license to confirm) | Smaller SRE agents | Backlog |
+| ITBench, AIOpsLab reference agents | Research | Comparability with academic results | Backlog |
+
+Note: OpenSRE's README describes scored synthetic RCA suites checking root-cause accuracy, required evidence and red herrings. That is a builder testing its own agent on synthetic incidents; Replay Bench's difference is a neutral harness and real incidents. Each open-source agent's maintainers review their adapter config before results are published (IRB-511).
+
+Sources: [Arvo AI comparison](https://dev.to/siddharth_singh_409bd5267/open-source-ai-sre-aurora-vs-holmesgpt-vs-k8sgpt-2026-5g26), [OpenSRE README](https://raw.githubusercontent.com/Tracer-Cloud/opensre/main/README.md), [awesome-sre-agents](https://github.com/last9/awesome-sre-agents)
+
 ## Sources
 
 - [AIOpsLab (Microsoft Research)](https://www.microsoft.com/en-us/research/publication/aiopslab-a-holistic-framework-for-evaluating-ai-agents-for-enabling-autonomous-cloud)

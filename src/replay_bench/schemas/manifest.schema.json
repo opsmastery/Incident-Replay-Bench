@@ -21,6 +21,7 @@
     "start_offset_minutes": { "type": "integer", "minimum": 0 },
     "tags": { "type": "array", "items": { "type": "string" } },
     "canary": { "type": "string" },
+    "telemetry_provenance": { "enum": ["reconstructed", "captured", "imported"] },
     "leak_allowlist": {
       "type": "array",
       "items": {

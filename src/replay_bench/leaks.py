@@ -97,22 +97,28 @@ class _Cause:
     phrases: tuple[tuple[str, tuple[str, ...]], ...]  # (original, words)
 
 
+def keywords_for(phrases: list[str], components: set[str] = frozenset()) -> frozenset[str]:
+    """Cause keywords: content words of ``phrases`` (4+ letters, not stopwords, not digits),
+    minus the words of the given component ids."""
+    comp = {w for c in components for w in _words(c)}
+    return frozenset(
+        w
+        for p in phrases
+        for w in _words(p)
+        if len(w) >= 4 and w not in _STOP and w not in comp and not w.isdigit()
+    )
+
+
 def _causes(truth: Truth) -> list[_Cause]:
     out = []
     for rc in truth.root_causes:
         comp_words = tuple(_words(rc.component))
         phrases = [rc.failure_mode, *rc.accepted_phrasings]
-        keywords = {
-            w
-            for p in phrases
-            for w in _words(p)
-            if len(w) >= 4 and w not in _STOP and w not in comp_words and not w.isdigit()
-        }
         out.append(
             _Cause(
                 rc.component,
                 comp_words,
-                frozenset(keywords),
+                keywords_for(phrases, {rc.component}),
                 tuple((p, tuple(_words(p))) for p in phrases if _words(p)),
             )
         )

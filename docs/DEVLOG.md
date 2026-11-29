@@ -14,6 +14,65 @@ PR: <link>
 
 ---
 
+## 2026-11-28 · IRB-302 · Claude baseline agent
+Plan: `adapters/claude.py` with a client-side tool loop over the MCP endpoint (Anthropic SDK, optional `claude` extra); pin model, effort, max_tokens and system prompt (hash in describe()); per-turn usage; handle refusal, max_tokens, pause_turn; server-side fallbacks on by default and flagged per turn. Tests with a fake client through run_adapter. Acceptance: diagnosis submitted through the tool by a scripted fake, all stop reasons covered, no network in tests.
+Result: `ClaudeAdapter` + `ClaudeConfig`. Manual loop rather than the SDK tool runner: the runner is beta, and we need per-turn usage, ordered relay through our own `mcp.Client`, and control over what is echoed after a fallback. Streams each turn (long thinking) without eager_input_streaming (tool inputs are small, so the API keeps validating them). `anthropic` (MIT) added in a new `claude` extra. 20 tests; suite 547 passed.
+Left / follow-ups: no paid run yet (IRB-302b, needs a key and budget). `bench run --agent claude` comes with IRB-305; harness card with IRB-306. Cost rounding per turn noted in the backlog.
+PR: stacked on IRB-301
+
+## 2026-11-29 · IRB-601a · Lab on an existing Compose stack (Podman), first live seeding
+Plan: run the lab against an existing Grafana OSS stack on a second machine (Podman, no OTel Demo: not enough RAM) instead of the bundled demo; add what that needs (container CLI and compose command, optional annotations); seed one private scenario end to end, render, capture over an SSH tunnel, validate, query. Lab specifics stay in gitignored files (`lab.yaml`, `lab/scenarios.local/`, `packs.local/`).
+Result: `container_cli` (docker|podman), `compose_command`, `annotations` in lab config; injector uses them throughout. First live run: decoy, fault, decoy, alert fired about 10 minutes after the fault as the rule's `for:` predicts, undo restored the service; injection and undo ran on the lab machine, render and capture on this one. Captured pack (66 minutes, 20k metric points, 217k log lines, no traces) validates; through IncidentWorld the fault is visible in metrics (a last-success timestamp freezes at the fault time) and the three changes list in order. Findings:
+- the lab machine's clock was 43 s slow (fixed with sntp); record fault times from the controlling machine, not the lab's;
+- the stack's Grafana token is read-only, so annotations are off and changes come from the scenario;
+- the first capture hit `max_log_lines` and lost the end of the window (logs page forward); dropping debug lines fixed it; documented in CAPTURE.md;
+- a restart-time warning burst lands exactly at the fault: a realistic correlated-but-unrelated clue; the leak scanner flagged it and it is allowlisted with that reason;
+- the PromQL subset lacks `time()`, so the alert's own expression can't be evaluated by an agent; added to the backlog with two capture follow-ups.
+Left / follow-ups: IRB-601b (OTel Demo or bundled LGTM for contributors). The pack stays private (`packs.local/`).
+PR: stacked on IRB-301
+
+## 2026-11-28 · Planning · Open-source agents to benchmark
+Plan: add adapter tasks for the open-source AI SREs and general-purpose baselines; no code.
+Result: SPRINTS.md gains IRB-308 to IRB-312 (Aurora, OpenSRE, K8sGPT with an optional `k8s/` pack snapshot, Claude Code and OpenHands baselines, agent registry) and IRB-511 (maintainer review before publishing); MVP and IRB-506 now cover 6 agents; 2 backlog items; FEATURE-RESEARCH.md addendum.
+Left / follow-ups: IRB-310 changes the pack spec (optional `k8s/`), so it should land before more Kubernetes packs are captured.
+PR: (to open, separately from IRB-601)
+
+## 2026-11-28 · IRB-301 · Adapter interface
+Plan: `adapters/base.py` (AgentAdapter ABC with start/investigate/stop and describe(); AgentTask from agent-visible fields only; McpEndpoint url-or-in-process; AgentResult; Usage; Limits; Prices from config, never hard-coded) and `adapters/runner.py` (`run_adapter`: wall timeout, tool-call and simulated-time budgets, adapter-returned diagnosis submitted through the tool, usage + cost into the transcript, end reason). `IncidentWorld.end_investigation()` closes the world but can keep submit_diagnosis open. Tests with fake adapters over an in-process MCP client. Acceptance: every end reason reachable and recorded; budgets deterministic; cost estimated or null.
+Result: as planned; docs/ADAPTERS.md. 527 tests.
+Left / follow-ups: IRB-305 wires `limits:` and `pricing:` into the run config and builds world/server/recorder per run; IRB-306 writes describe() into the harness card. Default limits (900 s, 100 calls) are my guess; revisit once real agents run.
+PR: stacked on IRB-702
+
+## 2026-11-28 · IRB-702 · Separation tests
+Plan: tests/test_separation.py: (1) static import graph from mcp_server (including imports inside functions) reaches no operator, lab, scenario, leaks or scoring module; (2) a `bench serve` subprocess, stopped where it would start serving, has loaded none of them; (3) every operator tool called over MCP, with and without --show-truth, never returns truth.yaml or any of its lines; by default no truth-only text. Acceptance: tests pass, and fail when a forbidden import or a truth leak is planted.
+Result: as planned. `bench serve` was loading the leak scanner (a top-level import in cli.py); it is now imported lazily in `pack validate`. Both planted faults were caught. 501 tests.
+Left / follow-ups: IRB-703 run tools must be added to the operator exercise list (the test fails until they are).
+PR: stacked on IRB-701
+
+## 2026-11-28 · IRB-701 · Operator MCP server `bench mcp` v0
+Plan: `operator.py` (`OperatorTools`, plain Python) and `operator_mcp.py` (thin MCP layer, warning banner). Pack tools list/validate/info; lab tools list_scenarios, seed_incident, lab_status, capture_pack, reset_lab; dry_run defaults to true on stack-changing tools; ids resolve only inside the configured dirs; truth-derived output hidden unless `--show-truth`. CLI `bench mcp`. Tests with the injector/capture fakes and an in-process MCP client. Acceptance: tools listed and callable over MCP; dry runs change nothing; seed then reset restores the flag; no truth in default output.
+Result: as planned; docs/OPERATOR-MCP.md. 495 tests. stdio only. Not run against a live lab.
+Left / follow-ups: IRB-702 import-separation tests; IRB-605 replaces the back-to-back seeding with timed decoys and a manifestation check; IRB-703 run tools. The ADR's "harness card field recording which server the agent was connected to" belongs with the harness card (IRB-5xx).
+PR: stacked on IRB-604
+
+## 2026-11-28 · IRB-604 · bench pack capture
+Plan: `lab/capture.py`: `CaptureConfig` (backend URLs, queries; credentials env only), `Capturer` with an injectable GET: Prometheus query_range chunked under 11k points, Loki query_range paged forward, Tempo search + trace by id (v1/v2 shapes, hex/base64 ids), Grafana `irb-change` annotations -> changes.json; window from the manifest, rows clipped; topology derived from cross-service spans; never overwrites. CLI `bench pack capture`. Tests with canned API responses, end to end: render -> capture -> validate -> query via IncidentWorld.
+Result: as planned. 467 tests. Not run against live backends.
+Left / follow-ups: live verification with the lab (IRB-601). Capture keeps the scenario's rendered changes.json if present and only notes differences from annotations; IRB-605 should decide which wins (likely annotations, with real times). Scrubbing (`bench pack scrub`) is still to come. Events (`events.json`, e.g. Kubernetes events) aren't captured yet.
+PR: stacked on IRB-603
+
+## 2026-11-28 · IRB-603 · Fault injector
+Plan: `replay_bench.lab` package: `LabConfig` (one Compose project; credentials env only) and `FaultInjector` with injectable runner/HTTP/clock: flag faults via the flagd file, Docker stop/pause/restart/cpu/memory limits, config redeploy via a Compose override; decoys; Grafana annotations for changes only; dry run; JSONL run record; undo (in process and from a record). CLI `bench lab inject|undo`, plan by default, `--execute` to act. Tests with a fake Docker that also lists other projects' containers, and a fake Grafana.
+Result: as planned. Nothing ran against real Docker or Grafana: verified with fakes only. A fault without a change-log entry is deliberately not annotated (capture would otherwise put it in changes.json). 445 tests.
+Left / follow-ups: verify against a real lab once IRB-601 is approved. Grafana annotation API, flagd file layout and `docker update` flags follow their docs but are untested live. IRB-605 adds the timing loop; IRB-701 wraps inject/undo as operator MCP tools.
+PR: stacked on IRB-602
+
+## 2026-11-28 · IRB-602 · Seed scenario format
+Plan: scenario YAML + JSON Schema (fault kinds flag/docker/config, timing, decoys, symptom with manifestation check, truth fields); `scenario.py` validates (kind rules, decoy window, agent-visible symptom text may not name the fault flag, target or cause keywords) and renders manifest/alert/changes/truth for one seeding; `bench lab scenario validate|render`; manifest gains `telemetry_provenance`, `source: lab`. Example scenario in `lab/scenarios/`. Tests: format errors, title rules, rendering, determinism, rendered pack validates and doesn't quote truth, CLI.
+Result: as planned. Took IRB-602 before IRB-601: it's pure code, while 601 needs the multi-GB OpenTelemetry Demo pulled onto the user's machine to verify. Truth `trigger` records what was really injected plus what the change log shows (its wording can be a cover story). Generated timeline entries are terse so truth never copies agent-visible text (the leak scanner caught this). `telemetry_provenance` is required for lab and real-incident packs, optional for synthetic; the example pack is `reconstructed`. 422 tests.
+Left / follow-ups: the example scenario's OTel Demo names, flag and PromQL check are unverified until IRB-601/605/606 run against a real lab. IRB-601 needs a go-ahead to pull the demo images (several GB).
+PR: stacked on IRB-211
+
 ## 2026-11-28 · IRB-211 · Pack leak scanner
 Plan: `leaks.py` scans agent-visible text units (title, alert, changes, runbook and history lines, event messages, distinct log bodies) with two rules: `quotes-truth` (failure mode or accepted phrasing verbatim, or an 8-word run of truth text) and `names-cause` (root-cause component plus a cause keyword in one unit). Warnings only; manifest `leak_allowlist` (location with `*` wildcard, optional text filter, required reason); unused entries reported. `bench pack validate` prints WARN/NOTE lines, exit code unchanged. Tests: each rule and source, allowlist matching, schema, CLI, scanner never imported by agent-facing code.
 Result: as planned. The example pack has four genuine-evidence findings (the trigger change, its revert, the config-reload log, the pool-timeout log), each allowlisted with a reason. 389 tests.
