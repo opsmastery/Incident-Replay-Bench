@@ -56,6 +56,7 @@ src/replay_bench/
   scoring.py   rubric weights, root-cause set matching, pass@k / pass^k, reliability (seeded bootstrap)
   checks.py    deterministic run checks over a transcript + truth (facts, not points); harness-side
   scorecard.py `bench score`: all checks for a batch into checks.json; harness-side
+  report.py    `bench compare --html`: self-contained HTML report and cost frontier (aggregates only)
   cli.py       `bench` entry point (argparse)
 agents/        registry.yaml: the agents the benchmark runs (docs/AGENT-REGISTRY.md)
 packs/         incident packs; example-checkout-latency and example-belief-revision are synthetic

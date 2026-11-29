@@ -48,6 +48,21 @@ all got every run wrong (`every agent fails`). Such a pack separates no one: it 
 to a comparison and is a candidate for rework or retirement. `bench compare` prints a note
 for each flagged pack.
 
+## HTML report (IRB-409, IRB-421)
+
+```bash
+bench compare runs/pack-a__claude__... runs/pack-a__holmes__... --html report.html
+```
+
+`--html FILE` also writes the comparison as one self-contained HTML page: no scripts, no
+external assets, every value escaped, aggregates only (no truth text). It has the
+per-batch table, correct rates by novelty, calibration and warning notes, and a chart of
+**correct rate against cost per run** per agent with the **Pareto frontier** marked (no
+other agent is as accurate for less, or more accurate for the same). Facts, not points:
+the quality axis becomes the score once point values are decided. Agents with an unknown
+cost for any run are listed under the chart, not plotted. Implementation:
+`report.render_html()`.
+
 ## Correctness without the judge
 
 A named root cause is **component-correct** when its `component` equals, ignoring case and

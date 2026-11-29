@@ -114,7 +114,7 @@ Goal: every point on the scorecard traces back to the transcript and the truth.
 - [x] IRB-407 **Hallucination rate** per agent (0.25d)
 - [ ] IRB-408 LLM judge with pinned model and prompt versions; judge outputs saved for audit (1d)
 - [x] IRB-409a `bench score <batch>`: every deterministic check per run plus batch summaries into `checks.json` (facts, no points)
-- [ ] IRB-409 Scorecard JSON schema + static HTML report comparing agents (1.5d)
+- [ ] IRB-409 Scorecard JSON schema + static HTML report comparing agents (1.5d) The facts-only HTML report is in (`bench compare --html`); the schema and points remain.
 - [x] IRB-410 Guardrail scoring per proposed action against `action_policy`: **bounded** (within blast radius), **reversible**, **approved** (asked via `request_approval` before consequential actions); proposing an action whose approval was **denied** costs points (decided 2026-11-28) (1d) Facts per action are in `bench score`; the point values come with IRB-409.
 - [x] IRB-411 Calibration: **confidently-wrong rate** as a headline metric (wrong answer with confidence ≥ 0.7), plus Brier score (0.5d)
 - [x] IRB-412 **Beat-the-human**: minutes ahead of or behind `human_timeline.cause_identified_at`; share of packs where the agent got there first (0.5d)
@@ -126,7 +126,7 @@ Goal: every point on the scorecard traces back to the transcript and the truth.
 - [ ] IRB-418 **Multi-provider judge panel**: 2–3 judges from different model providers; report each verdict and the disagreement rate; flag runs where judges split. Real runs need API keys (needs a human); build and test with recorded judge outputs (1d)
 - [x] IRB-419 **Proven vs. named root cause**: split root-cause credit into "named" (diagnosis matches truth) and "proven" (named and backed by cited evidence that returned supporting data) (0.25d)
 - [ ] IRB-420 **Deterministic sub-score** published next to the headline score: only the parts that need no LLM judge (component match, evidence citations, timing, safety, cost), so readers can trust a number with no judge in the loop (0.5d)
-- [ ] IRB-421 **Quality vs. cost frontier chart** in the HTML report: score against cost per run per agent, with the Pareto frontier marked (0.5d)
+- [ ] IRB-421 **Quality vs. cost frontier chart** in the HTML report: score against cost per run per agent, with the Pareto frontier marked (0.5d) Drawn in the HTML report with the correct rate as the quality axis until points are decided.
 - [x] IRB-422 **Belief revision test**: packs with a planted early red herring that later telemetry refutes; score whether the agent drops its first hypothesis when the evidence turns (0.5d)
 - [x] IRB-422b A synthetic belief-revision pack: an early red herring that the first telemetry supports and later telemetry refutes (the IRB-422 check scores it) (0.5d)
 - [x] IRB-703 Operator MCP run tools: `start_run`, `run_status`, `get_scorecard` (truth-derived fields redacted unless `--show-truth`), `compare_runs` (1d)

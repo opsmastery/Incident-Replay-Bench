@@ -556,6 +556,15 @@ def _cmd_compare(args: argparse.Namespace) -> int:
         print(f"FAIL  {e}")
         return 1
     out = compare_batches(results)
+    if args.html:
+        from .report import render_html
+
+        try:
+            Path(args.html).write_text(render_html(out), encoding="utf-8")
+        except OSError as e:
+            print(f"FAIL  {e}")
+            return 1
+        print(f"wrote {args.html}")
     if args.json:
         print(json.dumps(out, indent=2, sort_keys=True))
         return 0
@@ -824,6 +833,9 @@ def build_parser() -> argparse.ArgumentParser:
     )
     cmp.add_argument("batches", nargs="+", help="batch folders written by bench run")
     cmp.add_argument("--json", action="store_true", help="print the comparison as JSON")
+    cmp.add_argument(
+        "--html", metavar="FILE", help="also write a self-contained HTML report to FILE"
+    )
     cmp.add_argument("--seed", type=int, default=0, help="bootstrap seed (default 0)")
     cmp.set_defaults(func=_cmd_compare)
 
