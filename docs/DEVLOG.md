@@ -14,6 +14,12 @@ PR: <link>
 
 ---
 
+## 2026-11-28 · IRB-301 · Adapter interface
+Plan: `adapters/base.py` (AgentAdapter ABC with start/investigate/stop and describe(); AgentTask from agent-visible fields only; McpEndpoint url-or-in-process; AgentResult; Usage; Limits; Prices from config, never hard-coded) and `adapters/runner.py` (`run_adapter`: wall timeout, tool-call and simulated-time budgets, adapter-returned diagnosis submitted through the tool, usage + cost into the transcript, end reason). `IncidentWorld.end_investigation()` closes the world but can keep submit_diagnosis open. Tests with fake adapters over an in-process MCP client. Acceptance: every end reason reachable and recorded; budgets deterministic; cost estimated or null.
+Result: as planned; docs/ADAPTERS.md. 527 tests.
+Left / follow-ups: IRB-305 wires `limits:` and `pricing:` into the run config and builds world/server/recorder per run; IRB-306 writes describe() into the harness card. Default limits (900 s, 100 calls) are my guess; revisit once real agents run.
+PR: stacked on IRB-702
+
 ## 2026-11-28 · IRB-702 · Separation tests
 Plan: tests/test_separation.py: (1) static import graph from mcp_server (including imports inside functions) reaches no operator, lab, scenario, leaks or scoring module; (2) a `bench serve` subprocess, stopped where it would start serving, has loaded none of them; (3) every operator tool called over MCP, with and without --show-truth, never returns truth.yaml or any of its lines; by default no truth-only text. Acceptance: tests pass, and fail when a forbidden import or a truth leak is planted.
 Result: as planned. `bench serve` was loading the leak scanner (a top-level import in cli.py); it is now imported lazily in `pack validate`. Both planted faults were caught. 501 tests.

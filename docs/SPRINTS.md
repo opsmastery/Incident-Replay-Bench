@@ -82,7 +82,7 @@ Lab track and operator MCP (ADR 0005, 0006):
 
 Goal: one command runs several agents, several times, under identical conditions.
 
-- [ ] IRB-301 Adapter interface: start, send alert, receive diagnosis, timeout, collect usage and cost (1d)
+- [x] IRB-301 Adapter interface: start, send alert, receive diagnosis, timeout, collect usage and cost (1d)
 - [ ] IRB-302 Baseline agent: Claude via the Anthropic API with MCP tools, pinned model and prompt (1.5d)
 - [ ] IRB-303 HolmesGPT adapter (1.5d)
 - [ ] IRB-304 Generic MCP-client adapter: wraps any agent that can be pointed at an MCP server (1d)

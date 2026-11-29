@@ -44,6 +44,7 @@ src/replay_bench/
   leaks.py        leak scanner for `bench pack validate` (reads truth: harness-side only)
   scenario.py     lab seed scenarios: validate, render truth/changes/alert/manifest
   lab/            operator-side lab tooling (never imported by bench serve): config, injector, capture
+  adapters/       agent adapter interface (AgentAdapter) and run_adapter(): timeout, budgets, usage, cost
   operator.py     operator tools (packs, lab) in plain Python; truth-derived output redacted by default
   operator_mcp.py `bench mcp`: operator MCP server; never connect an agent under test to it
   clock.py     SimulatedClock: hides anything stamped after clock.now
@@ -52,7 +53,7 @@ src/replay_bench/
 packs/         incident packs; example-checkout-latency is synthetic
 lab/scenarios/ lab seed scenarios (docs/LAB-SCENARIOS.md)
 tests/         pytest, one test file per module
-docs/          SPEC, SPRINTS, FEATURE-RESEARCH, PACK-SPEC, DIAGNOSIS-SPEC, QUERY-LANGUAGES, RUN-CONFIG, AGENT-TOOLS, TRANSCRIPT, LAB-SCENARIOS, CAPTURE, OPERATOR-MCP, adr/, DEVLOG
+docs/          SPEC, SPRINTS, FEATURE-RESEARCH, PACK-SPEC, DIAGNOSIS-SPEC, QUERY-LANGUAGES, RUN-CONFIG, AGENT-TOOLS, TRANSCRIPT, LAB-SCENARIOS, CAPTURE, OPERATOR-MCP, ADAPTERS, adr/, DEVLOG
 ```
 
 ## Invariants: never break these
