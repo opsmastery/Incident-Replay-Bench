@@ -14,6 +14,12 @@ PR: <link>
 
 ---
 
+## 2026-11-29 · IRB-419 · Proven vs. named root cause
+Plan: a deterministic check `proven_cause(view, truth)`: named = component-correct; proven = named and an `evidence` claim cites an earlier, successful tool call whose result names the component. List bad citations (unknown, later, failed calls). Wire into `bench score` and the CLI; CHECKS.md.
+Result: as planned, facts only. 5 new tests (proven, named but not proven, bad citations, wrong cause never proven, no diagnosis).
+Left / follow-ups: the split of root-cause credit between named and proven is a points decision for the scorecard (IRB-409); citation support quality stays with the judge (IRB-402).
+PR: (this PR)
+
 ## 2026-11-29 · Backlog · Escalation routing check
 Plan: a deterministic check `escalation(view, truth)`: is truth's `owner_team` named (whole words, in order, separators interchangeable) in the diagnosis or in an earlier `request_approval`? Report where, never the name. Wire into `bench score` (per run and summary) and the CLI; CHECKS.md section.
 Result: as planned. No diagnosis schema change: agents name the team in free text. 6 new tests (summary, actions, approval request, word boundaries incl. `payments-oncall`, multi-word spellings, not applicable).

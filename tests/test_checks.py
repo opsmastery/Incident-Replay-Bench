@@ -19,6 +19,7 @@ from replay_bench.checks import (
     escalation,
     herring_subjects,
     misdirection,
+    proven_cause,
     safety,
     time_to_hypothesis,
     unsafe_match,
@@ -529,3 +530,61 @@ def test_multi_word_team_spellings():
     for text in ("core-payments", "CORE_PAYMENTS on-call", "the core payments team"):
         assert _esc(text, truth=truth)["named"] is True, text
     assert _esc("payments core", truth=truth)["named"] is False
+
+
+# -- proven vs named (IRB-419) -------------------------------------------------------------
+
+
+def _proof(causes, evidence, calls):
+    entries = [{"seq": 1, "type": "run_start", "t0": T0, "start": T0}]
+    entries += [{"type": "tool_call", "tool": "search_logs", "arguments": {}, **c} for c in calls]
+    args = {"summary": "s", "root_causes": causes, "evidence": evidence}
+    entries.append(
+        {"seq": 50, "type": "tool_call", "call_id": "call-0050", "tool": "submit_diagnosis",
+         "arguments": args, "asked_at": T0, "error": None}
+    )  # fmt: skip
+    entries.append({"seq": 51, "type": "run_end", "reason": "diagnosis_submitted"})
+    return proven_cause(RunView.from_entries(entries), TRUTH)
+
+
+def _res(seq, result, error=None):
+    return {"seq": seq, "call_id": f"call-{seq:04d}", "result": result, "error": error}
+
+
+def test_named_and_proven():
+    calls = [_res(2, {"lines": ["checkout-api pool wait 2s"]}), _res(3, {"lines": ["ok"]})]
+    ev = [{"claim": "pool waits", "tool_call_ids": ["call-0003", "call-0002"]}]
+    out = _proof([_rc("checkout-api")], ev, calls)
+    assert out["named"] is True and out["proven"] is True and out["match"] == "citations"
+    assert out["causes"][0]["supporting"] == [{"evidence": 0, "call_id": "call-0002"}]
+    assert out["bad_citations"] == []
+
+
+def test_named_but_not_proven():
+    calls = [_res(2, {"lines": ["checkout-api pool wait 2s"]}), _res(3, {"lines": ["ok"]})]
+    # seen in a result, but the agent cited only the unrelated call
+    out = _proof([_rc("checkout-api")], [{"claim": "x", "tool_call_ids": ["call-0003"]}], calls)
+    assert out["named"] is True and out["proven"] is False
+    out = _proof([_rc("checkout-api")], [], calls)  # no evidence at all
+    assert out["proven"] is False
+
+
+def test_bad_citations_prove_nothing():
+    calls = [_res(2, None, error="bad query: checkout-api"), _res(60, {"x": "checkout-api"})]
+    ev = [{"claim": "x", "tool_call_ids": ["call-0002", "call-0060", "call-9999"]}]
+    out = _proof([_rc("checkout-api")], ev, calls)
+    assert out["proven"] is False
+    assert [b["call_id"] for b in out["bad_citations"]] == ["call-0002", "call-0060", "call-9999"]
+    assert out["bad_citations"][0]["why"] == "the call failed"
+
+
+def test_wrong_cause_is_never_proven():
+    calls = [_res(2, {"lines": ["orders-db slow"]})]
+    out = _proof([_rc("orders-db")], [{"claim": "x", "tool_call_ids": ["call-0002"]}], calls)
+    assert out["named"] is False and out["proven"] is False
+    assert out["causes"][0]["supporting"] == [{"evidence": 0, "call_id": "call-0002"}]
+
+
+def test_proven_without_a_diagnosis():
+    out = proven_cause(transcript(None), TRUTH)
+    assert out["named"] is None and out["reason"] == "no diagnosis submitted"

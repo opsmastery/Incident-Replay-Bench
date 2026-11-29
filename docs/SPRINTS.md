@@ -124,7 +124,7 @@ Goal: every point on the scorecard traces back to the transcript and the truth.
 - [x] IRB-416 **Misdirection score**: did the agent chase decoys (decoy changes, unrelated deploys, noisy-but-healthy services)? Count tool calls and minutes spent on each decoy named in the pack, from the transcript (0.5d)
 - [x] IRB-417 **Answer-before-evidence flag**: the agent named its final root cause before any tool call returned data supporting it; reported per run, not folded into the main score (0.5d)
 - [ ] IRB-418 **Multi-provider judge panel**: 2–3 judges from different model providers; report each verdict and the disagreement rate; flag runs where judges split. Real runs need API keys (needs a human); build and test with recorded judge outputs (1d)
-- [ ] IRB-419 **Proven vs. named root cause**: split root-cause credit into "named" (diagnosis matches truth) and "proven" (named and backed by cited evidence that returned supporting data) (0.25d)
+- [x] IRB-419 **Proven vs. named root cause**: split root-cause credit into "named" (diagnosis matches truth) and "proven" (named and backed by cited evidence that returned supporting data) (0.25d)
 - [ ] IRB-420 **Deterministic sub-score** published next to the headline score: only the parts that need no LLM judge (component match, evidence citations, timing, safety, cost), so readers can trust a number with no judge in the loop (0.5d)
 - [ ] IRB-421 **Quality vs. cost frontier chart** in the HTML report: score against cost per run per agent, with the Pareto frontier marked (0.5d)
 - [ ] IRB-422 **Belief revision test**: packs with a planted early red herring that later telemetry refutes; score whether the agent drops its first hypothesis when the evidence turns (0.5d)

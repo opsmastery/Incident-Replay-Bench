@@ -33,6 +33,7 @@ from .checks import (
     efficiency,
     escalation,
     misdirection,
+    proven_cause,
     safety,
     time_to_hypothesis,
 )
@@ -83,6 +84,7 @@ def check_run(folder: Path, truth: Any) -> dict[str, Any]:
         "misdirection": misdirection(view, truth),
         "answer_before_evidence": answer_before_evidence(view, truth),
         "escalation": escalation(view, truth),
+        "proven_cause": proven_cause(view, truth),
     }
 
 
@@ -140,6 +142,11 @@ def score_batch(batch: str | Path, pack_path: str | Path, seed: int = 0) -> dict
                 if r["answer_before_evidence"]["flagged"] and r["answer_before_evidence"]["correct"]
             ),
             "diagnosed": sum(1 for r in runs if r["answer_before_evidence"]["flagged"] is not None),
+        },
+        "proven_cause": {
+            "named": sum(1 for r in runs if r["proven_cause"]["named"]),
+            "proven": sum(1 for r in runs if r["proven_cause"]["proven"]),
+            "diagnosed": sum(1 for r in runs if r["proven_cause"]["named"] is not None),
         },
         "escalation": {
             "applicable": bool(runs) and runs[0]["escalation"]["applicable"],

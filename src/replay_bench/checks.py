@@ -616,3 +616,77 @@ def escalation(view: RunView, truth: Truth) -> dict[str, Any]:
             walk(c.get("arguments") or {}, f"request_approval({c.get('call_id')})")
     out["named"] = bool(out["where"])
     return out
+
+
+def proven_cause(view: RunView, truth: Truth) -> dict[str, Any]:
+    """IRB-419: is each named root cause also *proven* by the evidence the agent cited?
+
+    Deterministic rule (``match: "citations"``): a cause is *named* when its component
+    matches a truth root cause (the correctness rule). It is *proven* when it is named and
+    at least one ``evidence`` claim in the diagnosis cites a tool call that ran before the
+    diagnosis, did not error, and returned a result naming the component as a whole word.
+    Citations of unknown, later or failed calls are listed as ``bad_citations``. Whether
+    the cited data really supports the claim is the judge's question (IRB-402); this
+    check only proves the agent pointed at data about the right component.
+    """
+    out: dict[str, Any] = {
+        "check": "proven_cause",
+        "match": "citations",
+        "named": None,
+        "proven": None,
+        "causes": [],
+        "bad_citations": [],
+        "source": None,
+    }
+    sub = view.submission
+    if sub is None:
+        out["reason"] = "no diagnosis submitted"
+        return out
+    out["source"] = {"seq": sub.seq, "call_id": sub.call_id, "fields": ["root_causes", "evidence"]}
+    calls = {c.get("call_id"): c for c in view.tool_calls if c.get("call_id")}
+    cited: list[dict[str, Any]] = []
+    for i, claim in enumerate(sub.diagnosis.get("evidence") or []):
+        for cid in claim.get("tool_call_ids") or [] if isinstance(claim, dict) else []:
+            c = calls.get(cid)
+            if c is None or c.get("seq", 0) >= sub.seq:
+                out["bad_citations"].append(
+                    {"evidence": i, "call_id": cid, "why": "no such earlier call"}
+                )
+            elif c.get("error") or c.get("result") is None:
+                out["bad_citations"].append(
+                    {"evidence": i, "call_id": cid, "why": "the call failed"}
+                )
+            else:
+                cited.append(
+                    {
+                        "evidence": i,
+                        "call_id": cid,
+                        "text": json.dumps(c.get("result"), sort_keys=True, default=str).lower(),
+                    }
+                )
+    for rank, rc in enumerate(sub.root_causes, start=1):
+        component = _norm(rc.get("component"))
+        match = component_match(component, truth)
+        support = (
+            sorted(
+                {(x["evidence"], x["call_id"]) for x in cited if _mentions(x["text"], component)}
+            )
+            if component
+            else []
+        )
+        out["causes"].append(
+            {
+                "rank": rank,
+                "component": rc.get("component"),
+                "truth": f"root_causes[{match}]" if match is not None else None,
+                "named": match is not None,
+                "proven": match is not None and bool(support),
+                "supporting": [{"evidence": e, "call_id": cid} for e, cid in support],
+            }
+        )
+    if out["causes"]:
+        top = out["causes"][0]
+        out["named"], out["proven"] = top["named"], top["proven"]
+    else:
+        out["reason"] = "no root causes named"
+    return out
