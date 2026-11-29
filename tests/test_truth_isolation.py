@@ -209,3 +209,13 @@ def test_serve_uses_the_agent_loader_and_seals():
     assert "load_pack_for_agent(" in serve
     assert "seal_truth()" in serve
     assert "load_pack(" not in serve.replace("load_pack_for_agent(", "")
+
+
+@pytest.mark.parametrize("name", ["truth.yaml", "TRUTH.YAML", "Truth.Yaml"])
+def test_seal_matches_truth_in_any_case(tmp_path, name):
+    # Case-insensitive file systems (macOS, Windows) open TRUTH.YAML as truth.yaml.
+    from replay_bench.sealing import _is_truth
+
+    assert _is_truth(str(tmp_path / name))
+    assert _is_truth(os.fsencode(tmp_path / name))
+    assert not _is_truth(str(tmp_path / "truth.yaml.bak"))

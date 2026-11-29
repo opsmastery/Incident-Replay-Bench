@@ -44,7 +44,11 @@ def pack_fingerprint(root: str | Path) -> dict[str, Any]:
     files = {}
     for p in sorted(root.rglob("*")):
         rel = p.relative_to(root)
-        if not p.is_file() or p.name == TRUTH or any(s.startswith(".") for s in rel.parts):
+        if (
+            not p.is_file()
+            or p.name.casefold() == TRUTH
+            or any(s.startswith(".") for s in rel.parts)
+        ):
             continue
         files[rel.as_posix()] = _sha256(p.read_bytes())
     digest = _sha256(json.dumps(files, sort_keys=True).encode())

@@ -222,3 +222,18 @@ def test_allowlist_is_not_agent_visible():
     m = yaml.safe_load((EXAMPLE / "manifest.yaml").read_text())
     assert "leak_allowlist" in m
     assert "leak_allowlist" not in agent_visible_manifest(m)
+
+
+def test_log_rows_without_a_body_are_skipped(tmp_path):
+    pa = pytest.importorskip("pyarrow")
+    import pyarrow.parquet as pq
+
+    pack = _copy(tmp_path)
+    logs = pack / "telemetry" / "logs.parquet"
+    table = pq.read_table(logs)
+    body = table.schema.get_field_index("body")
+    field = table.schema.field(body).with_nullable(True)
+    nulls = table.set_column(body, field, pa.nulls(table.num_rows, type=field.type))
+    pq.write_table(nulls, logs)
+    report = scan_pack(pack)  # used to crash on re.sub(None)
+    assert not any(w.location.startswith("telemetry/logs.parquet") for w in report.warnings)

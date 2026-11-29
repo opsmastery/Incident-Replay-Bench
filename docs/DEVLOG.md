@@ -14,6 +14,12 @@ PR: <link>
 
 ---
 
+## 2026-11-28 · Review nits · Truth seal ignores case; leak scanner skips empty log bodies
+Plan: two nits from the stack review. `sealing._is_truth` compared basenames case-sensitively, so `TRUTH.YAML` slipped past the seal on case-insensitive file systems (macOS, Windows); `leaks` crashed on a log row whose body is null.
+Result: `_is_truth` and the harness card's pack fingerprint compare `casefold()`ed names; the leak scanner skips null log bodies. 4 new tests (3 seal cases, 1 null-body log file), which fail without the fix.
+Left / follow-ups: none.
+PR: (this PR)
+
 ## 2026-11-28 · Backlog · PromQL `time()`, `vector()` and comparisons
 Plan: the private lab pack's alert is a staleness rule (`time() - last_success > 600`) that agents could not evaluate. Add `time()` and `vector()`, and comparison operators with Prometheus semantics (filter, or 1/0 with `bool`; scalar-scalar needs `bool`; lowest precedence); tests; QUERY-LANGUAGES.md.
 Result: as planned. Vector-to-vector comparisons use the same one-to-one matching as arithmetic; `on`/`ignoring` stay unsupported.
