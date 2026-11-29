@@ -12,14 +12,19 @@ Supported:
   with an optional range ``[5m]``; instant selectors look back 5 minutes
 - functions ``rate``, ``increase`` (Prometheus extrapolation and counter-reset handling),
   ``avg_over_time``, ``min_over_time``, ``max_over_time``, ``sum_over_time``,
-  ``count_over_time``, ``histogram_quantile``, ``abs``
+  ``count_over_time``, ``histogram_quantile``, ``abs``, ``time()`` (the evaluation time in
+  Unix seconds) and ``vector(scalar)``
 - aggregations ``sum``, ``avg``, ``min``, ``max``, ``count``, ``topk``, ``bottomk`` with
   ``by (...)`` or ``without (...)``, before or after the arguments
 - arithmetic ``+ - * /`` between scalars and vectors; vector-to-vector matches one-to-one on
   identical label sets (after dropping the metric name)
+- comparisons ``== != > < >= <=`` (lowest precedence), as Prometheus: without ``bool`` they
+  filter, keeping the vector's samples (and labels) where the comparison holds; with
+  ``bool`` they return 1 or 0 and drop the metric name. Two scalars need ``bool``. So a
+  staleness alert such as ``time() - last_success_timestamp_seconds > 600`` works as written
 
-Anything else (``offset``, ``@``, subqueries, ``on``/``ignoring``/``group_left``,
-comparison operators, other functions) raises :class:`PromQLError` instead of returning
+Anything else (``offset``, ``@``, subqueries, ``on``/``ignoring``/``group_left``, ``%``,
+``^``, set operators, other functions) raises :class:`PromQLError` instead of returning
 wrong data. Query times after ``clock.now`` are clamped to ``clock.now``.
 """
 
@@ -49,7 +54,9 @@ RANGE_FUNCTIONS = {
     "sum_over_time",
     "count_over_time",
 }
-FUNCTIONS = RANGE_FUNCTIONS | {"histogram_quantile", "abs"}
+FUNCTIONS = RANGE_FUNCTIONS | {"histogram_quantile", "abs", "time", "vector"}
+COMPARISONS = {"==", "!=", ">", "<", ">=", "<="}
+_ARITY = {"histogram_quantile": 2, "time": 0}
 
 
 class PromQLError(ValueError):
@@ -150,6 +157,7 @@ class Binary:
     op: str
     lhs: Node
     rhs: Node
+    bool_mod: bool = False  # comparisons only: return 1/0 instead of filtering
 
 
 @dataclass(frozen=True)
@@ -182,20 +190,31 @@ class _Parser:
         return t
 
     def parse(self) -> Node:
-        node = self.expr()
+        node = self.comparison()
         if self.tok.kind != "eof":
             self._unsupported_or_fail()
         return node
 
     def _unsupported_or_fail(self) -> None:
         t = self.tok
-        if t.text in {"==", "!=", ">", "<", ">=", "<="}:
-            raise PromQLError(f"comparison operator {t.text!r} is not supported")
         if t.text in {"%", "^"}:
             raise PromQLError(f"operator {t.text!r} is not supported")
         if t.text in {"and", "or", "unless"}:
             raise PromQLError(f"set operator {t.text!r} is not supported")
         raise PromQLError(f"unexpected {t.text!r} at position {t.pos}")
+
+    def comparison(self) -> Node:
+        node = self.expr()
+        while self.tok.text in COMPARISONS:
+            op = self.take().text
+            bool_mod = False
+            if self.tok.text == "bool":
+                self.take()
+                bool_mod = True
+            if self.tok.text in {"on", "ignoring"}:
+                raise PromQLError(f"{self.tok.text!r} modifiers are not supported")
+            node = Binary(op, node, self.expr(), bool_mod)
+        return node
 
     def expr(self) -> Node:
         node = self.term()
@@ -241,7 +260,7 @@ class _Parser:
             return Number(float(t.text))
         if t.text == "(":
             self.take()
-            node = self.expr()
+            node = self.comparison()
             self.take(")")
             return node
         if t.text == "{":
@@ -300,7 +319,7 @@ class _Parser:
         self.take("(")
         out: list[Node] = []
         while self.tok.text != ")":
-            out.append(self.expr())
+            out.append(self.comparison())
             if self.tok.text == ",":
                 self.take(",")
             elif self.tok.text != ")":
@@ -313,7 +332,7 @@ class _Parser:
         if t.text not in FUNCTIONS:
             raise PromQLError(f"function {t.text!r} is not supported")
         args = self.args()
-        want = 2 if t.text == "histogram_quantile" else 1
+        want = _ARITY.get(t.text, 1)
         if len(args) != want:
             raise PromQLError(f"{t.text}() takes {want} argument(s), got {len(args)}")
         if t.text in RANGE_FUNCTIONS and not (
@@ -485,8 +504,15 @@ class _Evaluator:
                 out[labels] = (s.times[a:b], s.values[a:b])
         return out
 
-    def _call(self, node: Call, t: float) -> Vector:
+    def _call(self, node: Call, t: float) -> float | Vector:
         f = node.func
+        if f == "time":
+            return t
+        if f == "vector":
+            value = self.eval(node.args[0], t)
+            if not isinstance(value, float):
+                raise PromQLError("vector() needs a scalar, such as a number or time()")
+            return {(): value}
         if f == "histogram_quantile":
             q = node.args[0]
             assert isinstance(q, Number)
@@ -556,6 +582,8 @@ class _Evaluator:
     def _binary(self, node: Binary, t: float) -> float | Vector:
         lhs, rhs = self.eval(node.lhs, t), self.eval(node.rhs, t)
         op = node.op
+        if op in COMPARISONS:
+            return _compare(op, lhs, rhs, node.bool_mod)
         if isinstance(lhs, float) and isinstance(rhs, float):
             return _arith(op, lhs, rhs)
         if isinstance(lhs, dict) and isinstance(rhs, float):
@@ -577,6 +605,52 @@ class _Evaluator:
             if key in right:
                 out[key] = _arith(op, v, right[key])
         return out
+
+
+def _holds(op: str, a: float, b: float) -> bool:
+    if op == "==":
+        return a == b
+    if op == "!=":
+        return a != b
+    if op == ">":
+        return a > b
+    if op == "<":
+        return a < b
+    if op == ">=":
+        return a >= b
+    return a <= b
+
+
+def _compare(op: str, lhs: float | Vector, rhs: float | Vector, bool_mod: bool) -> float | Vector:
+    """Prometheus comparison semantics (filter, or 1/0 with ``bool``)."""
+    if isinstance(lhs, float) and isinstance(rhs, float):
+        if not bool_mod:
+            raise PromQLError("comparisons between scalars must use bool, e.g. 1 > bool 0")
+        return 1.0 if _holds(op, lhs, rhs) else 0.0
+    if isinstance(lhs, dict) and isinstance(rhs, float):
+        pairs = [(k, v, _holds(op, v, rhs)) for k, v in lhs.items()]
+    elif isinstance(lhs, float) and isinstance(rhs, dict):
+        pairs = [(k, v, _holds(op, lhs, v)) for k, v in rhs.items()]
+    else:
+        assert isinstance(lhs, dict) and isinstance(rhs, dict)
+        right: dict[Labels, float] = {}
+        for k, v in rhs.items():
+            key = _drop_name(k)
+            if key in right:
+                raise PromQLError("many-to-many matching on the right-hand side is not supported")
+            right[key] = v
+        pairs = []
+        seen: set[Labels] = set()
+        for k, v in lhs.items():
+            key = _drop_name(k)
+            if key in seen:
+                raise PromQLError("many-to-many matching on the left-hand side is not supported")
+            seen.add(key)
+            if key in right:
+                pairs.append((k, v, _holds(op, v, right[key])))
+    if bool_mod:
+        return {_drop_name(k): 1.0 if ok else 0.0 for k, _v, ok in pairs}
+    return {k: v for k, v, ok in pairs if ok}
 
 
 def _arith(op: str, a: float, b: float) -> float:
