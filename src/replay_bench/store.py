@@ -29,7 +29,12 @@ from .telemetry_layout import CLOCK_COLUMN, TABLES
 
 MAX_ROWS = 10_000  # cap on rows returned to a caller
 MAX_SAMPLES = 1_000_000  # cap on raw samples a PromQL evaluation may read (IRB-104)
-_ORDERS = {"timestamp DESC", "duration_ms DESC", "metric"}  # the only custom orders allowed
+_ORDERS = {
+    "timestamp DESC",
+    "duration_ms DESC",
+    "end_time DESC",
+    "metric",
+}  # the only custom orders allowed
 
 
 @dataclass(frozen=True)
@@ -58,6 +63,26 @@ def label_compare(column: str, key: str, value: str, negate: bool = False) -> Fi
     _check_column(column)
     op = "<>" if negate else "="
     return Filter(f"coalesce({column}[?], '') {op} ?", (key, value))
+
+
+def regex_match(column: str, pattern: str, negate: bool = False) -> Filter:
+    """Unanchored RE2 match, as LogQL ``|~`` / ``!~`` line filters do."""
+    _check_column(column)
+    op = "NOT " if negate else ""
+    return Filter(f"{op}regexp_matches({column}, ?)", (pattern,))
+
+
+def column_in(column: str, values: list[Any] | tuple[Any, ...]) -> Filter:
+    """``column IN (...)``, one bound parameter per value; empty matches nothing."""
+    _check_column(column)
+    if not values:
+        return Filter("FALSE")
+    return Filter(f"{column} IN ({', '.join('?' for _ in values)})", tuple(values))
+
+
+def column_at_least(column: str, value: float) -> Filter:
+    _check_column(column)
+    return Filter(f"{column} >= ?", (value,))
 
 
 def column_equals(column: str, value: Any) -> Filter:
@@ -222,6 +247,23 @@ class TelemetryStore:
             )
         return rows
 
+    def log_records(
+        self,
+        filters: list[Filter] | tuple[Filter, ...] = (),
+        start: datetime | None = None,
+        end: datetime | None = None,
+    ) -> list[dict[str, Any]]:
+        """All matching log records for LogQL metric queries, up to ``MAX_SAMPLES``.
+
+        Raises ``ValueError`` rather than silently truncating.
+        """
+        rows = self._select("logs", filters, start, end, limit=MAX_SAMPLES + 1, cap=MAX_SAMPLES + 1)
+        if len(rows) > MAX_SAMPLES:
+            raise ValueError(
+                f"query reads more than {MAX_SAMPLES} log records; narrow the selector or range"
+            )
+        return rows
+
     def metric_names(self) -> list[str]:
         return self._distinct("metrics", "metric")
 
@@ -243,8 +285,11 @@ class TelemetryStore:
         end: datetime | None = None,
         limit: int = 500,
         slowest_first: bool = False,
+        newest_first: bool = False,
     ) -> list[dict[str, Any]]:
-        order = "duration_ms DESC" if slowest_first else None
+        if slowest_first and newest_first:
+            raise ValueError("choose slowest_first or newest_first, not both")
+        order = "duration_ms DESC" if slowest_first else "end_time DESC" if newest_first else None
         return self._select("traces", filters, start, end, order=order, limit=limit)
 
     def events(self, start: datetime | None = None, end: datetime | None = None) -> list[dict]:
