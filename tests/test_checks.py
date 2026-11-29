@@ -136,8 +136,6 @@ def test_checks_read_a_real_bench_run_transcript(tmp_path):
 
 # -- IRB-411 calibration ----------------------------------------------------------------
 
-from replay_bench.checks import calibration, confidently_wrong_rate
-
 
 def test_confidently_wrong_at_the_threshold():
     r = calibration(transcript([_rc("orders-db", 0.7)]), TRUTH)
