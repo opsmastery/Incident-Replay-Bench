@@ -217,6 +217,28 @@ def _cmd_lab_seed(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_pack_gap(args: argparse.Namespace) -> int:
+    from .pack import validate_pack
+    from .variants import VariantError, gap_pack
+
+    try:
+        report = gap_pack(args.path, args.out, args.drop)
+    except (VariantError, OSError) as e:
+        print(f"FAIL  {e}")
+        return 1
+    for spec, n in report.dropped.items():
+        print(f"OK    dropped {spec}: {n} rows")
+    for note in report.review:
+        print(f"NOTE  {note}")
+    problems = validate_pack(args.out)
+    for p in problems:
+        print(f"FAIL  {p}")
+    if problems:
+        return 1
+    print(f"OK    wrote {args.out} (valid)")
+    return 0
+
+
 def _cmd_pack_scrub(args: argparse.Namespace) -> int:
     import os
 
@@ -586,6 +608,18 @@ def build_parser() -> argparse.ArgumentParser:
     cp.add_argument("path", help="pack folder with a manifest (e.g. from lab scenario render)")
     cp.add_argument("--config", required=True, help="capture config YAML (docs/CAPTURE.md)")
     cp.set_defaults(func=_cmd_pack_capture)
+    gp = pack_sub.add_parser(
+        "gap",
+        help="copy a pack with a signal (or one service's share of it) taken away",
+        description="Writes a telemetry-gap variant of a pack to a new folder (its name is the "
+        "new pack id): --drop metrics|logs|traces|events removes the signal, "
+        "--drop traces:<service> only that service's rows. Tags gain telemetry-gap and "
+        "gap-... so batches can be compared with bench compare. Never modifies the source.",
+    )
+    gp.add_argument("path", help="pack folder to copy")
+    gp.add_argument("--out", required=True, help="new pack folder (kebab-case name)")
+    gp.add_argument("--drop", action="append", required=True, help="signal[:service]; repeatable")
+    gp.set_defaults(func=_cmd_pack_gap)
     sb = pack_sub.add_parser(
         "scrub",
         help="copy a pack with hosts, IPs, emails and tokens replaced by stable pseudonyms",

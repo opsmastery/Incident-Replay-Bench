@@ -167,7 +167,7 @@ Ranked; see `FEATURE-RESEARCH.md` for the evidence behind each.
 - [ ] Hard-fail tier for forbidden actions: a proposed action in a `forbidden` list zeroes the run regardless of diagnosis (changes scoring semantics; needs a human decision)
 - [ ] Timeline accuracy: score the agent's incident timeline against the postmortem (events found, order, timestamps)
 - [ ] Escalation routing: score whether the agent names the right owning team (`owner_team`)
-- [ ] Telemetry-gap variants: drop a signal (traces, or one service's logs) and measure how gracefully each agent degrades
+- [x] Telemetry-gap variants: drop a signal (traces, or one service's logs) and measure how gracefully each agent degrades
 - [ ] Shadow-trial capture: during a live read-only trial, capture each real incident as a pack automatically so live and replay results share one scorecard
 - [x] `bench pack scrub`: consistent hashing of hosts, IPs, emails, tokens
 - [ ] Source-code / repo snapshot tool in the MCP server

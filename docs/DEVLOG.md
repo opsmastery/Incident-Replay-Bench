@@ -14,6 +14,12 @@ PR: <link>
 
 ---
 
+## 2026-11-29 · Backlog · Telemetry-gap variants
+Plan: `variants.py` with `gap_pack(src, dst, drops)`: copy a pack and drop whole signals (`metrics`, `logs`, `traces`, `events`) or one service's rows (`logs:<service>`); the folder name is the new id; harness-only tags gain `telemetry-gap` and `gap-...`. CLI `bench pack gap --drop --out`, which validates the result. Section in PACK-SPEC.
+Result: as planned. A drop that removes nothing, a duplicated drop, or a signal named whole and per service is refused, and a failed copy is cleaned up. Truth is copied unchanged; the command prints the two things a person should review (the agent-visible telemetry README and `expected_evidence`). 12 new tests.
+Left / follow-ups: scoring "how gracefully each agent degrades" is the `bench compare` of the source and the variant batches; a dedicated degradation view can come with the IRB-409 report.
+PR: (this PR)
+
 ## 2026-11-28 · Backlog · Operator `seed_incident` on the Seeder
 Plan: replace the v0 back-to-back `seed_incident` with the IRB-605 `Seeder` in a background thread (like `start_run`): dry run returns the timeline and planned actions; a real run needs `pack_id` and `--capture-config`, returns a `seed-N` job; `run_status` reports stage, fault/alert times, checks, capture counts, validation and the discard or failure reason. One seeding at a time.
 Result: as planned. `OperatorTools` gains `sleep` and `symptom_query` (tests); validation problems are redacted as in `validate_pack`. Tests: background seeding end to end (pack valid, flag undone, record listed, nothing left to reset), discarded seeding, failure stage, bad requests, capture config and existing pack, one at a time; the separation test still covers every tool.
