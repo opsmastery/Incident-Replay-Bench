@@ -130,6 +130,25 @@ def test_compare_breaks_results_down_by_novelty():
     ]
 
 
+def test_calibration_flags_packs_that_separate_no_one():
+    out = compare_batches(
+        [
+            _result("easy__a__t", "easy", "seen-before", "a", 3),
+            _result("easy__b__t", "easy", "seen-before", "b", 3),
+            _result("hard__a__t", "hard", "novel", "a", 0),
+            _result("hard__b__t", "hard", "novel", "b", 0),
+            _result("good__a__t", "good", "variant", "a", 3),
+            _result("good__b__t", "good", "variant", "b", 1),
+            _result("solo__a__t", "solo", "novel", "a", 3),
+        ]
+    )
+    packs = {p["pack"]: p for p in out["packs"]}
+    assert packs["easy"]["flag"] == "every agent passes"
+    assert packs["hard"]["flag"] == "every agent fails"
+    assert packs["good"]["flag"] is None and packs["good"]["agents"] == {"a": 1.0, "b": 0.333333}
+    assert packs["solo"]["flag"] is None and "at least 2 agents" in packs["solo"]["note"]
+
+
 def test_cli_compare(batch, capsys, monkeypatch):
     monkeypatch.chdir(EXAMPLE.parent.parent)
     assert main(["compare", str(batch), str(batch)]) == 0

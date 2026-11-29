@@ -461,6 +461,11 @@ def _cmd_compare(args: argparse.Namespace) -> int:
             f"  {g['agent']:<16} {g['novelty']:<12} {g['correct']}/{g['runs']} correct "
             f"({rate}) over {len(g['packs'])} pack(s)"
         )
+    for p in out["packs"]:
+        if p["flag"]:
+            print(
+                f"NOTE  {p['pack']}: {p['flag']} ({len(p['agents'])} agents): it separates no one"
+            )
     if not out["same_pack"]:
         print("NOTE  batches cover different packs: compare agents on the same packs")
     return 0
