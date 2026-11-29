@@ -1,0 +1,537 @@
+"""ITBench-Lite importer (IRB-505b). The fixture is a tiny synthetic scenario written in
+the exact file formats of a real ITBench-Lite SRE snapshot (columns, quoting, Python-
+literal dicts, watch-style Kubernetes events); the values are made up."""
+
+from __future__ import annotations
+
+import csv
+import json
+from datetime import datetime, timezone
+from pathlib import Path
+
+import pytest
+import yaml
+
+pytest.importorskip("pyarrow")
+
+from replay_bench import itbench
+from replay_bench.cli import main
+from replay_bench.clock import SimulatedClock
+from replay_bench.pack import load_pack_for_agent, load_truth, validate_pack
+from replay_bench.store import TelemetryStore
+
+GUID = "00000000-0000-4000-8000-0000000000aa"
+
+GROUND_TRUTH = {
+    "metadata": {"version": "v1"},
+    "fault": [
+        {
+            "entity": {"name": "demo-ad-jvm-chaos", "group_id": "demo-ad-jvm-chaos"},
+            "condition": "JVM stress injecting heap memory pressure on ad service",
+            "category": "Resource",
+            "fault_mechanism": "jvm_heap_stress",
+        }
+    ],
+    "alerts": [{"id": "RequestLatency", "group_id": "frontend-service-1"}],
+    "groups": [
+        {
+            "id": "demo-ad-jvm-chaos",
+            "kind": "JVMChaos",
+            "filter": ["demo-ad-jvm-chaos"],
+            "namespace": "chaos-mesh",
+            "root_cause": True,
+        },
+        {"id": "ad-pod-1", "kind": "Pod", "filter": ["ad-.*"], "namespace": "otel-demo"},
+        {"id": "ad-service-1", "kind": "Service", "filter": ["ad\\b"], "namespace": "otel-demo"},
+        {
+            "id": "frontend-service-1",
+            "kind": "Service",
+            "filter": ["frontend\\b"],
+            "namespace": "otel-demo",
+        },
+    ],
+    "aliases": [["ad-service-1", "ad-pod-1"]],
+    "propagations": [
+        {"source": "demo-ad-jvm-chaos", "target": "ad-pod-1", "effect": "Ad pods run hot"},
+        {"source": "ad-pod-1", "target": "ad-service-1", "effect": "Ad responds slowly"},
+        {"source": "ad-service-1", "target": "frontend-service-1", "effect": "Pages slow"},
+    ],
+}
+
+
+def _tsv(path: Path, header: list[str], rows: list[list[str]]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("w", newline="", encoding="utf-8") as f:
+        w = csv.writer(f, delimiter="\t", lineterminator="\n")
+        w.writerow(header)
+        w.writerows(rows)
+
+
+def _alert(name: str, service: str | None, active: str, **labels: str) -> dict:
+    lab = {"alertname": name, "namespace": "otel-demo", **labels}
+    if service:
+        lab["service_name"] = service
+    return {
+        "labels": lab,
+        "annotations": {"description": f"{name} in service {service}"},
+        "state": "firing",
+        "activeAt": active,
+        "value": "1e+00",
+    }
+
+
+def _event(uid: str, when: str, reason: str, note: str, kind: str, name: str, ns: str) -> str:
+    obj = {
+        "apiVersion": "v1",
+        "kind": "Event",
+        "lastTimestamp": when,
+        "message": note,
+        "metadata": {"uid": uid, "namespace": ns, "name": f"{name}.1"},
+        "involvedObject": {"kind": kind, "name": name, "namespace": ns},
+        "reason": reason,
+        "type": "Normal",
+    }
+    return json.dumps({"object": obj, "type": "ADDED"})
+
+
+def make_scenario(root: Path) -> Path:
+    sc = root / "Scenario-99"
+    (sc / "alerts").mkdir(parents=True)
+    (sc / "ground_truth.yaml").write_text(yaml.safe_dump(GROUND_TRUTH), encoding="utf-8")
+    watchdog = {
+        "labels": {"alertname": "Watchdog", "severity": "none"},
+        "annotations": {"summary": "always firing"},
+        "state": "firing",
+        "activeAt": "2025-12-15T09:00:00Z",
+    }
+    housekeeping = _alert("PrometheusDown", None, "2025-12-15T10:00:00Z", namespace="prometheus")
+    snaps = {
+        "2025-12-15T10-01-00.100000": [watchdog, housekeeping],
+        "2025-12-15T10-02-00.100000": [
+            watchdog,
+            housekeeping,
+            _alert("RequestLatency", "frontend", "2025-12-15T10:01:30Z", severity="warning"),
+        ],
+        "2025-12-15T10-03-00.100000": [
+            watchdog,
+            _alert("RequestLatency", "frontend", "2025-12-15T10:01:30Z", severity="warning"),
+            {**_alert("RequestErrorRate", "ad", "2025-12-15T10:02:30Z"), "state": "pending"},
+        ],
+    }
+    for stamp, alerts in snaps.items():
+        (sc / "alerts" / f"alerts_at_{stamp}.json").write_text(json.dumps(alerts))
+    # the other file shape: {"data": {"alerts": [...]}}, no time in its name
+    (sc / "alerts" / "alerts_in_alerting_state_2025-12-15T100300Z.json").write_text(
+        json.dumps({"data": {"alerts": []}, "status": "success"})
+    )
+
+    pod_tags = (
+        "{'pod': 'ad-554b849958-fcl25', 'namespace': 'otel-demo', "
+        "'service': 'prometheus-kube-prometheus-kubelet', 'container': 'ad'}"
+    )
+    _tsv(
+        sc / "metrics" / "pod_ad-554b849958-fcl25_raw.tsv",
+        ["metric_name", "timestamp", "value", "pod_name", "namespace", "tags"],
+        [
+            [
+                "container_memory_working_set_bytes",
+                f"2025-12-15 10:0{m}:15.861",
+                str(4e8 + m * 1e8),
+                "ad-554b849958-fcl25",
+                "otel-demo",
+                pod_tags,
+            ]
+            for m in range(5)
+        ]
+        + [["container_cpu_usage_seconds_total", "2025-12-15 10:00:15.861", "nan", "x", "y", ""]],
+    )
+    svc_tags = "{'service': 'otel-collector', 'service_name': 'frontend', 'le': '100.0'}"
+    _tsv(
+        sc / "metrics" / "service_frontend_raw.tsv",
+        [
+            "metric_name",
+            "timestamp",
+            "value",
+            "service_name",
+            "namespace",
+            "bucket_le",
+            "tags",
+            "metric_type",
+            "status_code",
+        ],
+        [
+            [
+                "traces_span_metrics_duration_milliseconds_bucket",
+                f"2025-12-15 10:0{m}:36.426",
+                str(10 * m),
+                "frontend",
+                "otel-demo",
+                "100.0",
+                svc_tags,
+                "duration_p95",
+                "",
+            ]
+            for m in range(5)
+        ],
+    )
+    trace_cols = [
+        "Timestamp",
+        "TraceId",
+        "SpanId",
+        "ParentSpanId",
+        "TraceState",
+        "SpanName",
+        "SpanKind",
+        "ServiceName",
+        "ResourceAttributes",
+        "ScopeName",
+        "ScopeVersion",
+        "SpanAttributes",
+        "Duration",
+        "StatusCode",
+        "StatusMessage",
+    ]
+    _tsv(
+        sc / "otel_traces_raw.tsv",
+        trace_cols,
+        [
+            [
+                "2025-12-15 10:02:00.000000001",
+                "t1",
+                "s1",
+                "",
+                "",
+                "GET /",
+                "Server",
+                "frontend",
+                "{}",
+                "",
+                "",
+                "{'http.route': '/'}",
+                "2500000000",
+                "Error",
+                "upstream timed out\nwhile calling ad",
+            ],
+            [
+                "2025-12-15 10:02:00.100000000",
+                "t1",
+                "s2",
+                "s1",
+                "",
+                "oteldemo.AdService/GetAds",
+                "Server",
+                "ad",
+                "{}",
+                "",
+                "",
+                "{}",
+                "2300000000",
+                "Unset",
+                "",
+            ],
+        ],
+    )
+    _tsv(
+        sc / "otel_logs_raw.tsv",
+        [
+            "Timestamp",
+            "TraceId",
+            "SpanId",
+            "SeverityText",
+            "ServiceName",
+            "Body",
+            "ResourceAttributes",
+            "LogAttributes",
+        ],
+        [
+            [
+                "2025-12-15 10:02:01.5",
+                "t1",
+                "s2",
+                "WARN",
+                "ad",
+                "GC pause 900ms",
+                "{'k8s.pod.name': 'ad-554b849958-fcl25'}",
+                "{}",
+            ],
+            ["2025-12-15 10:02:02", "", "", "", "frontend", "", "{}", "{}"],
+        ],
+    )
+    ev = [
+        # the same event twice (two API versions), then deleted: kept once
+        _event(
+            "u1",
+            "2025-12-15T10:00:30Z",
+            "Applied",
+            "Successfully apply chaos for ad",
+            "JVMChaos",
+            "demo-ad-jvm-chaos",
+            "chaos-mesh",
+        ),
+        _event(
+            "u1",
+            "2025-12-15T10:00:30Z",
+            "Applied",
+            "Successfully apply chaos for ad",
+            "JVMChaos",
+            "demo-ad-jvm-chaos",
+            "chaos-mesh",
+        ),
+        json.dumps(
+            {
+                "object": json.loads(
+                    _event(
+                        "u1",
+                        "2025-12-15T10:00:30Z",
+                        "Applied",
+                        "x",
+                        "JVMChaos",
+                        "demo-ad-jvm-chaos",
+                        "chaos-mesh",
+                    )
+                )["object"],
+                "type": "DELETED",
+            }
+        ),
+        _event(
+            "u2",
+            "2025-12-15T10:00:40Z",
+            "ScalingReplicaSet",
+            "Scaled up replica set recorder-8bfdd99cb from 0 to 1",
+            "Deployment",
+            "recorder",
+            "tooling",
+        ),
+        _event(
+            "u3",
+            "2025-12-15T10:01:10Z",
+            "ScalingReplicaSet",
+            "Scaled up replica set cart-755465879b from 1 to 2",
+            "Deployment",
+            "cart",
+            "otel-demo",
+        ),
+        _event(
+            "u4",
+            "2025-12-15T10:01:20Z",
+            "Started",
+            "Started container ad",
+            "Pod",
+            "ad-554b849958-fcl25",
+            "otel-demo",
+        ),
+    ]
+    k8s_cols = ["Timestamp", "TimestampTime", "TraceId", "SpanId", "Body", "EventName"]
+    _tsv(
+        sc / "k8s_events_raw.tsv",
+        k8s_cols,
+        [["2025-12-15 10:00:30.1", "2025-12-15 10:00:30", "", "", e, ""] for e in ev],
+    )
+    return sc
+
+
+@pytest.fixture
+def scenario(tmp_path: Path) -> Path:
+    return make_scenario(tmp_path / "src")
+
+
+def _import(scenario: Path, tmp_path: Path, name: str = "itbench-scenario-99", **kw):
+    return itbench.import_scenario(scenario, tmp_path / name, canary_guid=GUID, **kw)
+
+
+# ---------------------------------------------------------------- helpers
+
+
+def test_parse_ts_reads_nanoseconds_as_utc():
+    dt = itbench.parse_ts("2025-12-15 17:29:22.148794667")
+    assert dt == datetime(2025, 12, 15, 17, 29, 22, 148794, tzinfo=timezone.utc)
+    assert itbench.parse_zulu("2025-12-15T17:57:06.824140828Z").microsecond == 824140
+    assert itbench.parse_ts("2025-12-15 10:00:30.1").microsecond == 100000  # any digit count
+
+
+def test_literal_dict_never_evaluates_code():
+    assert itbench.literal_dict("{'a': 1, 'b': None}") == {"a": "1", "b": ""}
+    assert itbench.literal_dict("__import__('os').getcwd()") == {}
+    assert itbench.literal_dict("[1, 2]") == {}
+    assert itbench.literal_dict("") == {}
+
+
+@pytest.mark.parametrize(
+    "pod,svc",
+    [
+        ("ad-554b849958-fcl25", "ad"),
+        ("fraud-detection-9fb7d885b-wbm7f", "fraud-detection"),
+        ("kafka-0", "kafka"),
+        ("standalone", "standalone"),
+    ],
+)
+def test_service_of_pod(pod, svc):
+    assert itbench.service_of_pod(pod) == svc
+
+
+def test_firing_alerts_drop_always_on_and_pending(scenario):
+    alerts = itbench.firing_alerts(scenario)
+    names = [a["name"] for a in alerts]
+    assert "Watchdog" not in names and "RequestErrorRate" not in names
+    assert names == ["PrometheusDown", "RequestLatency"]
+    latency = alerts[1]
+    assert latency["timestamp"] == datetime(2025, 12, 15, 10, 2, tzinfo=timezone.utc)
+
+
+def test_entry_alert_prefers_an_expected_symptom(scenario):
+    alerts = itbench.firing_alerts(scenario)
+    assert itbench.entry_alert(alerts, GROUND_TRUTH)["name"] == "RequestLatency"
+    # without ground-truth alert ids: the first alert outside cluster housekeeping
+    assert itbench.entry_alert(alerts, {})["name"] == "RequestLatency"
+
+
+def test_truth_maps_a_chaos_object_to_the_service_it_hits():
+    truth, notes = itbench.truth_from_ground_truth(GROUND_TRUTH, {"ad", "frontend"})
+    (rc,) = truth["root_causes"]
+    assert rc["component"] == "ad"
+    assert rc["failure_mode"] == "jvm heap stress"
+    assert rc["trigger"] == "JVMChaos demo-ad-jvm-chaos"
+    assert "JVM stress injecting heap memory pressure on ad service" in rc["accepted_phrasings"]
+    assert truth["expected_evidence"] == ["Ad pods run hot", "Ad responds slowly", "Pages slow"]
+    assert notes and "attributed to service ad" in notes[0]
+
+
+def test_truth_needs_a_root_cause_that_maps_to_a_service():
+    gt = {**GROUND_TRUTH, "groups": [{**g, "root_cause": False} for g in GROUND_TRUTH["groups"]]}
+    with pytest.raises(itbench.ImportError_, match="root_cause"):
+        itbench.truth_from_ground_truth(gt, {"ad"})
+    with pytest.raises(itbench.ImportError_, match="cannot map"):
+        itbench.truth_from_ground_truth(GROUND_TRUTH, {"checkout"})
+
+
+# ---------------------------------------------------------------- the pack
+
+
+def test_import_writes_a_valid_pack(scenario, tmp_path):
+    report = _import(scenario, tmp_path)
+    pack = report.pack
+    assert validate_pack(pack) == []
+    manifest = yaml.safe_load((pack / "manifest.yaml").read_text())
+    assert manifest["id"] == "itbench-scenario-99"
+    assert manifest["t0"] == "2025-12-15T10:02:00Z"
+    assert manifest["review"] == "pending"
+    assert manifest["telemetry_provenance"] == "imported"
+    assert manifest["source"].endswith(f"/snapshots/sre/{itbench.DEFAULT_SNAPSHOT}/Scenario-99")
+    assert manifest["title"] == "ITBench SRE Scenario-99: RequestLatency on frontend"
+    assert {"imported", "itbench", "resource"} <= set(manifest["tags"])
+    assert GUID in manifest["canary"]
+    assert manifest["telemetry_window_before_minutes"] == 2  # metrics from 10:00:15
+    assert manifest["duration_minutes"] == 3  # until 10:04:36
+    alert = json.loads((pack / "alert.json").read_text())
+    assert alert["name"] == "RequestLatency" and alert["service"] == "frontend"
+    truth = load_truth(pack)
+    assert truth.root_causes[0].component == "ad"
+    assert report.rows == {"metrics": 10, "logs": 1, "traces": 2, "events": 6, "changes": 1}
+
+
+def test_review_notes_stay_out_of_agent_visible_files(scenario, tmp_path):
+    pack = _import(scenario, tmp_path).pack
+    truth_text = (pack / "truth.yaml").read_text()
+    assert "# review: root cause demo-ad-jvm-chaos" in truth_text
+    readme = (pack / "README.md").read_text()
+    assert "Apache License" in readme
+    for p in pack.rglob("*"):
+        if p.is_file() and p.name != "truth.yaml" and p.suffix != ".parquet":
+            assert "attributed to service" not in p.read_text(), p
+
+
+def test_telemetry_is_converted(scenario, tmp_path):
+    pack = _import(scenario, tmp_path).pack
+    import pyarrow.parquet as pq
+
+    metrics = pq.read_table(pack / "telemetry" / "metrics.parquet").to_pylist()
+    mem = [m for m in metrics if m["metric"] == "container_memory_working_set_bytes"]
+    assert {m["service"] for m in mem} == {"ad"}
+    labels = dict(mem[0]["labels"])
+    assert labels["service"] == "ad"
+    assert labels["scrape_service"] == "prometheus-kube-prometheus-kubelet"
+    assert mem[0]["type"] == "gauge"
+    buckets = [m for m in metrics if m["metric"].endswith("_bucket")]
+    assert buckets[0]["type"] == "counter" and dict(buckets[0]["labels"])["le"] == "100.0"
+    assert all(m["value"] == m["value"] for m in metrics)  # NaN dropped
+
+    spans = pq.read_table(pack / "telemetry" / "traces.parquet").to_pylist()
+    root = next(s for s in spans if s["span_id"] == "s1")
+    assert root["kind"] == "server" and root["status_code"] == "error"
+    assert root["status_message"] == "upstream timed out\nwhile calling ad"
+    assert root["duration_ms"] == 2500.0
+
+    logs = pq.read_table(pack / "telemetry" / "logs.parquet").to_pylist()
+    assert [(row["service"], row["body"]) for row in logs] == [("ad", "GC pause 900ms")]
+
+    topology = json.loads((pack / "topology.json").read_text())
+    deps = {s["name"]: s["depends_on"] for s in topology["services"]}
+    assert deps["frontend"] == ["ad"]
+
+
+def test_store_reads_the_imported_pack_through_the_clock(scenario, tmp_path):
+    pack = load_pack_for_agent(_import(scenario, tmp_path).pack)
+    store = TelemetryStore(pack, SimulatedClock.starting_at(pack.t0, 0))
+    try:
+        assert "container_memory_working_set_bytes" in store.metric_names()
+        rows = store.metrics()
+        assert rows and all(r["timestamp"] <= pack.t0 for r in rows)
+        assert {e["timestamp"] <= "2025-12-15T10:02:00Z" for e in store.events()} == {True}
+    finally:
+        store.close()
+
+
+def test_events_dedupe_and_changes_come_from_the_app_namespace(scenario, tmp_path):
+    pack = _import(scenario, tmp_path).pack
+    events = json.loads((pack / "telemetry" / "events.json").read_text())
+    k8s = [e for e in events if e["source"] == "kubernetes"]
+    applied = [e for e in k8s if e["message"].startswith("Applied")]
+    assert len(applied) == 1 and applied[0]["object"] == "jvmchaos/demo-ad-jvm-chaos"
+    started = next(e for e in k8s if e["message"].startswith("Started"))
+    assert started["service"] == "ad"
+    alarms = [e for e in events if e["source"] == "alarm"]
+    assert [a["message"].split(" ")[0] for a in alarms] == ["PrometheusDown", "RequestLatency"]
+    changes = json.loads((pack / "changes.json").read_text())
+    assert [c["service"] for c in changes] == ["cart"]  # recorder tooling left out
+
+
+def test_hide_fault_objects_drops_chaos_events(scenario, tmp_path):
+    report = _import(scenario, tmp_path, hide_fault_objects=True)
+    events = json.loads((report.pack / "telemetry" / "events.json").read_text())
+    assert not any("chaos" in e["message"].lower() for e in events)
+    assert report.hidden_events == 1
+    manifest = yaml.safe_load((report.pack / "manifest.yaml").read_text())
+    assert "fault-objects-hidden" in manifest["tags"]
+
+
+def test_import_is_deterministic(scenario, tmp_path):
+    a = _import(scenario, tmp_path, "pack-a").pack
+    b = _import(scenario, tmp_path, "pack-b").pack
+    for p in sorted(a.rglob("*")):
+        if p.is_file():
+            other = b / p.relative_to(a)
+            if p.name == "manifest.yaml":
+                assert p.read_text().replace("pack-a", "pack-b") == other.read_text()
+            else:
+                assert p.read_bytes() == other.read_bytes(), p
+
+
+def test_import_refuses_bad_targets(scenario, tmp_path):
+    with pytest.raises(itbench.ImportError_, match="not an ITBench"):
+        itbench.import_scenario(tmp_path, tmp_path / "x")
+    with pytest.raises(itbench.ImportError_, match="kebab-case"):
+        itbench.import_scenario(scenario, tmp_path / "Bad_Name")
+    (tmp_path / "taken").mkdir()
+    with pytest.raises(itbench.ImportError_, match="already exists"):
+        itbench.import_scenario(scenario, tmp_path / "taken")
+
+
+def test_cli_import(scenario, tmp_path, capsys):
+    out = tmp_path / "itbench-cli"
+    assert main(["pack", "import", "itbench", str(scenario), "--out", str(out)]) == 0
+    text = capsys.readouterr().out
+    assert "OK    t0 2025-12-15T10:02:00Z" in text
+    assert "NOTE  root cause demo-ad-jvm-chaos" in text
+    assert "valid; review: pending" in text
+    assert main(["pack", "import", "itbench", str(scenario), "--out", str(out)]) == 1
+    assert "already exists" in capsys.readouterr().out

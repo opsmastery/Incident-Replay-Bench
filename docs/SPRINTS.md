@@ -140,7 +140,8 @@ Goal: enough real content and rigor to launch credibly.
 - [ ] IRB-503 Judge calibration: label 50 answers by hand, publish judge-to-human agreement (1.5d)
 - [ ] IRB-504 Entry-point variants: page, alert, vague customer report; start offset (1d)
 - [x] IRB-505 Spike: importer for ITBench snapshots or OpenRCA telemetry (check licenses first) (1d) Findings in `docs/IMPORTERS-SPIKE.md`: ITBench-Lite is Apache 2.0 and importable; OpenRCA telemetry has no stated license.
-- [ ] IRB-505b `bench pack import itbench <scenario-folder>`: ITBench-Lite SRE snapshot to a pack (alerts, metrics, traces, logs, k8s events; truth from `ground_truth.yaml`), with attribution and `review: pending` (1.5d) Formats and sizes are in the spike doc; verifying against a real scenario needs a ~700 MB download (needs a human's go-ahead)
+- [x] IRB-505b `bench pack import itbench <scenario-folder>`: ITBench-Lite SRE snapshot to a pack (alerts, metrics, traces, logs, k8s events; truth from `ground_truth.yaml`), with attribution and `review: pending` (1.5d) Formats and sizes are in the spike doc; verifying against a real scenario needs a ~700 MB download (needs a human's go-ahead) Done: checked against Scenario-35; `--hide-fault-objects` drops Chaos Mesh events.
+- [ ] IRB-505d Decide where imported ITBench packs live (7–8 MB each; commit, Git LFS, or a separate release) and import the rest of the 35 scenarios (needs a human) (0.5d)
 - [ ] IRB-505c Ask the OpenRCA maintainers for the telemetry's license before any OpenRCA importer (needs a human) (0.25d)
 - [ ] IRB-506 Run all 6 agents (HolmesGPT, Aurora, OpenSRE, K8sGPT on Kubernetes packs, Claude Code, OpenHands) × 10 packs × 3 runs; review every scorecard by hand (1.5d)
 - [x] IRB-507 README quickstart, CONTRIBUTING, pack-authoring guide (1d)

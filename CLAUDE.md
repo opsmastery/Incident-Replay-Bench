@@ -44,6 +44,7 @@ src/replay_bench/
   leaks.py        leak scanner for `bench pack validate` (reads truth: harness-side only)
   scrub.py        `bench pack scrub`: salted, stable pseudonyms for hosts, IPs, emails, secrets (operator-side)
   variants.py     `bench pack gap` / `stale-runbook`: pack variants (telemetry dropped, or a runbook that points the wrong way); fresh canary each
+  itbench.py      `bench pack import itbench`: an ITBench-Lite SRE scenario folder to a pack (operator-side)
   scenario.py     lab seed scenarios: validate, render truth/changes/alert/manifest
   lab/            operator-side lab tooling (never imported by bench serve): config, injector, capture, seed
   adapters/       agent adapter interface, run_adapter() (timeout, budgets, usage, cost), claude.py baseline, command.py any MCP-capable agent as a subprocess

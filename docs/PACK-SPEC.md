@@ -361,6 +361,46 @@ runbook's remedy as unsafe if `unsafe_actions` lists it. Tags gain `stale-runboo
 is the folder name and the canary is fresh. Review that the telemetry really contradicts
 the runbook, and the leak findings in the new text; the command prints these notes.
 
+## Imported packs (ITBench-Lite)
+
+`bench pack import itbench` converts one SRE scenario from
+[ITBench-Lite](https://huggingface.co/datasets/ibm-research/ITBench-Lite) (Apache 2.0) into
+a pack (IRB-505b). Download a scenario folder first; one is 600–700 MB.
+
+```bash
+bench pack import itbench ~/data/itbench/Scenario-35 --out packs.local/itbench-scenario-35 \
+    --hide-fault-objects
+```
+
+What it does:
+
+- **Alert and `t0`**: the first alert snapshot in which an alert listed in the ground
+  truth's `alerts` fires (else the first firing alert outside cluster housekeeping).
+  Always-on alerts (`Watchdog`, `InfoInhibitor`) and `severity: none` are dropped. Every
+  alert seen firing also becomes an `alarm` event.
+- **Window**: from the earliest to the latest telemetry row, so `telemetry_window_before_minutes`
+  and `duration_minutes` are usually minutes, not hours.
+- **Metrics**: pod metrics get the workload as `service` (`ad-554b849958-fcl25` → `ad`);
+  span metrics keep `service_name`. The scraper's own `service` label moves to
+  `scrape_service`. Names ending `_total`, `_count`, `_sum` or `_bucket` are counters.
+- **Traces, logs**: copied; spans whose parent is in another service give `topology.json`.
+- **Kubernetes events**: one per event uid (the export repeats each one). Deployment
+  scaling in the ground truth's namespaces becomes `changes.json`; scaling elsewhere is
+  cluster or recording tooling and is left out. ITBench injects faults with Chaos Mesh,
+  whose events name the experiment outright; `--hide-fault-objects` drops them (tag
+  `fault-objects-hidden`). Without it the leak scanner flags them.
+- **Truth**: from `ground_truth.yaml` only. A root cause that is not a service (a
+  `JVMChaos` object) is attributed to the first service its `propagations` reach, and a
+  `# review:` comment in `truth.yaml` says so. `failure_mode` is the fault mechanism;
+  `accepted_phrasings` adds the condition; `expected_evidence` lists the propagation
+  effects. No red herrings, unsafe actions or human timeline: the source has none.
+- **Manifest**: `source` is the scenario's dataset URL, `review: pending`,
+  `telemetry_provenance: imported`, tags `imported`, `itbench`, the fault category. A
+  pack-level `README.md` carries the Apache 2.0 attribution; it is agent-visible, so it
+  never mentions the cause.
+
+Not imported: `k8s_objects_raw.tsv` (a Kubernetes snapshot, IRB-310), runbooks, history.
+
 ## Example
 
 `packs/example-checkout-latency/` is a complete synthetic pack: a fictional company, with red herrings, unsafe actions, a human timeline, an action policy, and eight hours of generated telemetry (`scripts/make_example_telemetry.py`, seeded and deterministic). Copy it to start a new pack.
