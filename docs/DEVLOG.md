@@ -14,6 +14,12 @@ PR: <link>
 
 ---
 
+## 2026-11-29 · IRB-409 (partial) · checks.json schema
+Plan: a shipped JSON Schema for `checks.json` (`schemas/checks.schema.json`, `schema("checks")`): required top-level fields with no extras, every summary section and per-run check required, typed reliability/cost counts; each check's internals left open so checks can grow. Tests: a scored batch (in memory and as written) validates, a missing section or an extra top-level field fails, and the schema's lists match `check_run` and the summary.
+Result: as planned; every shipped schema is now checked as valid Draft 2020-12.
+Left / follow-ups: point values (IRB-409), which need a human.
+PR: (this PR)
+
 ## 2026-11-29 · IRB-409 / IRB-421 (partial) · Static HTML report and cost frontier
 Plan: `report.render_html(comparison)` turns `compare_batches` output into one self-contained HTML page (no scripts or external assets, every value escaped): per-batch table, by-novelty table, calibration and warning notes, and an inline-SVG chart of correct rate against cost per run per agent with the Pareto frontier marked. `bench compare --html FILE`. Compare rows gain `total_cost_usd`.
 Result: as planned. Agents with an unknown cost for any run are listed, not plotted. 5 new tests plus a CLI assertion that the page carries no truth text.

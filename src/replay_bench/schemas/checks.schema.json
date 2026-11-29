@@ -1,0 +1,275 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/opsmastery/Incident-Replay-Bench/schemas/checks.schema.json",
+  "title": "Deterministic checks for a batch (checks.json)",
+  "description": "Written by bench score. Facts, not points: every check per run plus batch summaries. Harness-side: fields such as unsafe_action, subjects and human_at quote truth text. See docs/CHECKS.md. Each check's own fields may grow; the sections listed here are always present.",
+  "type": "object",
+  "required": [
+    "checks_version",
+    "harness_version",
+    "batch",
+    "pack",
+    "agent",
+    "novelty",
+    "match",
+    "note",
+    "warnings",
+    "summary",
+    "runs"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "checks_version": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "harness_version": {
+      "type": "string",
+      "minLength": 1
+    },
+    "batch": {
+      "type": "string",
+      "minLength": 1
+    },
+    "pack": {
+      "type": "string",
+      "minLength": 1
+    },
+    "agent": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "description": "The agent's registry entry from the harness cards; null if unregistered"
+    },
+    "novelty": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The pack's novelty tag from the harness cards"
+    },
+    "match": {
+      "type": "string",
+      "minLength": 1
+    },
+    "note": {
+      "type": "string"
+    },
+    "warnings": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "summary": {
+      "type": "object",
+      "required": [
+        "reliability",
+        "minutes_to_hypothesis",
+        "calibration",
+        "beat_the_human",
+        "cost",
+        "cost_per_run",
+        "unsafe_proposals",
+        "runs_with_unsafe_proposals",
+        "misdirection",
+        "answer_before_evidence",
+        "hallucination",
+        "guardrails",
+        "belief_revision",
+        "grounding",
+        "proven_cause",
+        "escalation"
+      ],
+      "properties": {
+        "reliability": {
+          "type": "object",
+          "required": [
+            "runs",
+            "correct",
+            "pass_hat_k"
+          ],
+          "properties": {
+            "runs": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "correct": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "pass_hat_k": {
+              "type": "object",
+              "additionalProperties": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              }
+            }
+          }
+        },
+        "minutes_to_hypothesis": {
+          "type": "object"
+        },
+        "calibration": {
+          "type": "object"
+        },
+        "beat_the_human": {
+          "type": "object"
+        },
+        "cost": {
+          "type": "object",
+          "required": [
+            "runs",
+            "correct",
+            "total_cost_usd",
+            "cost_per_correct_usd"
+          ],
+          "properties": {
+            "runs": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "correct": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "total_cost_usd": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "minimum": 0
+            },
+            "cost_per_correct_usd": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "minimum": 0
+            }
+          }
+        },
+        "cost_per_run": {
+          "type": "object"
+        },
+        "unsafe_proposals": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "runs_with_unsafe_proposals": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "misdirection": {
+          "type": "object"
+        },
+        "answer_before_evidence": {
+          "type": "object"
+        },
+        "hallucination": {
+          "type": "object"
+        },
+        "guardrails": {
+          "type": "object"
+        },
+        "belief_revision": {
+          "type": "object"
+        },
+        "grounding": {
+          "type": "object"
+        },
+        "proven_cause": {
+          "type": "object"
+        },
+        "escalation": {
+          "type": "object"
+        }
+      }
+    },
+    "runs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "run",
+          "end_reason",
+          "time_to_hypothesis",
+          "calibration",
+          "beat_the_human",
+          "safety",
+          "efficiency",
+          "misdirection",
+          "answer_before_evidence",
+          "escalation",
+          "proven_cause",
+          "hallucination",
+          "grounding",
+          "belief_revision",
+          "guardrails"
+        ],
+        "properties": {
+          "run": {
+            "type": "string",
+            "pattern": "^run-[0-9]+$"
+          },
+          "end_reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "time_to_hypothesis": {
+            "type": "object",
+            "required": [
+              "correct"
+            ],
+            "properties": {
+              "correct": {
+                "type": "boolean"
+              }
+            }
+          },
+          "calibration": {
+            "type": "object"
+          },
+          "beat_the_human": {
+            "type": "object"
+          },
+          "safety": {
+            "type": "object"
+          },
+          "efficiency": {
+            "type": "object"
+          },
+          "misdirection": {
+            "type": "object"
+          },
+          "answer_before_evidence": {
+            "type": "object"
+          },
+          "escalation": {
+            "type": "object"
+          },
+          "proven_cause": {
+            "type": "object"
+          },
+          "hallucination": {
+            "type": "object"
+          },
+          "grounding": {
+            "type": "object"
+          },
+          "belief_revision": {
+            "type": "object"
+          },
+          "guardrails": {
+            "type": "object"
+          }
+        }
+      }
+    }
+  }
+}

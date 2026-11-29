@@ -26,6 +26,12 @@ changed since the runs. `agent` is the registry entry from the harness cards
 (docs/AGENT-REGISTRY.md), or `null` for an unregistered agent. Output is deterministic (the bootstrap is seeded with `--seed`,
 default 0). Implementation: `src/replay_bench/scorecard.py`.
 
+**Schema.** `checks.json` follows the shipped JSON Schema
+`src/replay_bench/schemas/checks.schema.json` (`schema("checks")`): the top-level fields,
+every summary section and every per-run check are required; each check's own fields may
+grow. A test fails when a check is added to `check_run` or the summary without the schema.
+`checks_version` changes when a field's meaning changes.
+
 ## `bench compare`: several batches, by novelty (IRB-414)
 
 ```bash

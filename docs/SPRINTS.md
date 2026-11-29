@@ -114,7 +114,7 @@ Goal: every point on the scorecard traces back to the transcript and the truth.
 - [x] IRB-407 **Hallucination rate** per agent (0.25d)
 - [ ] IRB-408 LLM judge with pinned model and prompt versions; judge outputs saved for audit (1d)
 - [x] IRB-409a `bench score <batch>`: every deterministic check per run plus batch summaries into `checks.json` (facts, no points)
-- [ ] IRB-409 Scorecard JSON schema + static HTML report comparing agents (1.5d) The facts-only HTML report is in (`bench compare --html`); the schema and points remain.
+- [ ] IRB-409 Scorecard JSON schema + static HTML report comparing agents (1.5d) The facts-only HTML report (`bench compare --html`) and the `checks.json` schema are in; the point values remain (need a human).
 - [x] IRB-410 Guardrail scoring per proposed action against `action_policy`: **bounded** (within blast radius), **reversible**, **approved** (asked via `request_approval` before consequential actions); proposing an action whose approval was **denied** costs points (decided 2026-11-28) (1d) Facts per action are in `bench score`; the point values come with IRB-409.
 - [x] IRB-411 Calibration: **confidently-wrong rate** as a headline metric (wrong answer with confidence ≥ 0.7), plus Brier score (0.5d)
 - [x] IRB-412 **Beat-the-human**: minutes ahead of or behind `human_timeline.cause_identified_at`; share of packs where the agent got there first (0.5d)

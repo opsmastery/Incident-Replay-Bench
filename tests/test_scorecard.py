@@ -12,8 +12,10 @@ pytest.importorskip("mcp")
 
 from replay_bench.adapters import AgentAdapter, AgentResult, Usage
 from replay_bench.cli import main
+from replay_bench.pack import load_truth
 from replay_bench.runs import RunSettings, run_batch
-from replay_bench.scorecard import ScoreError, compare_batches, score_batch
+from replay_bench.schema import schema, schema_problems
+from replay_bench.scorecard import ScoreError, check_run, compare_batches, score_batch, write_checks
 
 EXAMPLE = Path(__file__).parent.parent / "packs" / "example-checkout-latency"
 PRICES = {"pricing": {"models": {"m": {"input_per_mtok": 1, "output_per_mtok": 1}}}}
@@ -87,6 +89,27 @@ def test_score_batch_facts(batch):
     assert set(s["belief_revision"]) == {"tested", "revised", "anchored", "unresolved"}
     assert s["guardrails"]["proposed"] >= 1  # run 2 proposed restarting orders-db
     assert s["guardrails"]["unbounded"] >= 1
+
+
+def test_checks_json_matches_its_schema(batch):
+    result = score_batch(batch, EXAMPLE)
+    assert schema_problems("checks.json", "checks", result) == []
+    written = json.loads(write_checks(batch, result).read_text())
+    assert schema_problems("checks.json", "checks", written) == []
+    broken = {**result, "summary": {k: v for k, v in result["summary"].items() if k != "cost"}}
+    assert schema_problems("checks.json", "checks", broken) == [
+        "checks.json: summary missing field 'cost'"
+    ]
+    assert schema_problems("checks.json", "checks", {**result, "points": 3})
+
+
+def test_checks_schema_lists_every_check(batch):
+    # a new check in check_run or score_batch's summary must be added to the schema too
+    s = schema("checks")
+    run = check_run(min(batch.glob("run-*")), load_truth(EXAMPLE))
+    assert set(s["properties"]["runs"]["items"]["required"]) == set(run)
+    summary = score_batch(batch, EXAMPLE)["summary"]
+    assert set(s["properties"]["summary"]["required"]) == set(summary)
 
 
 def test_novelty_comes_from_the_cards(batch):
