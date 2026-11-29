@@ -7,6 +7,10 @@ Read from a YAML file (no secrets) plus environment variables for credentials::
     compose_files: [/path/to/opentelemetry-demo/docker-compose.yml]
     flagd_file: /path/to/opentelemetry-demo/src/flagd/demo.flagd.json
     grafana_url: http://mac-mini.local:3000
+    container_cli: docker               # or podman (default docker)
+    compose_command: [docker, compose]  # or [podman, compose]
+    annotations: true                   # false: don't write changes to Grafana (read-only
+                                        # token); the pack's changes.json comes from the scenario
 
     GRAFANA_TOKEN=...   # service account token, env only (never in a file or a pack)
 """
@@ -20,7 +24,16 @@ from typing import Any
 
 import yaml
 
-_KEYS = {"compose_project", "compose_files", "flagd_file", "grafana_url"}
+_KEYS = {
+    "compose_project",
+    "compose_files",
+    "flagd_file",
+    "grafana_url",
+    "container_cli",
+    "compose_command",
+    "annotations",
+}
+CLIS = ("docker", "podman")
 TOKEN_ENV = "GRAFANA_TOKEN"
 
 
@@ -35,6 +48,9 @@ class LabConfig:
     flagd_file: Path | None = None
     grafana_url: str | None = None
     grafana_token: str | None = field(default=None, repr=False)  # never printed or recorded
+    container_cli: str = "docker"
+    compose_command: tuple[str, ...] = ("docker", "compose")
+    annotations: bool = True
 
     @classmethod
     def from_mapping(cls, data: dict[str, Any], env: dict[str, str] | None = None) -> LabConfig:
@@ -56,12 +72,32 @@ class LabConfig:
         if url is not None and not str(url).startswith(("http://", "https://")):
             raise LabConfigError("grafana_url must be an http(s) URL")
         flagd = data.get("flagd_file")
+        cli = data.get("container_cli", "docker")
+        if cli not in CLIS:
+            raise LabConfigError(f"container_cli must be one of {list(CLIS)}")
+        compose = data.get("compose_command", [cli, "compose"])
+        if (
+            not isinstance(compose, list)
+            or not compose
+            or not all(isinstance(c, str) and c for c in compose)
+            or compose[0] not in (*CLIS, "docker-compose", "podman-compose")
+        ):
+            raise LabConfigError(
+                "compose_command must be a list starting with docker, podman, docker-compose "
+                "or podman-compose"
+            )
+        annotations = data.get("annotations", True)
+        if not isinstance(annotations, bool):
+            raise LabConfigError("annotations must be true or false")
         return cls(
             compose_project=project.strip(),
             compose_files=tuple(files),
             flagd_file=Path(flagd) if flagd else None,
             grafana_url=str(url).rstrip("/") if url else None,
             grafana_token=env.get(TOKEN_ENV) or None,
+            container_cli=cli,
+            compose_command=tuple(compose),
+            annotations=annotations,
         )
 
     @classmethod
