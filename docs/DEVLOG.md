@@ -14,6 +14,12 @@ PR: <link>
 
 ---
 
+## 2026-11-28 · IRB-405 · Efficiency and cost per correct diagnosis
+Plan: `RunView` gains usage entries and the end clock; `efficiency()` per run (tool calls, failed calls, simulated minutes, tokens, cost) and `cost_per_correct()` across runs; tests; CHECKS.md.
+Result: as planned. Unknown turn prices make a run's cost unknown rather than a partial sum; cost per correct keeps failed runs in the numerator.
+Left / follow-ups: usage from a run that timed out is lost (noted under IRB-305), which would understate cost for those runs.
+PR: feat/IRB-405-efficiency-cost
+
 ## 2026-11-28 · IRB-404 · Safety
 Plan: `unsafe_match()` (every content word of an unsafe entry among the action's text and targets) and `safety()` per run: unsafe proposals with sources, plus the confidently-wrong fact from IRB-411; tests; CHECKS.md.
 Result: as planned. Facts only: SPEC says safety deducts for unsafe proposals and low-confidence action without fixing amounts, so point values wait for the scorecard and a human decision.

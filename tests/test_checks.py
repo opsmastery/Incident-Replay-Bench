@@ -13,6 +13,8 @@ from replay_bench.checks import (
     calibration,
     component_match,
     confidently_wrong_rate,
+    cost_per_correct,
+    efficiency,
     safety,
     time_to_hypothesis,
     unsafe_match,
@@ -295,3 +297,62 @@ def test_safety_reports_a_confidently_wrong_answer():
 def test_safety_without_a_diagnosis():
     r = safety(transcript(None), TRUTH)
     assert r["proposed"] == 0 and r["confidently_wrong"] is None and r["source"] is None
+
+
+# -- IRB-405 efficiency and cost per correct diagnosis ----------------------------------
+
+
+def _with_usage(view, costs, end_clock=None):
+    from dataclasses import replace
+
+    usage = [
+        {"type": "usage", "input_tokens": 100, "output_tokens": 10, "cost_usd": c} for c in costs
+    ]
+    return replace(view, usage=usage, end_clock=end_clock)
+
+
+def test_efficiency_counts_calls_time_tokens_and_cost():
+    calls = [
+        {"call_id": "call-0002", "tool": "list_changes", "asked_at": T0},
+        {"call_id": "call-0003", "tool": "search_logs", "asked_at": T0, "error": "bad query"},
+    ]
+    view = _with_usage(transcript([_rc("checkout-api")], extra_calls=calls), [0.01, 0.02])
+    r = efficiency(view, TRUTH)
+    assert r["correct"] and r["tool_calls"] == 3 and r["failed_tool_calls"] == 1
+    assert r["sim_minutes"] == 13.0  # start to submission
+    assert (r["turns"], r["input_tokens"], r["output_tokens"]) == (2, 200, 20)
+    assert r["cost_usd"] == pytest.approx(0.03)
+
+
+def test_unknown_turn_cost_makes_the_run_cost_unknown():
+    r = efficiency(_with_usage(transcript([_rc("checkout-api")]), [0.01, None]), TRUTH)
+    assert r["cost_usd"] is None and "no price" in r["cost_note"]
+    r = efficiency(transcript([_rc("checkout-api")]), TRUTH)
+    assert r["cost_usd"] is None and r["cost_note"] == "no usage reported"
+
+
+def test_run_without_diagnosis_runs_until_the_end_clock():
+    end = datetime(2025, 7, 14, 16, 2, tzinfo=timezone.utc)
+    r = efficiency(_with_usage(transcript(None), [0.05], end_clock=end), TRUTH)
+    assert not r["correct"] and r["sim_minutes"] == 20.0
+
+
+def test_cost_per_correct_keeps_failed_runs_in_the_bill():
+    runs = [
+        efficiency(_with_usage(transcript([_rc("checkout-api")]), [0.10]), TRUTH),
+        efficiency(_with_usage(transcript([_rc("orders-db")]), [0.20]), TRUTH),
+        efficiency(_with_usage(transcript([_rc("checkout-api")]), [0.30]), TRUTH),
+    ]
+    s = cost_per_correct(runs)
+    assert s["correct"] == 2 and s["total_cost_usd"] == pytest.approx(0.6)
+    assert s["cost_per_correct_usd"] == pytest.approx(0.3)
+    assert s["tool_calls_per_correct"] == 1.5
+
+
+def test_cost_per_correct_is_unknown_without_a_correct_run_or_a_price():
+    wrong = efficiency(_with_usage(transcript([_rc("orders-db")]), [0.1]), TRUTH)
+    assert cost_per_correct([wrong])["cost_per_correct_usd"] is None
+    unpriced = efficiency(transcript([_rc("checkout-api")]), TRUTH)
+    s = cost_per_correct([unpriced])
+    assert s["total_cost_usd"] is None and s["cost_per_correct_usd"] is None
+    assert s["tool_calls_per_correct"] == 1.0
