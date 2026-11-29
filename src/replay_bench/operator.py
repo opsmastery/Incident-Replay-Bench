@@ -7,6 +7,8 @@ leak-scanner details, scenario fault details) is hidden unless the operator star
 server with ``--show-truth``.
 
 Stack-changing tools (``seed_incident``, ``reset_lab``) default to ``dry_run=True``.
+Long work (``start_run`` batches, ``seed_incident`` seedings) runs in background threads;
+``run_status`` reports it.
 """
 
 from __future__ import annotations
@@ -14,6 +16,7 @@ from __future__ import annotations
 import json
 import re
 import threading
+import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -29,7 +32,7 @@ from .lab.injector import Action, FaultInjector, LabError
 from .leaks import scan_pack
 from .pack import PackError, load_pack, load_pack_for_agent, load_truth, validate_pack
 from .registry import RegistryError, load_registry
-from .scenario import ScenarioError, load_scenario, render, write_rendered
+from .scenario import Scenario, ScenarioError, load_scenario, render, write_rendered
 
 _ID = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
 _RECORD = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*\.jsonl$")
@@ -75,6 +78,49 @@ class _Job:
         }
 
 
+@dataclass
+class _SeedJob:
+    """A seed_incident seeding (lab/seed.py) running in a background thread."""
+
+    id: str
+    scenario: str
+    pack: str
+    record: str
+    started_at: str
+    seeder: Any = field(default=None, repr=False)
+    state: str = "running"  # running | done | discarded | failed
+    error: str | None = None
+    problems: list[str] = field(default_factory=list)
+    thread: threading.Thread | None = field(default=None, repr=False)
+
+    def view(self) -> dict[str, Any]:
+        r = self.seeder.result if self.seeder is not None else None
+        checks = r.checks if r is not None else []
+        out: dict[str, Any] = {
+            "job": self.id,
+            "kind": "seed",
+            "state": self.state,
+            "scenario": self.scenario,
+            "pack": self.pack,
+            "record": self.record,
+            "stage": r.stage if r is not None else None,
+            "fault_at": r.fault_at.isoformat() if r is not None and r.fault_at else None,
+            "alert_at": r.alert_at.isoformat() if r is not None and r.alert_at else None,
+            "checks": len(checks),
+            "last_check": checks[-1] if checks else None,
+            "started_at": self.started_at,
+        }
+        if r is not None and r.capture:
+            out["capture"] = {k: r.capture[k] for k in ("counts", "notes", "warnings")}
+        if self.state != "running":
+            out["valid"] = self.state == "done"
+            out["problems"] = self.problems
+            out["undone"] = len(r.undone) if r is not None else 0
+        if self.error:
+            out["error"] = self.error
+        return out
+
+
 def _utcnow() -> datetime:
     return datetime.now(timezone.utc)
 
@@ -94,6 +140,8 @@ class OperatorTools:
     run_config: dict[str, Any] = field(default_factory=dict)  # bench run's --config
     registry_path: Path | None = None  # default: agents/registry.yaml if present
     max_runs: int = 20
+    sleep: Callable[[float], None] = field(default=time.sleep, repr=False)  # seeding waits
+    symptom_query: Callable[..., Any] | None = None  # tests: replaces the Prometheus check
     _jobs: dict[str, _Job] = field(default_factory=dict, repr=False)
 
     # -- helpers ------------------------------------------------------------------------
@@ -241,44 +289,112 @@ class OperatorTools:
         return {"scenarios": out, "count": len(out)}
 
     def seed_incident(
-        self, scenario_id: str, dry_run: bool = True, include_decoys: bool = True
+        self,
+        scenario_id: str,
+        dry_run: bool = True,
+        include_decoys: bool = True,
+        pack_id: str | None = None,
+        poll_seconds: float = 30,
+        keep: bool = False,
     ) -> dict[str, Any]:
-        """v0: earlier decoys, the fault, later decoys, back to back. IRB-605 adds the
-        baseline wait, decoy timing and the manifestation check."""
+        """Seed one incident as ``bench lab seed`` does (docs/LAB-SCENARIOS.md): reset
+        check, baseline with decoys on time, fault, manifestation check (discard if no
+        alert in time), settle, capture into the new pack ``pack_id``, validate, undo.
+
+        ``dry_run=True`` (default) only plans: the timeline and the actions, nothing
+        touched. Otherwise the seeding runs in a background thread for about an hour or
+        more; poll ``run_status``."""
+        from .lab.seed import Seeder, plan, prometheus_query
+
         scenario = load_scenario(self._scenario_path(scenario_id))
-        record = None
-        if not dry_run:
-            stamp = self.clock().strftime("%Y%m%dT%H%M%SZ")
-            record = self.runs_dir / f"{scenario_id}-{stamp}.jsonl"
-        inj = self._injector(dry_run, record)
-        decoys = sorted(scenario.decoys, key=lambda d: d["at_minutes"]) if include_decoys else []
-        try:
-            for d in (d for d in decoys if d["at_minutes"] < 0):
-                inj.apply_decoy(d)
-            fault = inj.inject_fault(scenario)
-            for d in (d for d in decoys if d["at_minutes"] >= 0):
-                inj.apply_decoy(d)
-        except LabError as e:
+        if not include_decoys:
+            scenario = Scenario({**scenario.data, "decoys": []}, scenario.path)
+        timeline = [{"minutes": st.minutes, "what": st.what} for st in plan(scenario)]
+        t = scenario.timing
+        longest = t["baseline_minutes"] + t["manifest_within_minutes"] + t["capture_after_minutes"]
+        if dry_run:
+            inj = self._injector(True, None)
+            try:
+                for d in (d for d in scenario.decoys if d["at_minutes"] < 0):
+                    inj.apply_decoy(d)
+                inj.inject_fault(scenario)
+                for d in (d for d in scenario.decoys if d["at_minutes"] >= 0):
+                    inj.apply_decoy(d)
+            except LabError as e:
+                return {"ok": False, "dry_run": True, "error": str(e), "timeline": timeline}
             return {
-                "ok": False,
-                "error": str(e),
+                "ok": True,
+                "dry_run": True,
+                "timeline": timeline,
                 "actions": self._actions(inj.actions),
-                "record": record.name if record else None,
-                "next": "reset_lab with this record undoes what completed",
+                "record": None,
+                "minutes_at_most": longest,
+                "next": "nothing changed; call again with dry_run=false and a new pack_id "
+                "to seed (runs in the background; poll run_status)",
             }
+        if self.capture_config is None:
+            raise OperatorError("seeding captures a pack: start the server with --capture-config")
+        if not isinstance(pack_id, str) or not _ID.match(pack_id):
+            raise OperatorError("pack_id: a new kebab-case pack id is required to seed")
+        out = self.packs_dir / pack_id
+        if out.exists():
+            raise OperatorError(f"{out} already exists; choose a new pack id")
+        busy = [
+            j.id for j in self._jobs.values() if isinstance(j, _SeedJob) and j.state == "running"
+        ]
+        if busy:
+            raise OperatorError(f"seeding {busy[0]} is still running: one seeding at a time")
+        if not isinstance(poll_seconds, (int, float)) or not 1 <= poll_seconds <= 600:
+            raise OperatorError("poll_seconds must be between 1 and 600")
+
+        stamp = self.clock().strftime("%Y%m%dT%H%M%SZ")
+        record = self.runs_dir / f"{scenario_id}-{stamp}.jsonl"
+        inj = self._injector(False, record)
+        capturer = (
+            self.make_capturer(self.capture_config)
+            if self.make_capturer
+            else Capturer(self.capture_config)
+        )
+        try:
+            query = self.symptom_query or prometheus_query(capturer)
+            seeder = Seeder(
+                scenario, inj, query, capturer, out,
+                sleep=self.sleep, poll_seconds=poll_seconds, keep=keep,
+            )  # fmt: skip
+        except (LabError, CaptureError) as e:
+            raise OperatorError(str(e)) from None
+        job = _SeedJob(
+            id=f"seed-{sum(isinstance(j, _SeedJob) for j in self._jobs.values()) + 1}",
+            scenario=scenario_id,
+            pack=pack_id,
+            record=record.name,
+            started_at=self.clock().isoformat(),
+            seeder=seeder,
+        )
+        job.thread = threading.Thread(target=self._seed_job, args=(job,), daemon=True)
+        self._jobs[job.id] = job
+        job.thread.start()
         return {
             "ok": True,
-            "dry_run": dry_run,
-            "fault_at": fault.at.isoformat() if fault.at else None,
-            "actions": self._actions(inj.actions),
-            "record": record.name if record else None,
-            "next": (
-                "nothing changed; call again with dry_run=false to act"
-                if dry_run
-                else "when the alert fires, call capture_pack with fault_at and the alert time; "
-                "reset_lab with this record when done"
-            ),
+            "dry_run": False,
+            **job.view(),
+            "minutes_at_most": longest,
+            "next": "poll run_status with this job; reset_lab with the record if the server "
+            "stops mid-seeding",
         }
+
+    def _seed_job(self, job: _SeedJob) -> None:
+        try:
+            result = job.seeder.run()
+        except Exception as e:  # noqa: BLE001 - a background job reports every failure
+            job.state, job.error = "failed", f"{type(e).__name__}: {e}"[:500]
+            return
+        job.problems = [self._redact_problem(p) for p in result.problems]
+        if result.ok:
+            job.state = "done"
+        else:
+            job.state = "discarded" if "discarded" in (result.error or "") else "failed"
+            job.error = result.error
 
     def lab_status(self) -> dict[str, Any]:
         inj = self._injector(dry_run=False, record=None)
@@ -416,7 +532,7 @@ class OperatorTools:
                 "(agents that call a paid API spend money on every run)",
             }
         job = _Job(
-            id=f"job-{len(self._jobs) + 1}",
+            id=f"job-{sum(isinstance(j, _Job) for j in self._jobs.values()) + 1}",
             pack=pack_id,
             agent=agent,
             runs=runs,
@@ -453,7 +569,7 @@ class OperatorTools:
             job.state, job.error = "failed", f"{type(e).__name__}: {e}"[:500]
 
     def run_status(self, job_id: str | None = None) -> dict[str, Any]:
-        """One start_run job, or all of them, newest first."""
+        """One job (a start_run batch or a seed_incident seeding), or all, newest first."""
         if job_id is None:
             return {"jobs": [j.view() for j in reversed(self._jobs.values())]}
         job = self._jobs.get(job_id)

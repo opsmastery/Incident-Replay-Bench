@@ -6,6 +6,8 @@ No real Docker, Grafana or Prometheus: the fakes from the injector and capture t
 import asyncio
 import json
 import shutil
+import threading
+from datetime import timedelta
 from pathlib import Path
 
 import pytest
@@ -48,9 +50,9 @@ def _lab(tmp_path):
     )
 
 
-def _tools(tmp_path, show_truth=False, packs=PACKS, lab=True, capture=False):
+def _tools(tmp_path, show_truth=False, packs=PACKS, lab=True, capture=False, clock=None):
     docker, http = LabDocker(), FakeHttp()
-    clock = _clock()
+    clock = clock or _clock()
 
     def make_injector(config, dry_run, record_path):
         return FaultInjector(
@@ -74,6 +76,7 @@ def _tools(tmp_path, show_truth=False, packs=PACKS, lab=True, capture=False):
         make_injector=make_injector,
         make_capturer=lambda cfg: Capturer(cfg, get=stack, env={}),
         clock=clock,
+        sleep=getattr(clock, "sleep", None) or (lambda s: None),
     )
     return tools, docker, http
 
@@ -171,6 +174,8 @@ def test_seed_dry_run_changes_nothing(tmp_path):
     tools, docker, http = _tools(tmp_path)
     out = tools.seed_incident("example-payment-flag")
     assert out["ok"] and out["dry_run"] and out["record"] is None
+    assert out["timeline"][0]["what"].startswith("reset check")
+    assert any(st["what"].startswith("inject fault") for st in out["timeline"])
     assert all(a["outcome"] == "planned" for a in out["actions"])
     kinds = [(a["kind"], a["description"]) for a in out["actions"]]
     # decoys before the fault in time order, then the fault and its cover-story annotation
@@ -181,40 +186,114 @@ def test_seed_dry_run_changes_nothing(tmp_path):
     assert not (tmp_path / "runs").exists()
 
 
-def test_seed_then_reset(tmp_path):
-    tools, _, http = _tools(tmp_path)
-    out = tools.seed_incident("example-payment-flag", dry_run=False)
-    assert out["ok"] and not out["dry_run"] and out["fault_at"]
+class SleepClock:
+    """Moves only when the seeding sleeps."""
+
+    def __init__(self):
+        self.t = FAULT_AT - timedelta(minutes=30)  # the scenario's baseline
+
+    def __call__(self):
+        return self.t
+
+    def sleep(self, seconds):
+        self.t += timedelta(seconds=seconds)
+
+
+def _seeding(tmp_path, holds_from_minute=2):
+    packs = tmp_path / "packs"
+    packs.mkdir()
+    tools, docker, http = _tools(tmp_path, packs=packs, capture=True, clock=SleepClock())
+    on = FAULT_AT + timedelta(minutes=holds_from_minute)
+    tools.symptom_query = lambda promql, at: 0.09 if at >= on else None
+    return tools, docker, http
+
+
+def _wait(tools, job):
+    tools._jobs[job].thread.join(timeout=60)
+    return tools.run_status(job)
+
+
+def test_seed_runs_in_the_background_and_cleans_up(tmp_path):
+    tools, _, http = _seeding(tmp_path)
+    started = tools.seed_incident("example-payment-flag", dry_run=False, pack_id="lab-seed-1")
+    assert started["ok"] and started["kind"] == "seed" and started["job"] == "seed-1"
+    status = _wait(tools, started["job"])
+    assert status["state"] == "done", status
+    assert status["valid"] and status["problems"] == []
+    assert status["fault_at"] == FAULT_AT.isoformat()
+    assert status["alert_at"] == (FAULT_AT + timedelta(minutes=7)).isoformat()
+    assert status["undone"] >= 1 and status["capture"]["counts"]["metrics"] > 0
     flags = json.loads((tmp_path / "demo.flagd.json").read_text())["flags"]
-    assert flags["paymentFailure"]["defaultVariant"] == "50%"
+    assert flags["paymentFailure"]["defaultVariant"] == "off"  # undone
     assert len(http.calls) == 3  # two decoy annotations and the cover story
-    record = out["record"]
-    assert record in tools.lab_status()["records"]
+    assert tools.validate_pack("lab-seed-1")["valid"]
+    assert status["record"] in tools.lab_status()["records"]
+    assert tools.reset_lab(status["record"], dry_run=False)["next"] == "nothing to undo"
+    assert [j["job"] for j in tools.run_status()["jobs"]] == ["seed-1"]
 
-    plan = tools.reset_lab(record)
-    assert plan["dry_run"] and [a["outcome"] for a in plan["actions"]] == ["planned"]
-    assert json.loads((tmp_path / "demo.flagd.json").read_text())["flags"] == flags
 
-    done = tools.reset_lab(record, dry_run=False)
-    assert [a["outcome"] for a in done["actions"]] == ["done"]
+def test_seed_without_a_symptom_is_discarded(tmp_path):
+    tools, *_ = _seeding(tmp_path, holds_from_minute=20)
+    started = tools.seed_incident("example-payment-flag", dry_run=False, pack_id="lab-seed-2")
+    status = _wait(tools, started["job"])
+    assert status["state"] == "discarded" and "no alert" in status["error"]
+    assert not status["valid"] and not (tmp_path / "packs" / "lab-seed-2").exists()
     flags = json.loads((tmp_path / "demo.flagd.json").read_text())["flags"]
     assert flags["paymentFailure"]["defaultVariant"] == "off"
-    assert tools.reset_lab(record, dry_run=False)["next"] == "nothing to undo"
 
 
-def test_seed_without_decoys(tmp_path):
+def test_seed_failure_reports_the_stage(tmp_path):
+    tools, *_ = _seeding(tmp_path)
+    (tmp_path / "demo.flagd.json").write_text(json.dumps({"flags": {}}))
+    started = tools.seed_incident("example-payment-flag", dry_run=False, pack_id="lab-seed-3")
+    status = _wait(tools, started["job"])
+    assert status["state"] == "failed" and status["stage"] == "inject"
+    assert "paymentFailure" in status["error"]
+
+
+@pytest.mark.parametrize(
+    "kwargs, message",
+    [
+        ({}, "pack_id"),
+        ({"pack_id": "../x"}, "pack_id"),
+        ({"pack_id": "ok-id", "poll_seconds": 0}, "poll_seconds"),
+    ],
+)
+def test_seed_rejects_bad_requests(tmp_path, kwargs, message):
+    tools, *_ = _seeding(tmp_path)
+    with pytest.raises(OperatorError, match=message):
+        tools.seed_incident("example-payment-flag", dry_run=False, **kwargs)
+
+
+def test_seed_needs_capture_config_and_a_new_pack(tmp_path):
     tools, *_ = _tools(tmp_path)
-    out = tools.seed_incident("example-payment-flag", include_decoys=False)
-    assert [a["kind"] for a in out["actions"]] == ["flag", "annotation"]
+    with pytest.raises(OperatorError, match="capture-config"):
+        tools.seed_incident("example-payment-flag", dry_run=False, pack_id="p")
+    (tmp_path / "b").mkdir()
+    tools, *_ = _seeding(tmp_path / "b")
+    (tools.packs_dir / "taken").mkdir()
+    with pytest.raises(OperatorError, match="already exists"):
+        tools.seed_incident("example-payment-flag", dry_run=False, pack_id="taken")
 
 
-def test_seed_failure_reports_partial_actions(tmp_path):
-    tools, *_ = _tools(tmp_path)
-    flagd = tmp_path / "demo.flagd.json"
-    flagd.write_text(json.dumps({"flags": {}}))
-    out = tools.seed_incident("example-payment-flag", dry_run=False)
-    assert not out["ok"] and "paymentFailure" in out["error"]
-    assert out["record"] and "reset_lab" in out["next"]
+def test_one_seeding_at_a_time(tmp_path):
+    tools, *_ = _seeding(tmp_path)
+    gate = threading.Event()
+    advance = tools.sleep
+
+    def gated(seconds):  # hold the seeding until the second request was refused
+        gate.wait(5)
+        advance(seconds)
+
+    tools.sleep = gated
+    started = tools.seed_incident("example-payment-flag", dry_run=False, pack_id="lab-a")
+    try:
+        with pytest.raises(OperatorError, match="one seeding at a time"):
+            tools.seed_incident("example-payment-flag", dry_run=False, pack_id="lab-b")
+        assert tools.run_status(started["job"])["state"] == "running"
+    finally:
+        gate.set()
+        tools._jobs[started["job"]].thread.join(timeout=60)
 
 
 @pytest.mark.parametrize("bad", ["../x.jsonl", "/tmp/r.jsonl", "r.txt", "sub/r.jsonl"])
