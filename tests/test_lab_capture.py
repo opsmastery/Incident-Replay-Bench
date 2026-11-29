@@ -24,6 +24,7 @@ from replay_bench.lab.capture import (
     Capturer,
     auth_headers,
     capture_pack,
+    compose_edges,
     derive_topology,
 )
 from replay_bench.latency import LatencyModel
@@ -335,6 +336,105 @@ def test_derive_topology_includes_services_without_spans():
     assert derive_topology([], {"b", "a"}) == {
         "services": [{"name": "a", "depends_on": []}, {"name": "b", "depends_on": []}]
     }
+
+
+COMPOSE = """
+services:
+  frontend:
+    image: x
+    depends_on: [checkout, frontend]
+  checkout:
+    depends_on:
+      payment: {condition: service_started}
+      cart: {condition: service_healthy}
+  payment: {}
+  cart:
+"""
+
+
+class GraphStack(FakeStack):
+    """FakeStack plus a service-graph instant query."""
+
+    def __call__(self, url, params, headers):
+        if url == "http://prom.test/api/v1/query":
+            self.calls.append((url, dict(params), dict(headers)))
+            result = [
+                {"metric": {"client": "checkout", "server": "currency"}, "value": [0, "4"]},
+                {"metric": {"client": "checkout", "server": "checkout"}, "value": [0, "1"]},
+                {"metric": {"client": "", "server": "ad"}, "value": [0, "1"]},
+            ]
+            return {"status": "success", "data": {"resultType": "vector", "result": result}}
+        return super().__call__(url, params, headers)
+
+
+def test_compose_edges_list_and_mapping_forms(tmp_path):
+    path = tmp_path / "compose.yaml"
+    path.write_text(COMPOSE)
+    assert compose_edges(path) == {
+        ("frontend", "checkout"),
+        ("checkout", "payment"),
+        ("checkout", "cart"),
+    }  # self-dependencies are dropped
+
+
+@pytest.mark.parametrize("text, message", [("services: []\n", "no services"), (":\n  - [", "YAML")])
+def test_bad_compose_files(tmp_path, text, message):
+    path = tmp_path / "compose.yaml"
+    path.write_text(text)
+    with pytest.raises(CaptureError, match=message):
+        compose_edges(path)
+    with pytest.raises(CaptureError, match="compose_file"):
+        compose_edges(tmp_path / "missing.yaml")
+
+
+def test_topology_without_traces_from_compose_and_metrics(tmp_path):
+    pack = _pack(tmp_path)
+    (tmp_path / "compose.yaml").write_text(COMPOSE)
+    cfg_file = tmp_path / "capture.yaml"
+    config = {
+        **{k: v for k, v in CONFIG.items() if k not in ("tempo_url", "traces")},
+        "compose_file": "compose.yaml",  # relative to the config file
+        "dependency_metrics": [
+            {"query": "sum by (client, server) (x)", "client_label": "client",
+             "server_label": "server"}
+        ],
+    }  # fmt: skip
+    cfg_file.write_text(yaml.safe_dump(config))
+    stack = GraphStack()
+    cap = Capturer(CaptureConfig.load(cfg_file), get=stack, env={})
+    report = capture_pack(pack, cap)
+    topo = json.loads((pack / "topology.json").read_text())
+    by_name = {s["name"]: s["depends_on"] for s in topo["services"]}
+    assert by_name["checkout"] == ["cart", "currency", "payment"]
+    assert by_name["frontend"] == ["checkout"] and by_name["currency"] == []
+    assert (
+        "topology.json (derived from compose depends_on, client/server metrics)" in report.written
+    )
+    (query,) = [c for c in stack.calls if c[0].endswith("/api/v1/query")]
+    assert query[1]["time"] == END.timestamp()
+
+
+def test_topology_without_any_dependency_source_says_so(tmp_path):
+    pack = _pack(tmp_path)
+    config = {k: v for k, v in CONFIG.items() if k not in ("tempo_url", "traces")}
+    report, _ = _capture(pack, config)
+    assert "topology.json (derived from service labels only: no dependencies)" in report.written
+    assert any("no dependencies" in n for n in report.notes)
+
+
+@pytest.mark.parametrize(
+    "extra, message",
+    [
+        ({"dependency_metrics": [{"query": "x"}]}, "client_label and server_label"),
+        ({"dependency_metrics": "x"}, "must be a list"),
+    ],
+)
+def test_dependency_metric_config(extra, message):
+    with pytest.raises(CaptureError, match=message):
+        CaptureConfig.from_mapping({**CONFIG, **extra})
+    spec = [{"query": "x", "client_label": "c", "server_label": "s"}]
+    with pytest.raises(CaptureError, match="need prometheus_url"):
+        CaptureConfig.from_mapping({"dependency_metrics": spec})
 
 
 # -- changes -----------------------------------------------------------------------------

@@ -37,6 +37,11 @@ traces:
     limit: 200
 max_log_lines: 200000                      # capture stops here; see the note below
 max_traces: 500
+compose_file: ../otel-demo/docker-compose.yml   # optional: depends_on -> topology (relative to this file)
+dependency_metrics:                        # optional: client/server series -> topology
+  - query: 'sum by (client, server) (increase(traces_service_graph_request_total[2h]))'
+    client_label: client
+    server_label: server
 ```
 
 Credentials come from environment variables only, and a config key that looks like a
@@ -57,7 +62,7 @@ They are never written to the pack or printed.
 | `telemetry/logs.parquet` | Loki `query_range`, paged forward. Stream labels and structured metadata go to `labels`; `level` gives `severity`; `trace_id` / `span_id` are kept |
 | `telemetry/traces.parquet` | Tempo `/api/search`, then `/api/traces/<id>` for each hit. Accepts the v1 (`batches`) and v2 (`resourceSpans`) shapes, hex or base64 ids; a span is kept if it ended inside the window |
 | `changes.json` | Grafana annotations tagged `irb-change` (`service:` and `type:` tags), written only if the pack has no `changes.json` yet. If the scenario already rendered one and it differs, the rendered file is kept and a note says so |
-| `topology.json` | only if missing: services seen in metrics, logs and spans; a span whose parent belongs to another service adds a dependency |
+| `topology.json` | only if missing: services seen in metrics, logs and spans. Dependencies come from spans (a span whose parent belongs to another service), `compose_file` (`depends_on`, list or mapping form) and `dependency_metrics` (an instant query at the window end; each series with both labels adds `client -> server`). The report says which sources were used, and notes when there were none |
 
 Existing telemetry files are never overwritten: capture into a fresh pack folder.
 
@@ -85,4 +90,9 @@ ssh -N -L 19090:127.0.0.1:9090 -L 13100:127.0.0.1:3100 user@lab-host &
 bench pack capture packs.local/<pack> --config capture.yaml   # prometheus_url: http://127.0.0.1:19090
 ```
 
-Without a trace backend, leave out `tempo_url` and `traces`; topology then comes from the metric and log service labels only.
+Without a trace backend, leave out `tempo_url` and `traces`. Services then come from the
+metric and log service labels, and dependencies from `compose_file` or `dependency_metrics`
+if you set them (Compose service names must match the telemetry's service labels; a
+service-mesh metric such as `istio_requests_total` with `source_workload` /
+`destination_workload` works as well as a service graph). With neither, `topology.json`
+lists services with no dependencies and the report says so.
