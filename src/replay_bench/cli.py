@@ -7,7 +7,8 @@ import sys
 from pathlib import Path
 
 from . import PACK_SPEC_VERSION, __version__
-from .pack import PackError, load_pack, validate_pack
+from .canary import CanaryError, add_canary
+from .pack import PackError, load_pack, load_pack_for_agent, validate_pack
 from .telemetry_layout import parquet_checks_available
 
 
@@ -18,6 +19,22 @@ def _cmd_pack_validate(args: argparse.Namespace) -> int:
             print(f"FAIL  {p}")
         return 1
     print(f"OK    {args.path} is a valid pack (spec v{PACK_SPEC_VERSION})")
+    from .leaks import scan_pack  # reads truth: kept out of the bench serve process
+
+    report = scan_pack(args.path)
+    for w in report.warnings:
+        print(f"WARN  {w}")
+    for entry in report.unused_allowlist:
+        print(f"WARN  leak_allowlist entry matches nothing: {entry}")
+    for what in report.skipped:
+        print(f"NOTE  leak scan skipped {what}")
+    if report.warnings:
+        print(
+            f"NOTE  {len(report.warnings)} possible leak(s): fix the text, or accept each in "
+            "manifest.yaml leak_allowlist with a reason (docs/PACK-SPEC.md)"
+        )
+    if report.allowlisted:
+        print(f"NOTE  {len(report.allowlisted)} leak finding(s) allowlisted")
     if not parquet_checks_available() and any(Path(args.path, "telemetry").glob("*.parquet")):
         print('NOTE  Parquet telemetry not checked; install "incident-replay-bench[telemetry]"')
     return 0
@@ -35,6 +52,256 @@ def _cmd_pack_info(args: argparse.Namespace) -> int:
     print(f"severity:  {m['severity']}   difficulty: {m.get('difficulty', '-')}")
     print(f"t0:        {pack.t0.isoformat()}")
     print(f"changes:   {len(pack.changes)}   services: {len(pack.topology.get('services', []))}")
+    return 0
+
+
+def _cmd_pack_canary(args: argparse.Namespace) -> int:
+    try:
+        guid, added = add_canary(args.path, args.guid)
+    except (CanaryError, ValueError) as e:
+        print(f"FAIL  {e}")
+        return 1
+    verb = "added canary" if added else "already has canary"
+    print(f"OK    {args.path} {verb} {guid}")
+    return 0
+
+
+def _cmd_scenario_validate(args: argparse.Namespace) -> int:
+    from .scenario import ScenarioError, load_scenario
+
+    failed = 0
+    for path in args.paths:
+        try:
+            load_scenario(path)
+        except (ScenarioError, OSError) as e:
+            print(f"FAIL  {path}: {e}")
+            failed += 1
+        else:
+            print(f"OK    {path}")
+    return 1 if failed else 0
+
+
+def _cmd_scenario_render(args: argparse.Namespace) -> int:
+    from .scenario import ScenarioError, load_scenario, render, write_rendered
+
+    try:
+        scenario = load_scenario(args.path)
+        pack_id = args.pack_id or Path(args.out).name
+        files = render(scenario, args.fault_at, args.alert_at, pack_id, args.canary_guid)
+        out = write_rendered(files, args.out)
+    except (ScenarioError, OSError) as e:
+        print(f"FAIL  {e}")
+        return 1
+    print(f"OK    wrote {', '.join(files)} to {out}")
+    print("NOTE  add topology.json and telemetry with `bench pack capture` (IRB-604)")
+    return 0
+
+
+def _lab_injector(args: argparse.Namespace):
+    from .lab.config import LabConfig
+    from .lab.injector import FaultInjector
+
+    config = LabConfig.load(args.config)
+    return FaultInjector(config, dry_run=not args.execute, record_path=args.record)
+
+
+def _print_actions(actions, execute: bool) -> None:
+    for a in actions:
+        what = " ".join(a.command) if a.command else (a.request or {}).get("url", "")
+        print(f"{a.outcome.upper():8}{a.description}" + (f"   [{what}]" if what else ""))
+    if not execute:
+        print("NOTE  dry run: nothing was changed; add --execute to act on the lab")
+
+
+def _cmd_lab_inject(args: argparse.Namespace) -> int:
+    from .lab.config import LabConfigError
+    from .lab.injector import LabError
+    from .scenario import ScenarioError, load_scenario
+
+    try:
+        scenario = load_scenario(args.scenario)
+        inj = _lab_injector(args)
+        if args.decoy is None:
+            result = inj.inject_fault(scenario)
+        else:
+            if not 0 <= args.decoy < len(scenario.decoys):
+                raise ScenarioError(f"scenario has {len(scenario.decoys)} decoys")
+            result = inj.apply_decoy(scenario.decoys[args.decoy])
+    except (ScenarioError, LabConfigError, LabError, OSError) as e:
+        print(f"FAIL  {e}")
+        return 1
+    _print_actions(result.actions, args.execute)
+    return 0
+
+
+def _cmd_lab_undo(args: argparse.Namespace) -> int:
+    from .lab.config import LabConfigError
+    from .lab.injector import LabError
+
+    try:
+        inj = _lab_injector(args)
+        source = args.from_record
+        actions = inj.undo_record(source)
+    except (LabConfigError, LabError, OSError, ValueError) as e:
+        print(f"FAIL  {e}")
+        return 1
+    _print_actions(actions, args.execute)
+    if not actions:
+        print("OK    nothing to undo")
+    return 0
+
+
+def _cmd_pack_capture(args: argparse.Namespace) -> int:
+    from .lab.capture import CaptureConfig, CaptureError, Capturer, capture_pack
+
+    try:
+        config = CaptureConfig.load(args.config)
+        report = capture_pack(args.path, Capturer(config))
+    except (CaptureError, OSError, ImportError) as e:
+        print(f"FAIL  {e}")
+        return 1
+    start, end = report.window
+    print(
+        f"OK    captured {start.isoformat()} .. {end.isoformat()}: "
+        + ", ".join(f"{n} {k}" for k, n in report.counts.items())
+    )
+    for name in report.written:
+        print(f"WROTE {name}")
+    for note in report.notes:
+        print(f"NOTE  {note}")
+    print(f"NOTE  next: bench pack validate {args.path}")
+    return 0
+
+
+def _err(msg: str) -> None:
+    """Messages for serve go to stderr: on stdio, stdout belongs to the MCP protocol."""
+    print(msg, file=sys.stderr)
+
+
+def resolve_pack(ref: str, packs_dir: Path = Path("packs")) -> Path:
+    """A pack path, or a pack id looked up in ``packs_dir``."""
+    p = Path(ref)
+    if p.is_dir():
+        return p
+    candidate = packs_dir / ref
+    if candidate.is_dir():
+        return candidate
+    raise PackError(f"no pack at {ref!r} and no pack with that id in {packs_dir}/")
+
+
+def load_run_config(path: str | None) -> dict:
+    if not path:
+        return {}
+    import yaml
+
+    data = yaml.safe_load(Path(path).read_text()) or {}
+    if not isinstance(data, dict):
+        raise ValueError(f"{path}: run config must be a mapping")  # noqa: TRY004
+    unknown = set(data) - {"latency", "approvals"}
+    if unknown:
+        raise ValueError(f"{path}: unknown run config sections {sorted(unknown)}")
+    return data
+
+
+def _cmd_serve(args: argparse.Namespace) -> int:
+    try:
+        from .agent_tools import IncidentWorld
+        from .approvals import ApprovalScript
+        from .latency import LatencyModel
+        from .mcp_server import build_server
+        from .transcript import TranscriptRecorder
+    except ImportError as e:
+        _err(
+            f"FAIL  bench serve needs the mcp and telemetry extras ({e.name} missing): "
+            'pip install "incident-replay-bench[mcp,telemetry]"'
+        )
+        return 2
+    try:
+        # Read and validate only agent-visible files, then seal truth for the rest of the
+        # process: the server must never be able to read truth.yaml (invariant 1, IRB-206).
+        pack = load_pack_for_agent(resolve_pack(args.pack))
+        config = load_run_config(args.config)
+        latency = (
+            LatencyModel.off()
+            if args.no_latency
+            else LatencyModel.from_config(config.get("latency"))
+        )
+        approvals = ApprovalScript.from_config(config.get("approvals"))
+    except (PackError, ValueError, OSError) as e:
+        _err(f"FAIL  {e}")
+        return 1
+    if args.transport == "http" and args.host not in {"127.0.0.1", "localhost", "::1"}:
+        _err(f"WARN  serving on {args.host}: anyone who can reach it can use this run")
+
+    from .sealing import seal_truth
+
+    world = IncidentWorld.open(
+        pack, start_offset_minutes=args.start_offset, latency=latency, approvals=approvals
+    )
+    recorder = None
+    try:
+        if args.transcript:
+            recorder = TranscriptRecorder(Path(args.transcript)).attach(world, __version__)
+        server = build_server(world)
+        seal_truth()  # last setup step; irreversible for this process
+        where = "stdio" if args.transport == "stdio" else f"http://{args.host}:{args.port}/mcp"
+        _err(f"serving {pack.id} on {where}, clock starts {world.clock.now.isoformat()}")
+        if args.transport == "stdio":
+            server.run("stdio")
+        else:
+            server.run("streamable-http", host=args.host, port=args.port)
+    except KeyboardInterrupt:
+        pass
+    except FileExistsError as e:
+        _err(f"FAIL  transcript already exists: {e.filename}")
+        return 1
+    finally:
+        if recorder is not None and not recorder.ended:
+            recorder.end("diagnosis_submitted" if world.diagnosis else "stopped")
+        world.close()
+    return 0
+
+
+def _cmd_mcp(args: argparse.Namespace) -> int:
+    try:
+        from .operator import OperatorTools
+        from .operator_mcp import build_operator_server
+    except ImportError as e:
+        _err(
+            f"FAIL  bench mcp needs the mcp extra ({e.name} missing): "
+            'pip install "incident-replay-bench[mcp]"'
+        )
+        return 2
+    from .lab.capture import CaptureConfig, CaptureError
+    from .lab.config import LabConfig
+    from .lab.injector import LabError
+
+    try:
+        lab = LabConfig.load(args.lab_config) if args.lab_config else None
+        capture = CaptureConfig.load(args.capture_config) if args.capture_config else None
+    except (LabError, CaptureError, ValueError, OSError) as e:
+        _err(f"FAIL  {e}")
+        return 1
+    packs, scenarios = Path(args.packs_dir), Path(args.scenarios_dir)
+    for d in (packs, scenarios):
+        if not d.is_dir():
+            _err(f"FAIL  {d} is not a directory")
+            return 1
+    tools = OperatorTools(
+        packs_dir=packs,
+        scenarios_dir=scenarios,
+        lab_config=lab,
+        capture_config=capture,
+        runs_dir=Path(args.runs_dir),
+        show_truth=args.show_truth,
+    )
+    if args.show_truth:
+        _err("WARN  --show-truth: truth-derived details will be returned to the MCP client")
+    _err("operator server on stdio; never connect an agent under test to it")
+    try:
+        build_operator_server(tools).run("stdio")
+    except KeyboardInterrupt:
+        pass
     return 0
 
 
@@ -56,6 +323,101 @@ def build_parser() -> argparse.ArgumentParser:
     i = pack_sub.add_parser("info", help="show a pack summary (never shows truth)")
     i.add_argument("path")
     i.set_defaults(func=_cmd_pack_info)
+    cp = pack_sub.add_parser(
+        "capture",
+        help="export telemetry, changes and topology from a live stack into a pack",
+        description="Reads Prometheus, Loki, Tempo and Grafana annotations for the pack's "
+        "telemetry window. Credentials from env only (PROMETHEUS_TOKEN, LOKI_TOKEN, "
+        "TEMPO_TOKEN, GRAFANA_TOKEN, LOKI_ORG_ID, TEMPO_ORG_ID). Never overwrites files.",
+    )
+    cp.add_argument("path", help="pack folder with a manifest (e.g. from lab scenario render)")
+    cp.add_argument("--config", required=True, help="capture config YAML (docs/CAPTURE.md)")
+    cp.set_defaults(func=_cmd_pack_capture)
+    c = pack_sub.add_parser(
+        "canary",
+        help="add a leak-detection canary to manifest.yaml and truth.yaml",
+        description="Add the training-data canary (a sentence plus a GUID unique to the pack) "
+        "to manifest.yaml and truth.yaml. Does nothing if the pack already has one.",
+    )
+    c.add_argument("path")
+    c.add_argument("--guid", help="use this GUID instead of a fresh one")
+    c.set_defaults(func=_cmd_pack_canary)
+
+    lab = sub.add_parser("lab", help="incident lab: seed scenarios (ADR 0005)")
+    lab_sub = lab.add_subparsers(dest="lab_command", required=True)
+    sc = lab_sub.add_parser("scenario", help="work with seed scenarios")
+    sc_sub = sc.add_subparsers(dest="scenario_command", required=True)
+    sv = sc_sub.add_parser("validate", help="check scenario files against the format")
+    sv.add_argument("paths", nargs="+")
+    sv.set_defaults(func=_cmd_scenario_validate)
+    sr = sc_sub.add_parser(
+        "render",
+        help="write manifest, alert, changes and truth for one seeding of a scenario",
+        description="Render the pack files a seeding produced. Truth comes from the scenario "
+        "(known by construction); telemetry and topology come from capture.",
+    )
+    sr.add_argument("path")
+    sr.add_argument("--fault-at", required=True, help="when the fault went in (ISO 8601)")
+    sr.add_argument("--alert-at", required=True, help="when the alert fired; becomes t0")
+    sr.add_argument("--out", required=True, help="new pack folder")
+    sr.add_argument("--pack-id", help="pack id (default: the --out folder name)")
+    sr.add_argument("--canary-guid", help="canary GUID (default: a fresh one)")
+    sr.set_defaults(func=_cmd_scenario_render)
+
+    li = lab_sub.add_parser(
+        "inject",
+        help="inject a scenario's fault (or one decoy) into the lab now",
+        description="Plans by default; --execute acts. Only containers in the configured "
+        "Compose project are touched. Changes are written as Grafana annotations.",
+    )
+    li.add_argument("scenario")
+    li.add_argument("--config", required=True, help="lab config YAML (docs/LAB-SCENARIOS.md)")
+    li.add_argument("--decoy", type=int, help="apply decoy N instead of the fault")
+    li.add_argument("--execute", action="store_true", help="act on the lab (default: plan)")
+    li.add_argument("--record", help="append every action to this JSONL run record")
+    li.set_defaults(func=_cmd_lab_inject)
+    lu = lab_sub.add_parser("undo", help="undo the completed actions in a run record")
+    lu.add_argument("--config", required=True)
+    lu.add_argument("--from-record", required=True, help="run record to undo")
+    lu.add_argument("--execute", action="store_true", help="act on the lab (default: plan)")
+    lu.add_argument("--record", help="append the undo actions to this run record")
+    lu.set_defaults(func=_cmd_lab_undo)
+
+    s = sub.add_parser(
+        "serve",
+        help="serve one pack to an agent over MCP (one server = one run)",
+        description="Serve one incident pack to an agent over MCP. The simulated clock starts "
+        "at t0 (plus any offset) and advances with each tool call. Never shows truth.",
+    )
+    s.add_argument("--pack", required=True, help="pack directory or pack id under packs/")
+    s.add_argument("--transport", choices=["stdio", "http"], default="stdio")
+    s.add_argument("--host", default="127.0.0.1", help="HTTP bind address (default loopback)")
+    s.add_argument("--port", type=int, default=8000)
+    s.add_argument(
+        "--start-offset",
+        type=float,
+        default=None,
+        help="minutes after t0 to start the clock (default: the manifest's)",
+    )
+    s.add_argument("--config", help="run config YAML (latency, approvals); see docs/RUN-CONFIG.md")
+    s.add_argument("--no-latency", action="store_true", help="tool calls do not advance the clock")
+    s.add_argument("--transcript", help="write the run transcript (JSONL) to this new file")
+    s.set_defaults(func=_cmd_serve)
+
+    m = sub.add_parser(
+        "mcp",
+        help="operator MCP server (stdio): packs and incident lab; never for agents under test",
+        description="Operator tools over MCP (ADR 0006): list/validate/inspect packs, seed and "
+        "capture lab incidents. seed_incident and reset_lab plan unless dry_run=false. Raw "
+        "truth.yaml is never returned; --show-truth reveals truth-derived details.",
+    )
+    m.add_argument("--packs-dir", default="packs")
+    m.add_argument("--scenarios-dir", default="lab/scenarios")
+    m.add_argument("--runs-dir", default="runs/lab", help="where seeding run records go")
+    m.add_argument("--lab-config", help="lab config YAML (enables seed_incident, reset_lab)")
+    m.add_argument("--capture-config", help="capture config YAML (enables capture_pack)")
+    m.add_argument("--show-truth", action="store_true", help="show truth-derived details")
+    m.set_defaults(func=_cmd_mcp)
 
     r = sub.add_parser("run", help="replay a pack against an agent")
     r.add_argument("--pack", required=True)
