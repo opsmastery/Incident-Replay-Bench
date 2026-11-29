@@ -14,6 +14,12 @@ PR: <link>
 
 ---
 
+## 2026-11-29 · IRB-505b (blocked) · ITBench formats
+Plan: start the importer. First read the real column layouts from the first bytes of each file in one scenario.
+Result: column tables, timestamp zones and sizes added to `docs/IMPORTERS-SPIKE.md`. Stopped before writing the importer: a scenario is about 700 MB, and building it against made-up fixtures without checking one real scenario would be guesswork.
+Left / follow-ups: IRB-505b needs a go-ahead to download one scenario for verification.
+PR: (this PR)
+
 ## 2026-11-29 · IRB-505 · Importer spike (ITBench, OpenRCA)
 Plan: check licenses at the source and the data layouts; recommend which importer to build.
 Result: `docs/IMPORTERS-SPIKE.md`. ITBench repos and the ITBench-Lite dataset are Apache 2.0; its 35 SRE snapshots (OTel Demo, TSV telemetry, per-minute alerts, `ground_truth.yaml`) map onto the pack format, with gaps: no change log, Kubernetes-entity root causes, no runbooks or history. OpenRCA code is MIT, but its telemetry (Google Drive, about 68 GB, UTC+8) has no stated license, so it is on hold.

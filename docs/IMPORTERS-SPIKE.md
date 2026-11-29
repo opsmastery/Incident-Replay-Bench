@@ -50,6 +50,24 @@ Gaps an importer has to handle:
 - **Timestamps** in the TSVs have no zone marker; confirm UTC against the alert files
   before converting.
 
+Observed formats (one scenario, read from the first bytes of each file):
+
+| File | Columns |
+| --- | --- |
+| `metrics/service_*_raw.tsv` | `metric_name`, `timestamp`, `value`, `service_name`, `namespace`, `bucket_le`, `tags` (a Python-literal dict, not JSON), `metric_type`, `status_code` |
+| `metrics/pod_*_raw.tsv` | `metric_name`, `timestamp`, `value`, `pod_name`, `namespace`, `tags` |
+| `otel_logs_raw.tsv` | ClickHouse OTel export: `Timestamp`, `TraceId`, `SpanId`, `SeverityText`, `SeverityNumber`, `ServiceName`, `Body`, `ResourceAttributes`, `LogAttributes`, ... |
+| `k8s_events_raw.tsv`, `k8s_objects_raw.tsv` | the same log columns plus `EventName`; `Body` is the Kubernetes object as CSV-quoted JSON |
+| `alerts/alerts_at_<time>.json` | Prometheus rule state: a list of `{labels, annotations, state, activeAt, value}`, including always-on alerts such as `Watchdog` that an importer must drop |
+
+Timestamps in the TSVs carry no zone; alert `activeAt` values are UTC (`Z`). `tags` and
+`ResourceAttributes` need `ast.literal_eval`, never `eval`.
+
+Size: one scenario is about 700 MB (traces about 250 MB, logs about 100 MB). An importer
+must stream the TSVs and should downsample or window them to the pack's telemetry window;
+a full scenario is far larger than the example packs. Verifying an importer needs at least
+one real scenario downloaded, which needs a person's go-ahead.
+
 Licensing for imported packs: keep the Apache 2.0 license and attribution with each pack
 (`source:` the dataset URL plus scenario path, a `LICENSE`/`NOTICE` note in the pack's
 README), `telemetry_provenance: captured`, `review: pending` until a second reviewer
