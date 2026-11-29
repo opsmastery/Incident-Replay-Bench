@@ -14,6 +14,12 @@ PR: <link>
 
 ---
 
+## 2026-11-28 · Backlog · Difficulty calibration
+Plan: in `compare_batches`, per pack, each agent's correct rate; flag packs where every agent (at least two) got all runs right or all wrong; print a note in `bench compare`.
+Result: as planned (`packs` in the comparison; also returned by the operator's `compare_runs`). 1 new test.
+Left / follow-ups: calibration over many agents and packs belongs in the IRB-409 report.
+PR: (this PR)
+
 ## 2026-11-28 · Backlog · `bench pack scrub`
 Plan: `scrub.py`: a `Scrubber` with HMAC-SHA256 pseudonyms (salt from an env var) for literal replacements, secrets, emails, hostnames under named domains, IPv4/IPv6; `scrub_pack` copies a pack to a new folder and scrubs text files and the telemetry Parquet tables (ids, timestamps, enums kept). CLI `bench pack scrub --out --domain --replace --salt-env`. SCRUB.md.
 Result: as planned. Truth and topology are scrubbed with the same mapping, so they stay consistent with the telemetry; unknown file types are copied and listed. 16 new tests (each kind, what's left alone, stability and salting, ordering of literal replacements, consistency across a runbook and logs.parquet with ids kept and the output still valid, unsafe targets, CLI).

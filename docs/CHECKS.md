@@ -42,6 +42,12 @@ harness cards. `--json` prints rows, the novelty groups and `same_pack`. The ope
 MCP tool `compare_runs` returns the same structure. Implementation:
 `scorecard.compare_batches()`.
 
+**Difficulty calibration.** `packs` lists each pack with every agent's correct rate, and
+flags a pack when at least two agents all got every run right (`every agent passes`) or
+all got every run wrong (`every agent fails`). Such a pack separates no one: it adds noise
+to a comparison and is a candidate for rework or retirement. `bench compare` prints a note
+for each flagged pack.
+
 ## Correctness without the judge
 
 A named root cause is **component-correct** when its `component` equals, ignoring case and

@@ -257,9 +257,41 @@ def compare_batches(results: list[dict[str, Any]]) -> dict[str, Any]:
     return {
         "rows": rows,
         "by_novelty": by_novelty,
+        "packs": pack_calibration(rows),
         "same_pack": len({row["pack"] for row in rows}) == 1,
         "match": MATCH_RULE,
         "note": "facts, not points; correctness is component-level until the judge. "
         "Compare agents on the same packs and harness conditions; a novelty group with few "
         "packs says little.",
     }
+
+
+def pack_calibration(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Difficulty calibration: per pack, each agent's correct rate, and a flag when every
+    agent (at least two) got every run right or every run wrong. Such a pack separates no
+    one: it adds noise to a comparison and is a candidate for rework or retirement."""
+    per_pack: dict[str, dict[str, list[int]]] = {}
+    for row in rows:
+        agents = per_pack.setdefault(row["pack"], {})
+        tally = agents.setdefault(row["agent"] or "unknown", [0, 0])
+        tally[0] += row["correct"]
+        tally[1] += row["runs"]
+    out = []
+    for pack, agents in sorted(per_pack.items()):
+        rates = {a: (c / n if n else None) for a, (c, n) in sorted(agents.items())}
+        known = [r for r in rates.values() if r is not None]
+        flag = None
+        if len(known) >= 2 and len(known) == len(rates):
+            if all(r == 1.0 for r in known):
+                flag = "every agent passes"
+            elif all(r == 0.0 for r in known):
+                flag = "every agent fails"
+        out.append(
+            {
+                "pack": pack,
+                "agents": {a: (round(r, 6) if r is not None else None) for a, r in rates.items()},
+                "flag": flag,
+                **({} if len(rates) >= 2 else {"note": "needs at least 2 agents to calibrate"}),
+            }
+        )
+    return out

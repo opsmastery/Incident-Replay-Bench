@@ -172,7 +172,7 @@ Ranked; see `FEATURE-RESEARCH.md` for the evidence behind each.
 - [x] `bench pack scrub`: consistent hashing of hosts, IPs, emails, tokens
 - [ ] Source-code / repo snapshot tool in the MCP server
 - [ ] Failure-mode taxonomy tagging on transcripts
-- [ ] Difficulty calibration (flag packs every agent passes or fails)
+- [x] Difficulty calibration (flag packs every agent passes or fails)
 - [ ] Held-out pack set and rotation
 - [ ] Scripted "on-call human" the agent can ask questions
 - [ ] Optional live mitigation mode (sandbox + SLO soak check)
