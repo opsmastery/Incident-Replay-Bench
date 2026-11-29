@@ -6,7 +6,8 @@ a crash keeps everything up to that point. It is the record every score traces b
 
 Entry types (field ``type``):
 
-- ``run_start``: pack id, ``t0``, start time, latency config, harness version
+- ``run_start``: pack id, ``t0``, start time, latency config, approval script, harness
+  version
 - ``tool_call``: ``seq``, ``call_id``, ``tool``, ``arguments``, ``asked_at`` (simulated),
   ``latency_seconds``, ``clock_after``, ``result_rows``, ``result_bytes``, ``error``,
   ``result`` (the full JSON the agent got), ``wall_ms``
@@ -95,6 +96,7 @@ class TranscriptRecorder:
                     "tools": {name: vars(t) for name, t in sorted(lat.tools.items())},
                     "default": vars(lat.default),
                 },
+                "approvals": world.approvals.describe(),
                 "wall_time": _wall_now(),
             }
         )
