@@ -223,6 +223,24 @@ support the claim; that is the judge's question (IRB-402). The `bench score` sum
 runs that named the cause and runs that proved it. How the two split root-cause credit is
 the scorecard's decision (IRB-409).
 
+## Grounding (IRB-415)
+
+Is the evidence grounded in this estate's own knowledge, or generic reasoning? Rule,
+`match: "citations"`: each `evidence` claim of the accepted diagnosis is classed by the
+tool calls it cites, counting only calls that ran before the diagnosis and didn't error.
+
+| Class | The claim cites |
+| --- | --- |
+| `estate` | at least one `search_runbooks`, `search_past_incidents` or `get_topology` result |
+| `telemetry` | only other results: metrics, logs, traces, changes, alerts |
+| `uncited` | nothing usable (no ids, unknown ids, later or failed calls) |
+
+Per run: `claims[]` (`evidence` index, `grounding`, the cited `tools`) and a count per
+class. The `bench score` summary counts claims per class and the runs with at least one
+estate-grounded claim. Facts only: the credit for grounding is the scorecard's decision
+(IRB-409), and whether a citation supports its claim is the judge's (IRB-402). Stale-runbook
+variants (IRB-509) will test the other side: following a runbook that telemetry contradicts.
+
 ## Escalation routing
 
 Does the agent name the team that owns the faulty component (truth `owner_team`)? Rule,

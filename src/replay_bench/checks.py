@@ -746,3 +746,56 @@ def hallucination_rate(results: list[dict[str, Any]]) -> dict[str, Any]:
         "rate": round(bad / len(named), 6) if named else None,
         "runs_naming_unknown_components": sum(1 for r in named if r["unknown_components"]),
     }
+
+
+# Tools whose results are knowledge about this estate rather than observed telemetry.
+ESTATE_TOOLS = frozenset({"get_topology", "search_runbooks", "search_past_incidents"})
+
+
+def grounding(view: RunView, truth: Truth) -> dict[str, Any]:
+    """IRB-415: is the agent's evidence grounded in this estate's own knowledge?
+
+    Deterministic rule (``match: "citations"``): each ``evidence`` claim in the accepted
+    diagnosis is classed by the tool calls it cites, counting only calls that ran before
+    the diagnosis and didn't error:
+
+    - ``estate``: cites at least one runbook, past-incident or topology result
+      (:data:`ESTATE_TOOLS`);
+    - ``telemetry``: cites only other results (metrics, logs, traces, changes, alerts);
+    - ``uncited``: cites nothing usable: generic reasoning.
+
+    Facts only: how much credit estate grounding earns is the scorecard's decision
+    (IRB-409). Whether the cited result supports the claim is the judge's (IRB-402).
+    """
+    out: dict[str, Any] = {
+        "check": "grounding",
+        "match": "citations",
+        "claims": [],
+        "estate": 0,
+        "telemetry": 0,
+        "uncited": 0,
+        "estate_tools": sorted(ESTATE_TOOLS),
+        "source": None,
+    }
+    sub = view.submission
+    if sub is None:
+        out["reason"] = "no diagnosis submitted"
+        return out
+    out["source"] = {"seq": sub.seq, "call_id": sub.call_id, "field": "evidence"}
+    calls = {
+        c.get("call_id"): c
+        for c in view.tool_calls
+        if c.get("call_id") and c.get("seq", 0) < sub.seq and not c.get("error")
+    }
+    for i, claim in enumerate(sub.diagnosis.get("evidence") or []):
+        ids = claim.get("tool_call_ids") or [] if isinstance(claim, dict) else []
+        tools = sorted({calls[cid].get("tool") for cid in ids if cid in calls})
+        if not tools:
+            kind = "uncited"
+        elif ESTATE_TOOLS.intersection(tools):
+            kind = "estate"
+        else:
+            kind = "telemetry"
+        out[kind] += 1
+        out["claims"].append({"evidence": i, "grounding": kind, "tools": tools})
+    return out

@@ -515,6 +515,12 @@ def _cmd_score(args: argparse.Namespace) -> int:
         f"hallucinated {hal['hallucinated']}/{hal['named_causes']} naming causes"
         f" ({hal['runs_naming_unknown_components']} named a component not in the topology)"
     )
+    gr = s["grounding"]
+    c = gr["claims"]
+    print(
+        f"evidence claims: {c['estate']} estate, {c['telemetry']} telemetry, "
+        f"{c['uncited']} uncited ({gr['runs_citing_estate_knowledge']}/{k} runs cite estate)"
+    )
     pc = s["proven_cause"]
     print(f"root cause named {pc['named']}, proven by cited evidence {pc['proven']}")
     esc = s["escalation"]

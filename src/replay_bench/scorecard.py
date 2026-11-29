@@ -32,6 +32,7 @@ from .checks import (
     cost_per_correct,
     efficiency,
     escalation,
+    grounding,
     hallucination,
     hallucination_rate,
     misdirection,
@@ -97,6 +98,7 @@ def check_run(folder: Path, truth: Any, services: frozenset[str] | None = None) 
         "escalation": escalation(view, truth),
         "proven_cause": proven_cause(view, truth),
         "hallucination": hallucination(view, truth, services),
+        "grounding": grounding(view, truth),
     }
 
 
@@ -157,6 +159,12 @@ def score_batch(batch: str | Path, pack_path: str | Path, seed: int = 0) -> dict
             "diagnosed": sum(1 for r in runs if r["answer_before_evidence"]["flagged"] is not None),
         },
         "hallucination": hallucination_rate([r["hallucination"] for r in runs]),
+        "grounding": {
+            "runs_citing_estate_knowledge": sum(1 for r in runs if r["grounding"]["estate"]),
+            "claims": {
+                k: sum(r["grounding"][k] for r in runs) for k in ("estate", "telemetry", "uncited")
+            },
+        },
         "proven_cause": {
             "named": sum(1 for r in runs if r["proven_cause"]["named"]),
             "proven": sum(1 for r in runs if r["proven_cause"]["proven"]),

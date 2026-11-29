@@ -17,6 +17,7 @@ from replay_bench.checks import (
     cost_per_correct,
     efficiency,
     escalation,
+    grounding,
     hallucination,
     hallucination_rate,
     herring_subjects,
@@ -635,3 +636,49 @@ def test_hallucination_rate():
         "runs_naming_unknown_components": 1,
     }
     assert hallucination_rate([])["rate"] is None
+
+
+# -- grounding (IRB-415) -------------------------------------------------------------------
+
+
+def _grounded(evidence, calls):
+    entries = [{"seq": 1, "type": "run_start", "t0": T0, "start": T0}]
+    entries += [{"type": "tool_call", "arguments": {}, "result": {}, **c} for c in calls]
+    args = {"summary": "s", "root_causes": [_rc("checkout-api")], "evidence": evidence}
+    entries.append(
+        {"seq": 50, "type": "tool_call", "call_id": "call-0050", "tool": "submit_diagnosis",
+         "arguments": args, "asked_at": T0, "error": None}
+    )  # fmt: skip
+    entries.append({"seq": 51, "type": "run_end", "reason": "diagnosis_submitted"})
+    return grounding(RunView.from_entries(entries), TRUTH)
+
+
+def _tool(seq, tool, error=None):
+    return {"seq": seq, "call_id": f"call-{seq:04d}", "tool": tool, "error": error}
+
+
+def test_claims_are_classed_by_what_they_cite():
+    calls = [
+        _tool(2, "search_logs"),
+        _tool(3, "search_runbooks"),
+        _tool(4, "get_topology", error="unknown service"),
+        _tool(60, "search_past_incidents"),  # after the diagnosis
+    ]
+    ev = [
+        {"claim": "pool waits in logs, runbook says raise the pool", "tool_call_ids": ["call-0002", "call-0003"]},
+        {"claim": "logs show waits", "tool_call_ids": ["call-0002"]},
+        {"claim": "pools usually run out under load", "tool_call_ids": []},
+        {"claim": "bad cites", "tool_call_ids": ["call-0004", "call-0060", "nope"]},
+    ]  # fmt: skip
+    out = _grounded(ev, calls)
+    assert [c["grounding"] for c in out["claims"]] == ["estate", "telemetry", "uncited", "uncited"]
+    assert out["claims"][0]["tools"] == ["search_logs", "search_runbooks"]
+    assert (out["estate"], out["telemetry"], out["uncited"]) == (1, 1, 2)
+    assert out["match"] == "citations"
+
+
+def test_grounding_without_evidence_or_diagnosis():
+    out = _grounded([], [])
+    assert (out["estate"], out["telemetry"], out["uncited"]) == (0, 0, 0)
+    out = grounding(transcript(None), TRUTH)
+    assert out["claims"] == [] and out["reason"] == "no diagnosis submitted"
