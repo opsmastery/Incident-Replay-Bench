@@ -163,3 +163,17 @@ def test_metric_names_only_include_visible_series():
         names = store.metric_names()
         assert "db_pool_wait_seconds" in names
         assert names == sorted(names)
+
+
+def test_metric_names_are_not_truncated_by_the_row_cap():
+    # the example pack has ~30k metric rows, well over MAX_ROWS
+    with _store() as store:
+        assert len(store.metric_names()) == 12
+        assert "process_cpu_utilization" in store.metric_names()
+
+
+def test_samples_reads_past_the_row_cap():
+    with _store() as store:
+        rows = store.samples("http_server_request_duration_seconds_bucket")
+        assert len(rows) > 10_000
+        assert max(r["timestamp"] for r in rows) <= store.clock.now

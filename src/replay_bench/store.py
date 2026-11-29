@@ -1,6 +1,7 @@
 """Clock-gated telemetry store over a pack's Parquet files (IRB-103).
 
-Every read goes through :meth:`TelemetryStore._select`, which always adds two bounds on the
+Every read goes through :meth:`TelemetryStore._where` (used by ``_select`` and
+``_distinct``), which always adds two bounds on the
 table's clock column (``telemetry_layout.CLOCK_COLUMN``):
 
 - upper: ``min(clock.now, t0 + duration_minutes)``, so nothing after the simulated present
@@ -26,8 +27,14 @@ from .clock import SimulatedClock
 from .pack import Pack, parse_ts
 from .telemetry_layout import CLOCK_COLUMN, TABLES
 
-MAX_ROWS = 10_000
-_ORDERS = {"timestamp DESC", "duration_ms DESC", "metric"}  # the only custom orders allowed
+MAX_ROWS = 10_000  # cap on rows returned to a caller
+MAX_SAMPLES = 1_000_000  # cap on raw samples a PromQL evaluation may read (IRB-104)
+_ORDERS = {
+    "timestamp DESC",
+    "duration_ms DESC",
+    "end_time DESC",
+    "metric",
+}  # the only custom orders allowed
 
 
 @dataclass(frozen=True)
@@ -49,6 +56,33 @@ def label_regex(column: str, key: str, pattern: str, negate: bool = False) -> Fi
     _check_column(column)
     op = "NOT " if negate else ""
     return Filter(f"{op}regexp_full_match(coalesce({column}[?], ''), ?)", (key, pattern))
+
+
+def label_compare(column: str, key: str, value: str, negate: bool = False) -> Filter:
+    """Equality on a map value where a missing label counts as ``""``, as in PromQL."""
+    _check_column(column)
+    op = "<>" if negate else "="
+    return Filter(f"coalesce({column}[?], '') {op} ?", (key, value))
+
+
+def regex_match(column: str, pattern: str, negate: bool = False) -> Filter:
+    """Unanchored RE2 match, as LogQL ``|~`` / ``!~`` line filters do."""
+    _check_column(column)
+    op = "NOT " if negate else ""
+    return Filter(f"{op}regexp_matches({column}, ?)", (pattern,))
+
+
+def column_in(column: str, values: list[Any] | tuple[Any, ...]) -> Filter:
+    """``column IN (...)``, one bound parameter per value; empty matches nothing."""
+    _check_column(column)
+    if not values:
+        return Filter("FALSE")
+    return Filter(f"{column} IN ({', '.join('?' for _ in values)})", tuple(values))
+
+
+def column_at_least(column: str, value: float) -> Filter:
+    _check_column(column)
+    return Filter(f"{column} >= ?", (value,))
 
 
 def column_equals(column: str, value: Any) -> Filter:
@@ -116,36 +150,59 @@ class TelemetryStore:
         end: datetime | None = None,
         order: str | None = None,
         limit: int = MAX_ROWS,
+        cap: int = MAX_ROWS,
     ) -> list[dict[str, Any]]:
         if table not in TABLES:
             raise ValueError(f"unknown telemetry table {table!r}")
         if order is not None and order not in _ORDERS:
             raise ValueError(f"unsupported order {order!r}")
-        path = self._files[table]
-        if not path.is_file():
+        bounded = self._where(table, filters, start, end)
+        if bounded is None:
             return []
-        lo, hi = self._bounds(start, end)
-        if lo > hi:
-            return []
+        path, where, params = bounded
         clock_col = CLOCK_COLUMN[table]
         cols = [c.name for c in TABLES[table]]
-        where = [f"{clock_col} >= ?", f"{clock_col} <= ?"]
-        params: list[Any] = [_naive_utc(lo), _naive_utc(hi)]
-        for f in filters:
-            where.append(f"({f.sql})")
-            params.extend(f.params)
         tie_break = ", ".join(c.name for c in TABLES[table] if c.type != "map")
         order_sql = f"{order}, {tie_break}" if order else f"{clock_col}, {tie_break}"
         select = ", ".join(
             f"timezone('UTC', {c.name}) AS {c.name}" if c.type == "timestamp" else c.name
             for c in TABLES[table]
         )
-        sql = (
-            f"SELECT {select} FROM read_parquet(?) "
-            f"WHERE {' AND '.join(where)} ORDER BY {order_sql} LIMIT ?"
-        )
-        rows = self._con.execute(sql, [str(path), *params, min(limit, MAX_ROWS)]).fetchall()
+        sql = f"SELECT {select} FROM read_parquet(?) WHERE {where} ORDER BY {order_sql} LIMIT ?"
+        rows = self._con.execute(sql, [str(path), *params, min(limit, cap)]).fetchall()
         return [self._row(table, cols, r) for r in rows]
+
+    def _where(
+        self,
+        table: str,
+        filters: list[Filter] | tuple[Filter, ...],
+        start: datetime | None,
+        end: datetime | None,
+    ) -> tuple[Path, str, list[Any]] | None:
+        """Clock bounds plus caller filters; ``None`` when nothing can be visible."""
+        path = self._files[table]
+        if not path.is_file():
+            return None
+        lo, hi = self._bounds(start, end)
+        if lo > hi:
+            return None
+        clock_col = CLOCK_COLUMN[table]
+        where = [f"{clock_col} >= ?", f"{clock_col} <= ?"]
+        params: list[Any] = [_naive_utc(lo), _naive_utc(hi)]
+        for f in filters:
+            where.append(f"({f.sql})")
+            params.extend(f.params)
+        return path, " AND ".join(where), params
+
+    def _distinct(self, table: str, column: str) -> list[Any]:
+        """Distinct values of one column among the rows visible now (same bounds as _select)."""
+        _check_column(column)
+        bounded = self._where(table, (), None, None)
+        if bounded is None:
+            return []
+        path, where, params = bounded
+        sql = f"SELECT DISTINCT {column} FROM read_parquet(?) WHERE {where} ORDER BY {column}"
+        return [r[0] for r in self._con.execute(sql, [str(path), *params]).fetchall()]
 
     @staticmethod
     def _row(table: str, cols: list[str], values: tuple) -> dict[str, Any]:
@@ -171,9 +228,44 @@ class TelemetryStore:
         fs = [column_equals("metric", metric), *filters] if metric else list(filters)
         return self._select("metrics", fs, start, end, limit=limit)
 
+    def samples(
+        self,
+        metric: str,
+        filters: list[Filter] | tuple[Filter, ...] = (),
+        start: datetime | None = None,
+        end: datetime | None = None,
+    ) -> list[dict[str, Any]]:
+        """Raw samples for the PromQL evaluator; may return up to ``MAX_SAMPLES`` rows.
+
+        Raises ``ValueError`` rather than silently truncating.
+        """
+        fs = [column_equals("metric", metric), *filters]
+        rows = self._select("metrics", fs, start, end, limit=MAX_SAMPLES + 1, cap=MAX_SAMPLES + 1)
+        if len(rows) > MAX_SAMPLES:
+            raise ValueError(
+                f"query reads more than {MAX_SAMPLES} samples; narrow the selector or time range"
+            )
+        return rows
+
+    def log_records(
+        self,
+        filters: list[Filter] | tuple[Filter, ...] = (),
+        start: datetime | None = None,
+        end: datetime | None = None,
+    ) -> list[dict[str, Any]]:
+        """All matching log records for LogQL metric queries, up to ``MAX_SAMPLES``.
+
+        Raises ``ValueError`` rather than silently truncating.
+        """
+        rows = self._select("logs", filters, start, end, limit=MAX_SAMPLES + 1, cap=MAX_SAMPLES + 1)
+        if len(rows) > MAX_SAMPLES:
+            raise ValueError(
+                f"query reads more than {MAX_SAMPLES} log records; narrow the selector or range"
+            )
+        return rows
+
     def metric_names(self) -> list[str]:
-        rows = self._select("metrics", order="metric")
-        return sorted({r["metric"] for r in rows})
+        return self._distinct("metrics", "metric")
 
     def logs(
         self,
@@ -193,8 +285,11 @@ class TelemetryStore:
         end: datetime | None = None,
         limit: int = 500,
         slowest_first: bool = False,
+        newest_first: bool = False,
     ) -> list[dict[str, Any]]:
-        order = "duration_ms DESC" if slowest_first else None
+        if slowest_first and newest_first:
+            raise ValueError("choose slowest_first or newest_first, not both")
+        order = "duration_ms DESC" if slowest_first else "end_time DESC" if newest_first else None
         return self._select("traces", filters, start, end, order=order, limit=limit)
 
     def events(self, start: datetime | None = None, end: datetime | None = None) -> list[dict]:
