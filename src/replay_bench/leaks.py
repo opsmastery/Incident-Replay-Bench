@@ -203,6 +203,8 @@ def _units(root: Path, skipped: list[str]) -> Iterator[Unit]:
         for service, body in zip(
             table.column("service").to_pylist(), table.column("body").to_pylist()
         ):
+            if body is None:
+                continue
             key = (service or "", re.sub(r"\d+", "#", body))
             groups.setdefault(key, []).append(body)
         for (service, _), bodies in sorted(groups.items()):

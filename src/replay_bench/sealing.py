@@ -32,10 +32,11 @@ def _is_truth(path: Any) -> bool:
         raw = os.fsdecode(path)
     except TypeError:
         return False
-    if os.path.basename(raw) == TRUTH:
+    # Case-insensitive: macOS and Windows file systems open TRUTH.YAML as truth.yaml.
+    if os.path.basename(raw).casefold() == TRUTH:
         return True
     try:
-        return os.path.basename(os.path.realpath(raw)) == TRUTH
+        return os.path.basename(os.path.realpath(raw)).casefold() == TRUTH
     except (OSError, ValueError):
         return False
 
