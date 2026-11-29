@@ -281,6 +281,7 @@ def _cmd_mcp(args: argparse.Namespace) -> int:
     try:
         lab = LabConfig.load(args.lab_config) if args.lab_config else None
         capture = CaptureConfig.load(args.capture_config) if args.capture_config else None
+        run_config = _read_config(args.run_config)
     except (LabError, CaptureError, ValueError, OSError) as e:
         _err(f"FAIL  {e}")
         return 1
@@ -296,6 +297,9 @@ def _cmd_mcp(args: argparse.Namespace) -> int:
         capture_config=capture,
         runs_dir=Path(args.runs_dir),
         show_truth=args.show_truth,
+        bench_runs_dir=Path(args.bench_runs_dir),
+        run_config=run_config,
+        registry_path=Path(args.registry) if args.registry else None,
     )
     if args.show_truth:
         _err("WARN  --show-truth: truth-derived details will be returned to the MCP client")
@@ -518,6 +522,9 @@ def build_parser() -> argparse.ArgumentParser:
     m.add_argument("--lab-config", help="lab config YAML (enables seed_incident, reset_lab)")
     m.add_argument("--capture-config", help="capture config YAML (enables capture_pack)")
     m.add_argument("--show-truth", action="store_true", help="show truth-derived details")
+    m.add_argument("--bench-runs-dir", default="runs", help="where start_run writes batches")
+    m.add_argument("--run-config", help="run config YAML for start_run (docs/RUN-CONFIG.md)")
+    m.add_argument("--registry", help="agent registry (default: agents/registry.yaml)")
     m.set_defaults(func=_cmd_mcp)
 
     r = sub.add_parser(

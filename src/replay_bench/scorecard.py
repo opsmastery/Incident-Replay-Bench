@@ -168,3 +168,25 @@ def pack_for_batch(batch: str | Path) -> str | None:
         if card and card.get("pack", {}).get("id"):
             return card["pack"]["id"]
     return None
+
+
+# Result fields that quote truth text (not just a verdict or an index into truth).
+TRUTH_TEXT_KEYS = frozenset({"unsafe_action", "subjects", "human_at"})
+REDACTED = "hidden (truth text)"
+
+
+def redact_truth_text(result: Any) -> Any:
+    """A copy of a ``checks.json`` result with fields that quote truth text replaced.
+
+    Verdicts (correct, matched ``root_causes[i]``, counts, minutes) stay: they are the
+    score. What goes is the truth's own wording: an unsafe action as truth phrases it, a red
+    herring's identifiers, the humans' timestamp. For operator surfaces (IRB-703).
+    """
+    if isinstance(result, dict):
+        return {
+            k: (REDACTED if k in TRUTH_TEXT_KEYS and v is not None else redact_truth_text(v))
+            for k, v in result.items()
+        }
+    if isinstance(result, list):
+        return [redact_truth_text(v) for v in result]
+    return result

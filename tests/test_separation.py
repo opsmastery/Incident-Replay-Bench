@@ -169,6 +169,28 @@ RAW_LINES = sorted(
 )
 
 
+def _wrong_batch(pack: Path, out: Path) -> str:
+    """A scored-to-be batch whose answer touches every truth field the checks quote: an
+    unsafe action, a red herring, a wrong confident cause (and the human timeline)."""
+    pytest.importorskip("duckdb")
+    from replay_bench.adapters import AgentAdapter, AgentResult
+    from replay_bench.runs import RunSettings, run_batch
+
+    class Wrong(AgentAdapter):
+        async def investigate(self, task, endpoint):
+            async with endpoint.client() as client:
+                await client.call_tool("get_topology", {"service": "search-api"})
+                rc = {"component": "orders-db", "failure_mode": "cpu", "confidence": 0.9}
+                act = {"action": "restart", "targets": ["orders-db"], "reversible": True,
+                       "needs_approval": True}  # fmt: skip
+                args = {"summary": "s", "root_causes": [rc], "proposed_actions": [act]}
+                await client.call_tool("submit_diagnosis", args)
+            return AgentResult()
+
+    folder, _ = run_batch(pack, "wrong", 1, RunSettings.from_config({}), out, lambda s: Wrong())
+    return folder.name
+
+
 def _all_operator_results(tmp_path, show_truth: bool) -> dict[str, object]:
     """Call every operator tool over MCP (lab tools in dry-run against fakes)."""
     mcp = pytest.importorskip("mcp")
@@ -181,6 +203,8 @@ def _all_operator_results(tmp_path, show_truth: bool) -> dict[str, object]:
     tools.packs_dir.mkdir()
 
     shutil.copytree(EXAMPLE, tools.packs_dir / EXAMPLE.name)
+    tools.bench_runs_dir = tmp_path / "bench-runs"
+    batch = _wrong_batch(tools.packs_dir / EXAMPLE.name, tools.bench_runs_dir)
     calls = {
         "list_packs": {},
         "validate_pack": {"pack_id": EXAMPLE.name},
@@ -195,6 +219,10 @@ def _all_operator_results(tmp_path, show_truth: bool) -> dict[str, object]:
             "pack_id": "lab-check",
         },
         "reset_lab": {"record": "none.jsonl"},  # an error result is checked too
+        "start_run": {"pack_id": EXAMPLE.name, "agent": "mcp-command"},  # dry run
+        "run_status": {},
+        "get_scorecard": {"batch": batch},
+        "compare_runs": {"batches": [batch]},
     }
     assert sorted(calls) == sorted(TOOL_NAMES), "new operator tool: add it to this test"
 
