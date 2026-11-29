@@ -8,6 +8,8 @@ Short records of decisions that are hard to reverse. Add one with the next numbe
 | [0002](0002-mcp-as-agent-interface.md) | MCP is the agent interface | Accepted |
 | [0003](0003-replay-only-core.md) | The core is replay-only | Accepted |
 | [0004](0004-public-pack-telemetry-provenance.md) | Public packs use reconstructed telemetry, labeled with its provenance | Proposed |
+| [0005](0005-incident-lab.md) | An incident lab seeds real faults to create captured packs | Accepted |
+| [0006](0006-operator-mcp.md) | An operator MCP server, separate from the agent-facing one | Accepted |
 
 ## Template
 

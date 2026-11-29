@@ -15,8 +15,12 @@ from typing import Any
 
 import yaml
 
+from .canary import canary_guid
+from .history import history_problems
 from .schema import schema_problems
+from .telemetry_layout import validate_telemetry
 
+TRUTH = "truth.yaml"
 REQUIRED_FILES = ("manifest.yaml", "alert.json", "changes.json", "topology.json", "truth.yaml")
 
 # Manifest fields an agent may be shown. Everything else in manifest.yaml is harness-only
@@ -130,11 +134,16 @@ def _validate_manifest_rules(root: Path, manifest: dict[str, Any], problems: lis
     if manifest.get("id") and manifest["id"] != root.resolve().name:
         problems.append(f"manifest.yaml: id '{manifest['id']}' must match the directory name")
     source = manifest.get("source")
-    if source is not None and source != "synthetic":
+    if source == "lab":
+        if manifest.get("telemetry_provenance") != "captured":
+            problems.append("manifest.yaml: lab packs need telemetry_provenance: captured")
+    elif source is not None and source != "synthetic":
         if not str(source).startswith(("http://", "https://")):
-            problems.append("manifest.yaml: source must be a postmortem URL or 'synthetic'")
+            problems.append("manifest.yaml: source must be a postmortem URL, 'lab' or 'synthetic'")
         if "review" not in manifest:
             problems.append("manifest.yaml: packs from real incidents need 'review' (pending)")
+        if "telemetry_provenance" not in manifest:
+            problems.append("manifest.yaml: packs from real incidents need telemetry_provenance")
 
 
 def _validate_truth_rules(truth: dict[str, Any], problems: list[str]) -> None:
@@ -156,13 +165,18 @@ def _validate_truth_rules(truth: dict[str, Any], problems: list[str]) -> None:
                 _check_ts(problems, f"truth.yaml: timeline[{i}].timestamp", ev["timestamp"])
 
 
-def validate_pack(path: str | Path) -> list[str]:
-    """Return a list of problems. An empty list means the pack is valid."""
+def validate_pack(path: str | Path, include_truth: bool = True) -> list[str]:
+    """Return a list of problems. An empty list means the pack is valid.
+
+    ``include_truth=False`` checks only the agent-visible files and never touches
+    ``truth.yaml`` (not even its existence); the agent-facing server uses it (IRB-206).
+    """
     root = Path(path)
     if not root.is_dir():
         return [f"{root} is not a directory"]
 
-    problems = [f"missing required file: {n}" for n in REQUIRED_FILES if not (root / n).is_file()]
+    required = REQUIRED_FILES if include_truth else tuple(n for n in REQUIRED_FILES if n != TRUTH)
+    problems = [f"missing required file: {n}" for n in required if not (root / n).is_file()]
     if problems:
         return problems
 
@@ -189,16 +203,52 @@ def validate_pack(path: str | Path) -> list[str]:
             if "timestamp" not in change or "description" not in change:
                 problems.append(f"changes.json[{i}]: needs 'timestamp' and 'description'")
 
-    truth = _read_yaml(root / "truth.yaml") or {}
+    if isinstance(manifest, dict):
+        problems += validate_telemetry(root, manifest)
+
+    if isinstance(manifest, dict):
+        _check_canary(problems, "manifest.yaml", manifest)
+        t0 = None
+        if "t0" in manifest:
+            try:
+                t0 = parse_ts(manifest["t0"])
+            except (TypeError, ValueError):
+                t0 = None  # already reported
+        problems += history_problems(root, t0)
+
+    if not include_truth:
+        return problems
+    truth = _read_yaml(root / TRUTH) or {}
     problems += schema_problems("truth.yaml", "truth", truth)
     if isinstance(truth, dict):
         _validate_truth_rules(truth, problems)
+        _check_canary(problems, "truth.yaml", truth)
+        if isinstance(manifest, dict) and manifest.get("canary") != truth.get("canary"):
+            problems.append("truth.yaml: canary must match manifest.yaml (both or neither)")
     return problems
 
 
-def load_pack(path: str | Path) -> Pack:
-    """Load the agent-visible part of a pack. Raises PackError if invalid."""
-    problems = validate_pack(path)
+def _check_canary(problems: list[str], where: str, data: dict[str, Any]) -> None:
+    value = data.get("canary")
+    if isinstance(value, str) and canary_guid(value) is None:
+        problems.append(f"{where}: canary is malformed; regenerate it with `bench pack canary`")
+
+
+def load_pack_for_agent(path: str | Path) -> Pack:
+    """Load a pack for an agent-facing process: validates and reads only agent-visible files.
+
+    ``truth.yaml`` is never opened. Run ``bench pack validate`` (full validation) separately.
+    """
+    return load_pack(path, include_truth=False)
+
+
+def load_pack(path: str | Path, include_truth: bool = True) -> Pack:
+    """Load the agent-visible part of a pack. Raises PackError if invalid.
+
+    With the default ``include_truth=True`` the whole pack, truth included, is validated
+    first, which reads ``truth.yaml``. Agent-facing processes use :func:`load_pack_for_agent`.
+    """
+    problems = validate_pack(path, include_truth=include_truth)
     if problems:
         raise PackError("; ".join(problems))
     root = Path(path)
@@ -213,7 +263,7 @@ def load_pack(path: str | Path) -> Pack:
 
 def load_truth(path: str | Path) -> Truth:
     """Load the sealed ground truth. For the scorer only."""
-    data = _read_yaml(Path(path) / "truth.yaml") or {}
+    data = _read_yaml(Path(path) / TRUTH) or {}
     ht = data.get("human_timeline") or {}
     return Truth(
         root_causes=[RootCause(**c) for c in data.get("root_causes", [])],

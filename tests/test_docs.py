@@ -30,3 +30,10 @@ def test_index_lists_every_adr():
     index = (ADR_DIR / "README.md").read_text()
     for path in _adrs():
         assert f"]({path.name})" in index, f"README.md does not list {path.name}"
+
+
+def test_pack_candidates_list_has_enough_https_sources():
+    text = (ADR_DIR.parent / "PACK-CANDIDATES.md").read_text()
+    rows = re.findall(r"^\| \d+ \| .*?\]\((https?://[^)]+)\)", text, flags=re.MULTILINE)
+    assert len(rows) >= 10, "IRB-012 needs at least 10 candidates"
+    assert all(url.startswith("https://") for url in rows)
