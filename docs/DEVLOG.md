@@ -14,6 +14,12 @@ PR: <link>
 
 ---
 
+## 2026-11-28 · IRB-406 · Reliability across runs
+Plan: `bootstrap_ci` (seeded percentile bootstrap), `summarize` (mean, stdev, range, interval; skips None), `reliability` (rate, interval, pass@k and pass^k for every k) in scoring.py; tests; CHECKS.md.
+Result: as planned. Deterministic for a given seed; fewer than two values gives no interval.
+Left / follow-ups: the scorecard (IRB-409) feeds per-run check results into these. Bootstrap over 3 runs is coarse; the scorecard should show the interval, not hide it.
+PR: feat/IRB-406-reliability
+
 ## 2026-11-28 · IRB-405 · Efficiency and cost per correct diagnosis
 Plan: `RunView` gains usage entries and the end clock; `efficiency()` per run (tool calls, failed calls, simulated minutes, tokens, cost) and `cost_per_correct()` across runs; tests; CHECKS.md.
 Result: as planned. Unknown turn prices make a run's cost unknown rather than a partial sum; cost per correct keeps failed runs in the numerator.
