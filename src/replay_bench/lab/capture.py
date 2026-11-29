@@ -50,6 +50,7 @@ CHANGE_TYPES = ("deploy", "config", "flag", "infra")
 _CONFIG_KEYS = {
     "prometheus_url", "loki_url", "tempo_url", "grafana_url", "service_labels",
     "metrics", "logs", "traces", "step_seconds", "max_log_lines", "max_traces",
+    "compose_file", "dependency_metrics",
 }  # fmt: skip
 
 Get = Callable[[str, dict[str, Any], dict[str, str]], Any]
@@ -79,9 +80,11 @@ class CaptureConfig:
     step_seconds: int = 15
     max_log_lines: int = 200_000
     max_traces: int = 500
+    compose_file: Path | None = None  # depends_on edges for topology.json
+    dependency_metrics: tuple[dict[str, Any], ...] = ()  # client/server label edges
 
     @classmethod
-    def from_mapping(cls, data: dict[str, Any]) -> CaptureConfig:
+    def from_mapping(cls, data: dict[str, Any], base: Path | None = None) -> CaptureConfig:
         if not isinstance(data, dict):
             raise CaptureError("capture config must be a mapping")
         if any(w in str(k).lower() for k in data for w in ("token", "password", "secret")):
@@ -114,6 +117,23 @@ class CaptureConfig:
         if step < 1:
             raise CaptureError("step_seconds must be at least 1")
         labels = data.get("service_labels") or ["service_name", "service", "job"]
+        deps = data.get("dependency_metrics") or []
+        if not isinstance(deps, list) or not all(
+            isinstance(d, dict)
+            and all(isinstance(d.get(k), str) for k in ("query", "client_label", "server_label"))
+            for d in deps
+        ):
+            raise CaptureError(
+                "dependency_metrics must be a list of mappings with query, client_label and "
+                "server_label"
+            )
+        if deps and not urls["prometheus_url"]:
+            raise CaptureError("dependency_metrics need prometheus_url")
+        compose = data.get("compose_file")
+        if compose is not None:
+            compose = Path(str(compose))
+            if not compose.is_absolute() and base is not None:
+                compose = base / compose  # relative to the capture config file
         return cls(
             **urls,
             service_labels=tuple(labels),
@@ -121,11 +141,15 @@ class CaptureConfig:
             step_seconds=step,
             max_log_lines=int(data.get("max_log_lines", 200_000)),
             max_traces=int(data.get("max_traces", 500)),
+            compose_file=compose,
+            dependency_metrics=tuple(deps),
         )
 
     @classmethod
     def load(cls, path: str | Path) -> CaptureConfig:
-        return cls.from_mapping(yaml.safe_load(Path(path).read_text(encoding="utf-8")) or {})
+        path = Path(path)
+        data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+        return cls.from_mapping(data, base=path.parent)
 
 
 def auth_headers(backend: str, env: dict[str, str] | None = None) -> dict[str, str]:
@@ -240,6 +264,30 @@ class Capturer:
             ValueError,
         ) as e:  # URLError/HTTPError are OSErrors; bad JSON is ValueError
             raise CaptureError(f"{backend} request to {url} failed: {e}") from None
+
+    # dependencies without traces
+
+    def dependency_edges(self, end: datetime) -> set[tuple[str, str]]:
+        """``(caller, callee)`` pairs from Prometheus series that carry a client and a
+        server label (service-graph or service-mesh metrics), evaluated at ``end``. The
+        query should cover the window itself, e.g.
+        ``sum by (client, server) (increase(traces_service_graph_request_total[2h]))``."""
+        edges: set[tuple[str, str]] = set()
+        for spec in self.config.dependency_metrics:
+            data = self._call(
+                "prometheus",
+                f"{self.config.prometheus_url}/api/v1/query",
+                {"query": spec["query"], "time": end.timestamp()},
+            )
+            if not isinstance(data, dict) or data.get("status") != "success":
+                raise CaptureError(f"prometheus query {spec['query']!r} failed: {data!r:.200}")
+            for series in data["data"].get("result", []):
+                labels = series.get("metric", {})
+                client = str(labels.get(spec["client_label"]) or "")
+                server = str(labels.get(spec["server_label"]) or "")
+                if client and server and client != server:
+                    edges.add((client, server))
+        return edges
 
     # metrics
 
@@ -432,9 +480,36 @@ def _otlp_spans(data: Any) -> list[dict[str, Any]]:
     return out
 
 
-def derive_topology(spans: list[dict[str, Any]], services: set[str]) -> dict[str, Any]:
-    """Services and dependencies from spans: a span whose parent belongs to another service
-    means the parent's service calls this one."""
+def compose_edges(path: str | Path) -> set[tuple[str, str]]:
+    """``(service, dependency)`` pairs from a Docker Compose file's ``depends_on`` (list or
+    mapping form). Compose service names are used as they are; they should match the
+    service labels in the telemetry."""
+    try:
+        data = yaml.safe_load(Path(path).read_text(encoding="utf-8")) or {}
+    except OSError as e:
+        raise CaptureError(f"compose_file {path}: {e.strerror or e}") from None
+    except yaml.YAMLError as e:
+        raise CaptureError(f"compose_file {path}: not valid YAML ({e})") from None
+    services = data.get("services") if isinstance(data, dict) else None
+    if not isinstance(services, dict):
+        raise CaptureError(f"compose_file {path}: no services mapping")
+    edges = set()
+    for name, svc in services.items():
+        deps = (svc or {}).get("depends_on") or []
+        for dep in deps if isinstance(deps, (list, dict)) else []:
+            if str(dep) != str(name):
+                edges.add((str(name), str(dep)))
+    return edges
+
+
+def derive_topology(
+    spans: list[dict[str, Any]],
+    services: set[str],
+    edges: set[tuple[str, str]] | frozenset[tuple[str, str]] = frozenset(),
+) -> dict[str, Any]:
+    """Services and dependencies. From spans: a span whose parent belongs to another
+    service means the parent's service calls this one. ``edges`` adds ``(caller, callee)``
+    pairs from sources without traces (Compose ``depends_on``, client/server metrics)."""
     by_id = {(s["trace_id"], s["span_id"]): s for s in spans}
     deps: dict[str, set[str]] = {s: set() for s in services}
     for s in spans:
@@ -442,6 +517,9 @@ def derive_topology(spans: list[dict[str, Any]], services: set[str]) -> dict[str
         parent = by_id.get((s["trace_id"], s["parent_span_id"]))
         if parent and parent["service"] != s["service"]:
             deps.setdefault(parent["service"], set()).add(s["service"])
+    for caller, callee in edges:
+        deps.setdefault(caller, set()).add(callee)
+        deps.setdefault(callee, set())
     return {
         "services": [
             {"name": name, "depends_on": sorted(d)} for name, d in sorted(deps.items()) if name
@@ -503,8 +581,23 @@ def capture_pack(pack: str | Path, capturer: Capturer) -> CaptureReport:
     topo = root / "topology.json"
     if not topo.exists():
         services = {r["service"] for r in metrics + logs if r.get("service")}
+        edges: set[tuple[str, str]] = set()
+        sources = ["spans"] if spans else []
+        if cfg.compose_file is not None:
+            edges |= compose_edges(cfg.compose_file)
+            sources.append("compose depends_on")
+        if cfg.dependency_metrics:
+            edges |= capturer.dependency_edges(end)
+            sources.append("client/server metrics")
         topo.write_text(
-            json.dumps(derive_topology(spans, services), indent=2) + "\n", encoding="utf-8"
+            json.dumps(derive_topology(spans, services, edges), indent=2) + "\n",
+            encoding="utf-8",
         )
-        report.written.append("topology.json (derived from spans)")
+        how = ", ".join(sources) if sources else "service labels only: no dependencies"
+        report.written.append(f"topology.json (derived from {how})")
+        if not sources:
+            report.notes.append(
+                "topology.json has no dependencies: add traces, compose_file or "
+                "dependency_metrics to the capture config (docs/CAPTURE.md)"
+            )
     return report

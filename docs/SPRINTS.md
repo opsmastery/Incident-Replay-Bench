@@ -158,7 +158,7 @@ Ranked; see `FEATURE-RESEARCH.md` for the evidence behind each.
 - [ ] IRB-302b First paid Claude baseline run on the example pack (needs a human: API key and budget); record cost and turns per run in DEVLOG
 - [x] Cost is rounded to 6 decimals per turn before summing (adapters/runner.py); sum unrounded and round once
 - [x] PromQL subset: support `time()` (and `vector()`), so an agent can evaluate staleness alerts such as `time() - last_success_timestamp > 600` as written
-- [ ] Capture: derive topology from something besides spans (Prometheus `up` targets, Compose service graph) for stacks without tracing; today a tracing-free capture yields services with no dependencies
+- [x] Capture: derive topology from something besides spans (Prometheus `up` targets, Compose service graph) for stacks without tracing; today a tracing-free capture yields services with no dependencies
 - [x] Capture: warn when `max_log_lines` cuts off before the window ends, with the last timestamp reached
 - [ ] Adapters for RunLore (Apache 2.0), Faultline and IncidentFox (confirm license first)
 - [ ] Adapters for the ITBench and AIOpsLab reference agents, for comparability with academic results

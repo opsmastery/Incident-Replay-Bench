@@ -14,6 +14,12 @@ PR: <link>
 
 ---
 
+## 2026-11-28 · Backlog · Capture topology without traces
+Plan: a tracing-free capture wrote services with no dependencies. Add two sources merged with span edges: `compose_file` (Compose `depends_on`, list or mapping form; path relative to the capture config) and `dependency_metrics` (Prometheus instant query at the window end; each series with the client and server labels adds an edge).
+Result: as planned. The report names the sources used and notes when there were none. 8 new tests (compose forms, bad compose files, capture without traces using both sources, the no-source note, config validation).
+Left / follow-ups: none.
+PR: (this PR)
+
 ## 2026-11-28 · IRB-414 · Breakdown by novelty
 Plan: `checks.json` records the pack's `novelty` from the harness cards; `scorecard.compare_batches()` builds one row per batch and correct rates per agent and novelty; `bench compare` prints them (or `--json`); the operator's `compare_runs` reuses it.
 Result: as planned; untagged packs group as `untagged`, unregistered agents take their id from the batch name. 3 new tests (novelty on checks.json, grouping, CLI table and JSON).
