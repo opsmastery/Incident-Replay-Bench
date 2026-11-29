@@ -35,7 +35,7 @@ logs:
 traces:
   - query: '{ status = error }'            # TraceQL
     limit: 200
-max_log_lines: 200000
+max_log_lines: 200000                      # capture stops here; see the note below
 max_traces: 500
 ```
 
@@ -68,3 +68,19 @@ captured logs.
 The Prometheus, Loki, Tempo and Grafana APIs are used as documented, but capture has only
 been tested against canned responses so far. Live verification comes with the lab
 (IRB-601).
+
+Logs are paged forward from the start of the window, so a capture that hits `max_log_lines`
+loses the *end* of the window, which is where the incident is. Check the time range in the
+capture report, and narrow chatty streams in the selector (for example
+`{service_name=~"shop|worker", level!="debug"}`) rather than only raising the cap.
+
+## Capturing from another machine
+
+If the stack only listens on the lab machine's loopback, capture over an SSH tunnel and point the config at the local ends:
+
+```bash
+ssh -N -L 19090:127.0.0.1:9090 -L 13100:127.0.0.1:3100 user@lab-host &
+bench pack capture packs.local/<pack> --config capture.yaml   # prometheus_url: http://127.0.0.1:19090
+```
+
+Without a trace backend, leave out `tempo_url` and `traces`; topology then comes from the metric and log service labels only.

@@ -61,3 +61,5 @@ The server never returns raw `truth.yaml`. Without `--show-truth` it also hides:
 - the `truth_summary` (root-cause components and failure modes, unsafe actions) in `pack_info`.
 
 Pack and record names must be plain kebab-case ids or file names; paths are refused.
+
+`tests/test_separation.py` enforces the split: the agent-facing server's import graph and the live `bench serve` process contain no operator, lab, scenario, leak-scanner or scoring module, and every operator tool's output is checked for raw `truth.yaml` (both modes) and truth-only text (default mode).

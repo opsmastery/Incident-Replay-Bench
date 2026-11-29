@@ -244,7 +244,7 @@ class OperatorTools:
         try:
             out = inj.runner(
                 [
-                    "docker", "ps", "-a",
+                    self.lab_config.container_cli, "ps", "-a",
                     "--filter", f"label=com.docker.compose.project={project}",
                     "--format", '{{.Label "com.docker.compose.service"}}\t{{.State}}\t{{.Status}}',
                 ]

@@ -8,7 +8,6 @@ from pathlib import Path
 
 from . import PACK_SPEC_VERSION, __version__
 from .canary import CanaryError, add_canary
-from .leaks import scan_pack
 from .pack import PackError, load_pack, load_pack_for_agent, validate_pack
 from .telemetry_layout import parquet_checks_available
 
@@ -20,6 +19,8 @@ def _cmd_pack_validate(args: argparse.Namespace) -> int:
             print(f"FAIL  {p}")
         return 1
     print(f"OK    {args.path} is a valid pack (spec v{PACK_SPEC_VERSION})")
+    from .leaks import scan_pack  # reads truth: kept out of the bench serve process
+
     report = scan_pack(args.path)
     for w in report.warnings:
         print(f"WARN  {w}")
