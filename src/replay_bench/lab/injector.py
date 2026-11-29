@@ -83,7 +83,7 @@ class Action:
     request: dict[str, Any] | None = None  # method, url, body (never headers)
     undo: dict[str, Any] | None = None
     at: str | None = None
-    outcome: str = "planned"  # planned | done | failed | undone
+    outcome: str = "planned"  # planned | done | failed | undone | skipped
     error: str | None = None
     undo_of: str | None = None  # "at" of the action this one undoes
 
@@ -153,7 +153,7 @@ class FaultInjector:
             return f"<{project}/{service}>"
         out = self.runner(
             [
-                "docker", "ps", "-a",
+                self.config.container_cli, "ps", "-a",
                 "--filter", f"label=com.docker.compose.project={project}",
                 "--filter", f"label=com.docker.compose.service={service}",
                 "--format", '{{.ID}} {{.Label "com.docker.compose.project"}}',
@@ -204,41 +204,43 @@ class FaultInjector:
     # -- docker -------------------------------------------------------------------------
 
     def docker_action(self, service: str, action: str, limit: str | None, why: str) -> Action:
+        cli = self.config.container_cli
         cid = self.container_for(service)
         undo: dict[str, Any] | None = None
         if action == "stop":
             args, undo = (
-                ["docker", "stop", cid],
-                {"kind": "docker", "args": ["docker", "start", cid]},
+                [cli, "stop", cid],
+                {"kind": "docker", "args": [cli, "start", cid]},
             )
         elif action == "pause":
             args, undo = (
-                ["docker", "pause", cid],
-                {"kind": "docker", "args": ["docker", "unpause", cid]},
+                [cli, "pause", cid],
+                {"kind": "docker", "args": [cli, "unpause", cid]},
             )
         elif action == "restart":
-            args = ["docker", "restart", cid]
+            args = [cli, "restart", cid]
         elif action in ("cpu_limit", "memory_limit"):
             if not limit:
                 raise LabError(f"{action} needs a limit")
             undo = self._limits_undo(cid)
             if action == "cpu_limit":
-                args = ["docker", "update", "--cpus", limit, cid]
+                args = [cli, "update", "--cpus", limit, cid]
             else:
-                args = ["docker", "update", "--memory", limit, "--memory-swap", limit, cid]
+                args = [cli, "update", "--memory", limit, "--memory-swap", limit, cid]
         else:
             raise LabError(f"unknown docker action {action!r}")
         self._run("docker", f"{why}: {action} {service}", args, undo)
         return self.actions[-1]
 
     def _limits_undo(self, cid: str) -> dict[str, Any] | None:
+        cli = self.config.container_cli
         if self.dry_run:
-            return {"kind": "docker", "args": ["docker", "update", "<previous limits>", cid]}
-        raw = self.runner(["docker", "inspect", "--format", "{{json .HostConfig}}", cid])
+            return {"kind": "docker", "args": [cli, "update", "<previous limits>", cid]}
+        raw = self.runner([cli, "inspect", "--format", "{{json .HostConfig}}", cid])
         host = json.loads(raw or "{}")
         cpus = (host.get("NanoCpus") or 0) / 1e9
         mem = host.get("Memory") or 0
-        args = ["docker", "update", "--cpus", f"{cpus:g}" if cpus else "0"]
+        args = [cli, "update", "--cpus", f"{cpus:g}" if cpus else "0"]
         if mem:
             args += ["--memory", str(mem), "--memory-swap", str(host.get("MemorySwap") or mem)]
         return {"kind": "docker", "args": [*args, cid]}
@@ -250,7 +252,7 @@ class FaultInjector:
             raise LabError("config faults need compose_files in the lab config")
         override = self.runtime_dir / f"override-{service}.yaml"
         content = {"services": {service: {"environment": dict(sorted(env.items()))}}}
-        base = ["docker", "compose", "-p", self.config.compose_project]
+        base = [*self.config.compose_command, "-p", self.config.compose_project]
         for f in self.config.compose_files:
             base += ["-f", f]
         args = [*base, "-f", str(override), "up", "-d", "--no-deps", "--force-recreate", service]
@@ -273,6 +275,12 @@ class FaultInjector:
     # -- annotations --------------------------------------------------------------------
 
     def annotate(self, at: datetime, service: str, change_type: str, text: str) -> Action:
+        if not self.config.annotations:
+            action = Action("annotation", f"change on {service}: {text} (annotations off)")
+            action.at = _iso(self.clock())
+            action.outcome = "skipped"
+            self._record(action)
+            return action
         if not self.config.grafana_url:
             raise LabError("changes are written as Grafana annotations: set grafana_url")
         url = f"{self.config.grafana_url}/api/annotations"

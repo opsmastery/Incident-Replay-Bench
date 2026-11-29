@@ -14,6 +14,23 @@ PR: <link>
 
 ---
 
+## 2026-11-29 · IRB-601a · Lab on an existing Compose stack (Podman), first live seeding
+Plan: run the lab against an existing Grafana OSS stack on a second machine (Podman, no OTel Demo: not enough RAM) instead of the bundled demo; add what that needs (container CLI and compose command, optional annotations); seed one private scenario end to end, render, capture over an SSH tunnel, validate, query. Lab specifics stay in gitignored files (`lab.yaml`, `lab/scenarios.local/`, `packs.local/`).
+Result: `container_cli` (docker|podman), `compose_command`, `annotations` in lab config; injector uses them throughout. First live run: decoy, fault, decoy, alert fired about 10 minutes after the fault as the rule's `for:` predicts, undo restored the service; injection and undo ran on the lab machine, render and capture on this one. Captured pack (66 minutes, 20k metric points, 217k log lines, no traces) validates; through IncidentWorld the fault is visible in metrics (a last-success timestamp freezes at the fault time) and the three changes list in order. Findings:
+- the lab machine's clock was 43 s slow (fixed with sntp); record fault times from the controlling machine, not the lab's;
+- the stack's Grafana token is read-only, so annotations are off and changes come from the scenario;
+- the first capture hit `max_log_lines` and lost the end of the window (logs page forward); dropping debug lines fixed it; documented in CAPTURE.md;
+- a restart-time warning burst lands exactly at the fault: a realistic correlated-but-unrelated clue; the leak scanner flagged it and it is allowlisted with that reason;
+- the PromQL subset lacks `time()`, so the alert's own expression can't be evaluated by an agent; added to the backlog with two capture follow-ups.
+Left / follow-ups: IRB-601b (OTel Demo or bundled LGTM for contributors). The pack stays private (`packs.local/`).
+PR: stacked on IRB-301
+
+## 2026-11-28 · Planning · Open-source agents to benchmark
+Plan: add adapter tasks for the open-source AI SREs and general-purpose baselines; no code.
+Result: SPRINTS.md gains IRB-308 to IRB-312 (Aurora, OpenSRE, K8sGPT with an optional `k8s/` pack snapshot, Claude Code and OpenHands baselines, agent registry) and IRB-511 (maintainer review before publishing); MVP and IRB-506 now cover 6 agents; 2 backlog items; FEATURE-RESEARCH.md addendum.
+Left / follow-ups: IRB-310 changes the pack spec (optional `k8s/`), so it should land before more Kubernetes packs are captured.
+PR: (to open, separately from IRB-601)
+
 ## 2026-11-28 · IRB-301 · Adapter interface
 Plan: `adapters/base.py` (AgentAdapter ABC with start/investigate/stop and describe(); AgentTask from agent-visible fields only; McpEndpoint url-or-in-process; AgentResult; Usage; Limits; Prices from config, never hard-coded) and `adapters/runner.py` (`run_adapter`: wall timeout, tool-call and simulated-time budgets, adapter-returned diagnosis submitted through the tool, usage + cost into the transcript, end reason). `IncidentWorld.end_investigation()` closes the world but can keep submit_diagnosis open. Tests with fake adapters over an in-process MCP client. Acceptance: every end reason reachable and recorded; budgets deterministic; cost estimated or null.
 Result: as planned; docs/ADAPTERS.md. 527 tests.

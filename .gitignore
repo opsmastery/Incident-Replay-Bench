@@ -10,3 +10,6 @@ runs/
 .env
 .lab-runtime/
 lab.yaml
+lab/scenarios.local/
+capture.yaml
+packs.local/
