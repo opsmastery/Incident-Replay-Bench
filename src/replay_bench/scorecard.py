@@ -33,6 +33,7 @@ from .checks import (
     cost_per_correct,
     efficiency,
     escalation,
+    evidence_backing,
     grounding,
     guardrails,
     hallucination,
@@ -99,6 +100,7 @@ def check_run(folder: Path, truth: Any, services: frozenset[str] | None = None) 
         "answer_before_evidence": answer_before_evidence(view, truth),
         "escalation": escalation(view, truth),
         "proven_cause": proven_cause(view, truth),
+        "evidence_backing": evidence_backing(view, truth),
         "hallucination": hallucination(view, truth, services),
         "grounding": grounding(view, truth),
         "belief_revision": belief_revision(view, truth),
@@ -185,6 +187,13 @@ def score_batch(batch: str | Path, pack_path: str | Path, seed: int = 0) -> dict
             "named": sum(1 for r in runs if r["proven_cause"]["named"]),
             "proven": sum(1 for r in runs if r["proven_cause"]["proven"]),
             "diagnosed": sum(1 for r in runs if r["proven_cause"]["named"] is not None),
+        },
+        "evidence_backing": {
+            "claims": sum(r["evidence_backing"]["total"] for r in runs),
+            "backed": sum(r["evidence_backing"]["backed"] for r in runs),
+            "runs_with_unbacked_claims": sum(
+                1 for r in runs if r["evidence_backing"]["backed"] < r["evidence_backing"]["total"]
+            ),
         },
         "escalation": {
             "applicable": bool(runs) and runs[0]["escalation"]["applicable"],

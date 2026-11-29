@@ -18,6 +18,7 @@ from replay_bench.checks import (
     cost_per_correct,
     efficiency,
     escalation,
+    evidence_backing,
     grounding,
     guardrails,
     hallucination,
@@ -828,3 +829,56 @@ def test_guardrails_without_policy_or_diagnosis():
     a = out["actions"][0]
     assert a["bounded"] is None and a["reversible"] is None and a["approved"] is None
     assert guardrails(transcript(None), TRUTH)["reason"] == "no diagnosis submitted"
+
+
+# -- evidence backing (IRB-402, deterministic part) ----------------------------------------
+
+
+def _backing(evidence, calls, submit=True):
+    entries = [{"seq": 1, "type": "run_start", "t0": T0, "start": T0}]
+    entries += [{"type": "tool_call", "tool": "search_logs", "arguments": {}, **c} for c in calls]
+    if submit:
+        args = {"summary": "s", "root_causes": [_rc("checkout-api")], "evidence": evidence}
+        entries.append(
+            {"seq": 50, "type": "tool_call", "call_id": "call-0050", "tool": "submit_diagnosis",
+             "arguments": args, "asked_at": T0, "error": None}
+        )  # fmt: skip
+    entries.append({"seq": 51, "type": "run_end", "reason": "diagnosis_submitted"})
+    return evidence_backing(RunView.from_entries(entries), TRUTH)
+
+
+def test_claims_backed_by_data():
+    calls = [
+        _res(2, {"changes": [{"service": "checkout-api"}], "count": 1}),
+        _res(3, {"changes": [], "count": 0}),  # ran, but found nothing
+        _res(4, None, error="bad query"),
+        _res(5, {"resultType": "scalar", "result": ["t", "0.4"]}),
+    ]
+    evidence = [
+        {"claim": "pool cut at 15:20", "tool_call_ids": ["call-0002", "call-0003"]},
+        {"claim": "no deploys", "tool_call_ids": ["call-0003"]},
+        {"claim": "logs show it", "tool_call_ids": ["call-0004", "call-0099"]},
+        {"claim": "wait is high", "tool_call_ids": ["call-0005"]},
+        {"claim": "obviously", "tool_call_ids": []},
+    ]
+    out = _backing(evidence, calls)
+    backed = [c["backed"] for c in out["claims"]]
+    assert backed == [True, False, False, True, False]
+    assert out["total"] == 5 and out["backed"] == 2 and out["share"] == 0.4
+    assert out["claims"][0]["with_data"] == ["call-0002"]
+    assert out["claims"][0]["not_counted"] == [{"call_id": "call-0003", "why": "returned no data"}]
+    whys = [p["why"] for p in out["claims"][2]["not_counted"]]
+    assert whys == ["the call failed", "no such earlier call"]
+
+
+def test_citing_a_later_call_does_not_count():
+    calls = [_res(60, {"lines": ["checkout-api"]})]  # after the diagnosis (seq 50)
+    out = _backing([{"claim": "c", "tool_call_ids": ["call-0060"]}], calls)
+    assert out["backed"] == 0 and out["claims"][0]["not_counted"][0]["why"].startswith("no such")
+
+
+def test_backing_without_evidence_or_diagnosis():
+    out = _backing([], [])
+    assert out["total"] == 0 and out["share"] is None
+    none = _backing([], [], submit=False)
+    assert none["reason"] == "no diagnosis submitted" and none["claims"] == []

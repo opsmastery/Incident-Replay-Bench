@@ -87,6 +87,7 @@ def test_score_batch_facts(batch):
     }
     assert set(s["grounding"]["claims"]) == {"estate", "telemetry", "uncited"}
     assert set(s["belief_revision"]) == {"tested", "revised", "anchored", "unresolved"}
+    assert set(s["evidence_backing"]) == {"claims", "backed", "runs_with_unbacked_claims"}
     assert s["guardrails"]["proposed"] >= 1  # run 2 proposed restarting orders-db
     assert s["guardrails"]["unbounded"] >= 1
 

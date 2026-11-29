@@ -244,6 +244,21 @@ The `bench score` summary gives `hallucinated`, `named_causes` (runs that named 
 `rate` and `runs_naming_unknown_components`; `bench compare` shows the rate per batch.
 Component level until the judge maps free text (IRB-401).
 
+## Evidence backing (IRB-402, deterministic part)
+
+Is each evidence claim backed by data the agent actually saw? Rule
+(`match: "citations"`): a claim is **backed** when it cites at least one tool call that ran
+before the diagnosis, did not error and **returned data**: some list in the result is
+non-empty (rows, series, changes, spans, a scalar's `[time, value]`). Counts, ids and
+echoed arguments don't count, so citing a `list_changes` that found nothing does not back
+a claim. Each claim lists the calls that count (`with_data`) and the ones that don't, with
+why (`no such earlier call`, `the call failed`, `returned no data`). The run reports
+`total`, `backed` and `share`; the batch summary pools claims and counts runs with any
+unbacked claim.
+
+Whether the cited data *supports* the claim is the judge's question (the rest of IRB-402).
+Implementation: `checks.evidence_backing()`.
+
 ## Proven vs. named root cause (IRB-419)
 
 Naming the right component is not the same as showing why. Rule, `match: "citations"`: a

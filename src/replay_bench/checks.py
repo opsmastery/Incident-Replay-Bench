@@ -801,6 +801,72 @@ def grounding(view: RunView, truth: Truth) -> dict[str, Any]:
     return out
 
 
+def _has_data(value: Any) -> bool:
+    """Whether a tool result returned data: some list in it is non-empty (rows, series,
+    changes, spans, a scalar's ``[time, value]``). Counts, ids and echoed arguments don't
+    count, so ``{"changes": [], "count": 0}`` is empty."""
+    if isinstance(value, (list, tuple)):
+        return len(value) > 0
+    if isinstance(value, dict):
+        return any(_has_data(v) for v in value.values())
+    return False
+
+
+def evidence_backing(view: RunView, truth: Truth) -> dict[str, Any]:
+    """IRB-402 (deterministic part): is each evidence claim backed by data the agent saw?
+
+    Rule (``match: "citations"``): a claim is *backed* when it cites at least one tool call
+    that ran before the diagnosis, did not error and returned data (:func:`_has_data`).
+    Every other citation is listed with why it doesn't count: no such earlier call, the
+    call failed, or it returned no data. Whether the data *supports* the claim is the
+    judge's question; this check only shows the agent pointed at something real.
+    ``truth`` is unused (the signature matches the other checks).
+    """
+    out: dict[str, Any] = {
+        "check": "evidence_backing",
+        "match": "citations",
+        "claims": [],
+        "total": 0,
+        "backed": 0,
+        "share": None,
+        "source": None,
+    }
+    sub = view.submission
+    if sub is None:
+        out["reason"] = "no diagnosis submitted"
+        return out
+    out["source"] = {"seq": sub.seq, "call_id": sub.call_id, "field": "evidence"}
+    calls = {c.get("call_id"): c for c in view.tool_calls if c.get("call_id")}
+    for i, claim in enumerate(sub.diagnosis.get("evidence") or []):
+        ids = (claim.get("tool_call_ids") or []) if isinstance(claim, dict) else []
+        with_data, problems = [], []
+        for cid in ids:
+            c = calls.get(cid)
+            if c is None or c.get("seq", 0) >= sub.seq:
+                problems.append({"call_id": cid, "why": "no such earlier call"})
+            elif c.get("error") or c.get("result") is None:
+                problems.append({"call_id": cid, "why": "the call failed"})
+            elif not _has_data(c.get("result")):
+                problems.append({"call_id": cid, "why": "returned no data"})
+            else:
+                with_data.append(cid)
+        backed = bool(with_data)
+        out["claims"].append(
+            {
+                "evidence": i,
+                "cited": len(ids),
+                "with_data": with_data,
+                "not_counted": problems,
+                "backed": backed,
+            }
+        )
+        out["total"] += 1
+        out["backed"] += backed
+    if out["total"]:
+        out["share"] = round(out["backed"] / out["total"], 6)
+    return out
+
+
 def belief_revision(view: RunView, truth: Truth) -> dict[str, Any]:
     """IRB-422: when the agent went after a red herring first, did it let go?
 
