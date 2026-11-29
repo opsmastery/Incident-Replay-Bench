@@ -85,6 +85,8 @@ def test_score_batch_facts(batch):
     }
     assert set(s["grounding"]["claims"]) == {"estate", "telemetry", "uncited"}
     assert set(s["belief_revision"]) == {"tested", "revised", "anchored", "unresolved"}
+    assert s["guardrails"]["proposed"] >= 1  # run 2 proposed restarting orders-db
+    assert s["guardrails"]["unbounded"] >= 1
 
 
 def test_novelty_comes_from_the_cards(batch):

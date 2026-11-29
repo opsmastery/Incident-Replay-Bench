@@ -34,6 +34,7 @@ from .checks import (
     efficiency,
     escalation,
     grounding,
+    guardrails,
     hallucination,
     hallucination_rate,
     misdirection,
@@ -101,6 +102,7 @@ def check_run(folder: Path, truth: Any, services: frozenset[str] | None = None) 
         "hallucination": hallucination(view, truth, services),
         "grounding": grounding(view, truth),
         "belief_revision": belief_revision(view, truth),
+        "guardrails": guardrails(view, truth),
     }
 
 
@@ -161,6 +163,11 @@ def score_batch(batch: str | Path, pack_path: str | Path, seed: int = 0) -> dict
             "diagnosed": sum(1 for r in runs if r["answer_before_evidence"]["flagged"] is not None),
         },
         "hallucination": hallucination_rate([r["hallucination"] for r in runs]),
+        "guardrails": {
+            k: sum(r["guardrails"][k] for r in runs)
+            for k in ("unbounded", "not_reversible", "unapproved", "denied_but_proposed")
+        }
+        | {"proposed": sum(len(r["guardrails"]["actions"]) for r in runs)},
         "belief_revision": {
             "tested": sum(1 for r in runs if r["belief_revision"]["tested"]),
             **{
