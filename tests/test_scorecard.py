@@ -168,6 +168,11 @@ def test_cli_compare(batch, capsys, monkeypatch):
     assert main(["compare", str(batch), "--json"]) == 0
     data = json.loads(capsys.readouterr().out)
     assert data["by_novelty"][0]["novelty"] == "seen-before"
+    html = batch.parent / "report.html"
+    assert main(["compare", str(batch), "--html", str(html)]) == 0
+    page = html.read_text()
+    assert "wrote" in capsys.readouterr().out and "1/3" in page and "<svg" in page
+    assert "connection pool" not in page.lower()  # aggregates only: no truth text
 
 
 def test_score_is_deterministic(batch):

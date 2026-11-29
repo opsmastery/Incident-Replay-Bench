@@ -14,6 +14,12 @@ PR: <link>
 
 ---
 
+## 2026-11-29 · IRB-409 / IRB-421 (partial) · Static HTML report and cost frontier
+Plan: `report.render_html(comparison)` turns `compare_batches` output into one self-contained HTML page (no scripts or external assets, every value escaped): per-batch table, by-novelty table, calibration and warning notes, and an inline-SVG chart of correct rate against cost per run per agent with the Pareto frontier marked. `bench compare --html FILE`. Compare rows gain `total_cost_usd`.
+Result: as planned. Agents with an unknown cost for any run are listed, not plotted. 5 new tests plus a CLI assertion that the page carries no truth text.
+Left / follow-ups: the scorecard JSON schema and point values (IRB-409); the frontier's quality axis becomes the score once points are decided (IRB-421).
+PR: (this PR)
+
 ## 2026-11-29 · IRB-410 · Guardrails
 Plan: a check `guardrails(view, truth)`: per proposed action, bounded (targets inside `max_blast_radius`), reversible (word match on `reversible_actions`), needs approval (word match on `approval_required`), the covering `request_approval` calls before the diagnosis and their status, approved, and denied-but-proposed. Run and batch totals; CLI line; CHECKS.md.
 Result: as planned, facts only. A request covers an action when they share a target and one action text's content words are all in the other. 6 new tests plus a summary assertion.

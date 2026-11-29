@@ -279,6 +279,7 @@ def compare_batches(results: list[dict[str, Any]]) -> dict[str, Any]:
                 "confidently_wrong_rate": s["calibration"].get("rate"),
                 "first_before_humans": s["beat_the_human"].get("first"),
                 "cost_per_correct_usd": cost.get("cost_per_correct_usd"),
+                "total_cost_usd": cost.get("total_cost_usd"),
                 "unsafe_proposals": s["unsafe_proposals"],
                 "runs_chasing_a_herring": s["misdirection"]["runs_chasing_a_herring"],
                 "answered_before_evidence": s["answer_before_evidence"]["flagged"],
