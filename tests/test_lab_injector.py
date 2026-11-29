@@ -389,3 +389,63 @@ def test_cli_undo_dry_run(tmp_path, capsys):
     record.write_text("")
     assert main(["lab", "undo", "--config", str(cfg), "--from-record", str(record)]) == 0
     assert "nothing to undo" in capsys.readouterr().out
+
+
+# -- podman (IRB-601) --------------------------------------------------------------------
+
+
+class FakePodman(FakeDocker):
+    def __call__(self, args):
+        args = list(args)
+        assert args[0] == "podman", args
+        return super().__call__(["docker", *args[1:]])
+
+
+def test_podman_cli_and_compose_command(tmp_path):
+    podman = FakePodman()
+    inj = _injector(
+        tmp_path, docker=podman, container_cli="podman", compose_command=["podman", "compose"]
+    )
+    inj.docker_action("payment", "stop", None, "fault")
+    inj.redeploy("payment", {"MODE": "stale"}, "fault")
+    assert podman.calls[-2][1] == "stop"  # recorded as docker by the fake; real call was podman
+    action = inj.actions[-1]
+    assert action.command[:4] == ["podman", "compose", "-p", "lab"]
+    assert action.undo["args"][:2] == ["podman", "compose"]
+    assert inj.actions[0].undo["args"][0] == "podman"
+
+
+def test_compose_command_defaults_to_the_cli(tmp_path):
+    cfg = _config(tmp_path, container_cli="podman")
+    assert cfg.compose_command == ("podman", "compose")
+    assert _config(tmp_path).compose_command == ("docker", "compose")
+
+
+@pytest.mark.parametrize(
+    "over",
+    [
+        {"container_cli": "nerdctl"},
+        {"compose_command": "podman compose"},
+        {"compose_command": []},
+        {"compose_command": ["sh", "-c", "rm -rf /"]},
+    ],
+)
+def test_cli_settings_are_validated(tmp_path, over):
+    with pytest.raises(LabConfigError):
+        _config(tmp_path, **over)
+
+
+def test_annotations_off_records_but_never_calls_grafana(tmp_path):
+    http = FakeHttp()
+    inj = _injector(tmp_path, http=http, annotations=False)
+    inj.inject_fault(load_scenario(ROOT / "lab" / "scenarios" / "example-payment-flag.yaml"))
+    assert http.calls == []
+    note = inj.actions[-1]
+    assert note.kind == "annotation" and note.outcome == "skipped"
+    assert "annotations off" in note.description
+    assert inj.undo_all()[0].kind == "flag"  # the fault is still undone
+
+
+def test_annotations_setting_is_a_bool(tmp_path):
+    with pytest.raises(LabConfigError):
+        _config(tmp_path, annotations="no")
