@@ -26,7 +26,7 @@ src/replay_bench/
   pack.py      pack loading/validation; load_truth() is for the scorer ONLY;
                agent-facing code uses load_pack_for_agent() (never opens truth.yaml)
   schema.py    loads the shipped JSON Schemas; schema_problems() for located errors
-  schemas/     JSON Schemas: manifest, truth, diagnosis (shipped in the wheel)
+  schemas/     JSON Schemas: manifest, truth, diagnosis, events, scenario, checks (shipped in the wheel)
   diagnosis.py the agent's structured final answer (parse/validate)
   telemetry_layout.py  Parquet schemas for metrics/logs/traces, write_table(), validation
   store.py     TelemetryStore: every read clock-gated via _where(); filters are bound params

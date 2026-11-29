@@ -1,4 +1,4 @@
-"""JSON Schemas shipped with the package (pack spec v0 and the diagnosis format)."""
+"""JSON Schemas shipped with the package (pack spec v0, the diagnosis format and checks.json)."""
 
 from __future__ import annotations
 
@@ -11,11 +11,12 @@ from typing import Any
 
 from jsonschema import Draft202012Validator
 
-SCHEMA_NAMES = ("manifest", "truth", "diagnosis", "events", "scenario")
+SCHEMA_NAMES = ("manifest", "truth", "diagnosis", "events", "scenario", "checks")
 
 
 def schema(name: str) -> dict[str, Any]:
-    """Return a shipped JSON Schema by name: manifest, truth, diagnosis, events or scenario."""
+    """Return a shipped JSON Schema by name: manifest, truth, diagnosis, events, scenario or
+    checks."""
     if name not in SCHEMA_NAMES:
         raise ValueError(f"unknown schema {name!r}; expected one of {SCHEMA_NAMES}")
     path = resources.files("replay_bench").joinpath("schemas", f"{name}.schema.json")
