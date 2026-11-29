@@ -44,7 +44,10 @@ from .registry import Registry
 from .transcript import TranscriptRecorder
 
 RUN_CONFIG_SECTIONS = frozenset({"latency", "approvals", "limits", "pricing", "agent", "seed"})
-BUILTIN_AGENTS = {"claude": "replay_bench.adapters.claude:ClaudeAdapter"}
+BUILTIN_AGENTS = {
+    "claude": "replay_bench.adapters.claude:ClaudeAdapter",
+    "mcp-command": "replay_bench.adapters.command:CommandAdapter",
+}
 
 
 class NotApplicable(Exception):

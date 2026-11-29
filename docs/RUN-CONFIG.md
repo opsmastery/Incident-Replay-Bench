@@ -102,7 +102,8 @@ bench run --pack my-pack --agent mypkg.adapters:MyAgent --runs 5 --out runs/
 ```
 
 `--agent` is an agent id from the registry (`agents/registry.yaml`, or `--registry`; see
-docs/AGENT-REGISTRY.md), a built-in name (`claude`) or `package.module:Class` for any
+docs/AGENT-REGISTRY.md), a built-in name (`claude`, or `mcp-command` for any agent that can be pointed at an MCP
+server, docs/ADAPTERS.md) or `package.module:Class` for any
 `AgentAdapter`. A registered agent's adapter comes from its entry; a pack outside the
 agent's `pack_tags` prints `N/A ... not applicable`, runs nothing and exits 0. An agent
 missing from the registry runs with a warning.
