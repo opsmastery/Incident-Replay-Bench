@@ -40,10 +40,15 @@ from .agent_tools import IncidentWorld, jsonable
 from .approvals import ApprovalScript
 from .latency import LatencyModel
 from .pack import Pack, load_pack_for_agent
+from .registry import Registry
 from .transcript import TranscriptRecorder
 
 RUN_CONFIG_SECTIONS = frozenset({"latency", "approvals", "limits", "pricing", "agent", "seed"})
 BUILTIN_AGENTS = {"claude": "replay_bench.adapters.claude:ClaudeAdapter"}
+
+
+class NotApplicable(Exception):
+    """The registry says this agent does not apply to this pack (IRB-312): skip, don't fail."""
 
 
 class RunError(ValueError):
@@ -188,6 +193,7 @@ async def run_once(
     run_id: str,
     seed: int,
     run: int = 1,
+    registry_entry: dict[str, Any] | None = None,
 ) -> RunOutcome:
     """One run in a fresh world; writes the harness card, transcript, diagnosis and
     outcome into ``folder``. The card is written first, so it exists even if the run
@@ -209,6 +215,7 @@ async def run_once(
         card = build_card(
             pack, adapter.describe(), tools, settings, run, seed, _latency_dict(latency)
         )
+        card["registry"] = registry_entry  # None: the agent ran unregistered
         write_card(folder, card)
         with TranscriptRecorder(folder / "transcript.jsonl") as recorder:
             recorder.attach(world, __version__)
@@ -230,15 +237,25 @@ def run_batch(
     out: str | Path = "runs",
     factory: AdapterFactory | None = None,
     on_run: Callable[[RunRecord], None] | None = None,
+    registry: Registry | None = None,
 ) -> tuple[Path, list[RunRecord]]:
     """Run ``agent`` on the pack ``runs`` times; returns the batch folder and the records.
 
-    A new adapter is built for every run, so no agent state carries over.
+    A new adapter is built for every run, so no agent state carries over. With a
+    ``registry`` that lists ``agent``, its adapter is used and its entry goes into every
+    harness card; a pack outside the agent's ``pack_tags`` raises :class:`NotApplicable`
+    before anything is written.
     """
     if runs < 1:
         raise RunError("runs must be >= 1")
     pack = load_pack_for_agent(pack_path)
-    factory = factory or resolve_agent(agent)
+    entry = registry.get(agent) if registry is not None else None
+    if entry is not None:
+        ok, why = entry.applies_to(pack.manifest.get("tags"))
+        if not ok:
+            raise NotApplicable(f"{pack.id}: not applicable ({why})")
+    factory = factory or resolve_agent(entry.adapter if entry is not None else agent)
+    registry_entry = entry.card() if entry is not None else None
     folder = batch_folder(Path(out), pack, agent)
     records = []
     for i in range(1, runs + 1):
@@ -246,7 +263,16 @@ def run_batch(
         run_folder = folder / f"run-{i:02d}"
         adapter = factory(settings.agent)
         outcome = asyncio.run(
-            run_once(pack, adapter, settings, run_folder, f"{folder.name}/run-{i:02d}", seed, i)
+            run_once(
+                pack,
+                adapter,
+                settings,
+                run_folder,
+                f"{folder.name}/run-{i:02d}",
+                seed,
+                i,
+                registry_entry,
+            )
         )
         record = RunRecord(i, seed, run_folder, outcome)
         records.append(record)

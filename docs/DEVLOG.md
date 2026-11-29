@@ -14,6 +14,12 @@ PR: <link>
 
 ---
 
+## 2026-11-28 · IRB-312 · Agent registry
+Plan: `agents/registry.yaml` + `registry.py` (load, validate, `applies_to(pack tags)`); `bench run` resolves registered ids to their adapter, records the entry in the harness card and skips packs outside the agent's `pack_tags` as "not applicable" (exit 0, nothing written); `bench score` copies the entry into checks.json; `bench agents` lists the registry. Tests in test_registry.py; AGENT-REGISTRY.md.
+Result: as planned. The registry ships with the Claude baseline only; other agents are added with their adapters (IRB-303/304/308–311). Unregistered agents still run, with a warning and `registry: null` on the card. 15 new tests.
+Left / follow-ups: the cross-agent scorecard (IRB-409) must render not-applicable packs as such; a multi-pack runner that records N/A rows is part of that work.
+PR: (this PR)
+
 ## 2026-11-28 · IRB-417 · Answer-before-evidence flag
 Plan: deterministic flag in `checks.py`: for each named cause, the first tool result before the accepted diagnosis that names its component; flag the run when the top cause has none. Wire into `bench score` (per run, summary, one output line); tests; CHECKS.md.
 Result: `answer_before_evidence()` with `match: "mentions"` (whole-word component in a non-error result before the submission; the alert page does not count). Summary counts flagged and flagged-but-correct runs. 4 new check tests; scorecard and CLI assertions extended.

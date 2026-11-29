@@ -22,7 +22,8 @@ batch folder: per-run results plus a summary (reliability with pass^k, minutes t
 hypothesis, confidently-wrong rate, beat-the-human, cost per correct diagnosis, unsafe
 proposals, runs chasing a red herring, answers given before evidence). The pack comes from the harness cards, or `--pack`. It warns when runs'
 harness cards differ beyond `run` and `seed`, and when the pack's agent-visible files
-changed since the runs. Output is deterministic (the bootstrap is seeded with `--seed`,
+changed since the runs. `agent` is the registry entry from the harness cards
+(docs/AGENT-REGISTRY.md), or `null` for an unregistered agent. Output is deterministic (the bootstrap is seeded with `--seed`,
 default 0). Implementation: `src/replay_bench/scorecard.py`.
 
 ## Correctness without the judge
