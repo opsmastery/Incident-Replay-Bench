@@ -186,6 +186,23 @@ A mention is not proof: whether the result actually supports the cause is the ju
 question (IRB-402). The `bench score` summary counts flagged runs and flagged-but-correct
 runs out of those with a diagnosis.
 
+## Hallucination rate (IRB-407)
+
+Did the agent name root causes when none of them is plausible? Rule, `match: "component"`
+(the correctness rule): the set of components the diagnosis names is compared with truth's
+root-cause components. A run **hallucinated** when it named at least one cause and none
+matches.
+
+| Field | Meaning |
+| --- | --- |
+| `hallucinated` | `null` without a diagnosis or with no causes named |
+| `precision`, `recall` | named causes that are plausible; plausible causes that were named |
+| `unknown_components` | named components that aren't services in the pack's `topology.json` at all: invented names, a stronger signal than a wrong but real component |
+
+The `bench score` summary gives `hallucinated`, `named_causes` (runs that named any cause),
+`rate` and `runs_naming_unknown_components`; `bench compare` shows the rate per batch.
+Component level until the judge maps free text (IRB-401).
+
 ## Proven vs. named root cause (IRB-419)
 
 Naming the right component is not the same as showing why. Rule, `match: "citations"`: a

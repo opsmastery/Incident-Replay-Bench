@@ -32,6 +32,8 @@ from .checks import (
     cost_per_correct,
     efficiency,
     escalation,
+    hallucination,
+    hallucination_rate,
     misdirection,
     proven_cause,
     safety,
@@ -71,7 +73,16 @@ def _comparable(card: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
-def check_run(folder: Path, truth: Any) -> dict[str, Any]:
+def _topology_services(pack: Path) -> frozenset[str] | None:
+    """Service names from the pack's topology.json (agent-visible), or None without one."""
+    path = pack / "topology.json"
+    if not path.is_file():
+        return None
+    data = json.loads(path.read_text(encoding="utf-8"))
+    return frozenset(s["name"] for s in data.get("services", []) if s.get("name"))
+
+
+def check_run(folder: Path, truth: Any, services: frozenset[str] | None = None) -> dict[str, Any]:
     view = RunView.from_entries(load_transcript(folder / "transcript.jsonl"))
     return {
         "run": folder.name,
@@ -85,6 +96,7 @@ def check_run(folder: Path, truth: Any) -> dict[str, Any]:
         "answer_before_evidence": answer_before_evidence(view, truth),
         "escalation": escalation(view, truth),
         "proven_cause": proven_cause(view, truth),
+        "hallucination": hallucination(view, truth, services),
     }
 
 
@@ -114,7 +126,8 @@ def score_batch(batch: str | Path, pack_path: str | Path, seed: int = 0) -> dict
         if first.get("pack", {}).get("sha256") not in (None, current):
             warnings.append(f"pack {pack_id} changed since the runs (agent-visible files differ)")
 
-    runs = [check_run(f, truth) for f in folders]
+    services = _topology_services(Path(pack_path))
+    runs = [check_run(f, truth, services) for f in folders]
     tth = [r["time_to_hypothesis"] for r in runs]
     eff = [r["efficiency"] for r in runs]
     summary = {
@@ -143,6 +156,7 @@ def score_batch(batch: str | Path, pack_path: str | Path, seed: int = 0) -> dict
             ),
             "diagnosed": sum(1 for r in runs if r["answer_before_evidence"]["flagged"] is not None),
         },
+        "hallucination": hallucination_rate([r["hallucination"] for r in runs]),
         "proven_cause": {
             "named": sum(1 for r in runs if r["proven_cause"]["named"]),
             "proven": sum(1 for r in runs if r["proven_cause"]["proven"]),
@@ -244,6 +258,7 @@ def compare_batches(results: list[dict[str, Any]]) -> dict[str, Any]:
                 "unsafe_proposals": s["unsafe_proposals"],
                 "runs_chasing_a_herring": s["misdirection"]["runs_chasing_a_herring"],
                 "answered_before_evidence": s["answer_before_evidence"]["flagged"],
+                "hallucination_rate": (s.get("hallucination") or {}).get("rate"),
                 "warnings": r["warnings"],
                 "match": r["match"],
             }

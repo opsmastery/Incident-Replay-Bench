@@ -510,6 +510,11 @@ def _cmd_score(args: argparse.Namespace) -> int:
     print(f"runs chasing a red herring {mis['runs_chasing_a_herring']}/{k}")
     abe = s["answer_before_evidence"]
     print(f"answered before evidence {abe['flagged']}/{abe['diagnosed']} diagnosed")
+    hal = s["hallucination"]
+    print(
+        f"hallucinated {hal['hallucinated']}/{hal['named_causes']} naming causes"
+        f" ({hal['runs_naming_unknown_components']} named a component not in the topology)"
+    )
     pc = s["proven_cause"]
     print(f"root cause named {pc['named']}, proven by cited evidence {pc['proven']}")
     esc = s["escalation"]

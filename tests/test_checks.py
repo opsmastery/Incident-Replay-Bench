@@ -17,6 +17,8 @@ from replay_bench.checks import (
     cost_per_correct,
     efficiency,
     escalation,
+    hallucination,
+    hallucination_rate,
     herring_subjects,
     misdirection,
     proven_cause,
@@ -588,3 +590,48 @@ def test_wrong_cause_is_never_proven():
 def test_proven_without_a_diagnosis():
     out = proven_cause(transcript(None), TRUTH)
     assert out["named"] is None and out["reason"] == "no diagnosis submitted"
+
+
+# -- hallucination rate (IRB-407) ----------------------------------------------------------
+
+SERVICES = frozenset({"web-frontend", "checkout-api", "orders-db", "search-api"})
+
+
+def test_wrong_real_component_is_a_hallucination():
+    out = hallucination(transcript([_rc("orders-db"), _rc("search-api")]), TRUTH, SERVICES)
+    assert out["hallucinated"] is True and out["precision"] == 0.0
+    assert out["unknown_components"] == [] and out["match"] == "component"
+
+
+def test_one_plausible_cause_is_not_a_hallucination():
+    out = hallucination(transcript([_rc("orders-db"), _rc("Checkout-API")]), TRUTH, SERVICES)
+    assert out["hallucinated"] is False and out["precision"] == 0.5 and out["recall"] == 1.0
+
+
+def test_invented_components_are_listed():
+    out = hallucination(transcript([_rc("payment-mesh-router")]), TRUTH, SERVICES)
+    assert out["hallucinated"] is True and out["unknown_components"] == ["payment-mesh-router"]
+    assert hallucination(transcript([_rc("x")]), TRUTH)["unknown_components"] == []
+
+
+def test_hallucination_needs_named_causes():
+    assert hallucination(transcript(None), TRUTH)["hallucinated"] is None
+    out = hallucination(transcript([]), TRUTH)
+    assert out["hallucinated"] is None and out["reason"] == "no root causes named"
+
+
+def test_hallucination_rate():
+    runs = [
+        hallucination(transcript([_rc("orders-db")]), TRUTH, SERVICES),
+        hallucination(transcript([_rc("made-up")]), TRUTH, SERVICES),
+        hallucination(transcript([_rc("checkout-api")]), TRUTH, SERVICES),
+        hallucination(transcript(None), TRUTH, SERVICES),
+    ]
+    out = hallucination_rate(runs)
+    assert out == {
+        "hallucinated": 2,
+        "named_causes": 3,
+        "rate": round(2 / 3, 6),
+        "runs_naming_unknown_components": 1,
+    }
+    assert hallucination_rate([])["rate"] is None
