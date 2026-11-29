@@ -198,7 +198,7 @@ async def run_adapter(
                 input_tokens=u.input_tokens,
                 output_tokens=u.output_tokens,
                 cache_read_tokens=u.cache_read_tokens,
-                cost_usd=cost,
+                cost_usd=None if cost is None else round(cost, 9),  # display precision
                 turn=u.turn,
             )
     cost_usd = round(sum(costs), 6) if costs and None not in costs else None
