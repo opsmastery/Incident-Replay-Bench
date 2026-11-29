@@ -223,6 +223,25 @@ support the claim; that is the judge's question (IRB-402). The `bench score` sum
 runs that named the cause and runs that proved it. How the two split root-cause credit is
 the scorecard's decision (IRB-409).
 
+## Belief revision (IRB-422)
+
+When the agent started down a red herring, did it let go? Rule, `match: "identifiers"`
+(the misdirection rule): the run **tested** belief revision when its first call naming a
+herring identifier came before any call naming a truth root-cause component. Then the
+outcome is:
+
+| `outcome` | Meaning |
+| --- | --- |
+| `revised` | the submitted top cause is component-correct (and not a herring) |
+| `anchored` | the submitted top cause is a herring |
+| `unresolved` | neither: wrong elsewhere, or no diagnosis |
+| `null` | not tested: the run never started down a herring |
+
+`first_herring_call` and `first_cause_call` (`seq`, `call_id`, `tool`) show where each path
+began. The `bench score` summary counts tested runs and each outcome. The transcript shows
+that a run changed course, not why. Packs built for this test (a herring early telemetry
+supports and later telemetry refutes) are IRB-422b.
+
 ## Grounding (IRB-415)
 
 Is the evidence grounded in this estate's own knowledge, or generic reasoning? Rule,

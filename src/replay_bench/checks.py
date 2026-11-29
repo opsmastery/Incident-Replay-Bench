@@ -799,3 +799,55 @@ def grounding(view: RunView, truth: Truth) -> dict[str, Any]:
         out[kind] += 1
         out["claims"].append({"evidence": i, "grounding": kind, "tools": tools})
     return out
+
+
+def belief_revision(view: RunView, truth: Truth) -> dict[str, Any]:
+    """IRB-422: when the agent went after a red herring first, did it let go?
+
+    Deterministic rule (``match: "identifiers"``, as misdirection): the run *tested* the
+    agent's belief revision when its first call naming a herring identifier came before
+    any call naming a truth root-cause component (it started down the wrong path). Then:
+
+    - ``revised``: the submitted top cause is component-correct and not a herring;
+    - ``anchored``: the submitted diagnosis names a herring as its top cause;
+    - ``unresolved``: neither (wrong elsewhere, or no diagnosis).
+
+    ``outcome`` is ``None`` when the run never started down a herring (not tested). A run
+    can't show *why* it changed course; the transcript shows *that* it did, at which call.
+    """
+    out: dict[str, Any] = {
+        "check": "belief_revision",
+        "match": "identifiers",
+        "tested": False,
+        "outcome": None,
+        "first_herring_call": None,
+        "first_cause_call": None,
+        "source": {"entries": "tool_call", "truth": ["red_herrings", "root_causes"]},
+    }
+    subjects = {s for entry in truth.red_herrings or [] for s in herring_subjects(entry)}
+    causes = set(truth_components(truth))
+    end = view.submission.seq if view.submission else None
+    for c in view.tool_calls:
+        if c.get("tool") == "submit_diagnosis" or (end is not None and c.get("seq", 0) >= end):
+            continue
+        text = _call_text(c)
+        ref = {"seq": c.get("seq"), "call_id": c.get("call_id"), "tool": c.get("tool")}
+        if out["first_herring_call"] is None and any(_mentions(text, s) for s in subjects):
+            out["first_herring_call"] = ref
+        if out["first_cause_call"] is None and any(_mentions(text, s) for s in causes):
+            out["first_cause_call"] = ref
+    herring, cause = out["first_herring_call"], out["first_cause_call"]
+    out["tested"] = herring is not None and (cause is None or herring["seq"] < cause["seq"])
+    if not out["tested"]:
+        out["reason"] = "the run did not start down a red herring"
+        return out
+    top = None
+    if view.submission is not None and view.submission.root_causes:
+        top = _norm(view.submission.root_causes[0].get("component"))
+    if top and top in subjects:
+        out["outcome"] = "anchored"
+    elif top and component_match(top, truth) is not None:
+        out["outcome"] = "revised"
+    else:
+        out["outcome"] = "unresolved"
+    return out

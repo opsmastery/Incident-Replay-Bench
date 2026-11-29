@@ -11,6 +11,7 @@ from replay_bench.checks import (
     answer_before_evidence,
     beat_the_human,
     beat_the_human_summary,
+    belief_revision,
     calibration,
     component_match,
     confidently_wrong_rate,
@@ -682,3 +683,47 @@ def test_grounding_without_evidence_or_diagnosis():
     assert (out["estate"], out["telemetry"], out["uncited"]) == (0, 0, 0)
     out = grounding(transcript(None), TRUTH)
     assert out["claims"] == [] and out["reason"] == "no diagnosis submitted"
+
+
+# -- belief revision (IRB-422) -------------------------------------------------------------
+
+
+def _path(calls, top=None):
+    """Calls are (tool, arguments) in order; ``top`` is the submitted top cause."""
+    entries = [{"seq": 1, "type": "run_start", "t0": T0, "start": T0}]
+    for i, (tool, args) in enumerate(calls, start=2):
+        entries.append(
+            {"seq": i, "type": "tool_call", "call_id": f"call-{i:04d}", "tool": tool,
+             "arguments": args, "error": None}
+        )  # fmt: skip
+    if top is not None:
+        entries.append(
+            {"seq": 50, "type": "tool_call", "call_id": "call-0050", "tool": "submit_diagnosis",
+             "arguments": {"summary": "s", "root_causes": [_rc(top)]}, "asked_at": T0,
+             "error": None}
+        )  # fmt: skip
+    entries.append({"seq": 51, "type": "run_end", "reason": "x"})
+    return belief_revision(RunView.from_entries(entries), TRUTH)
+
+
+HERRING = ("get_topology", {"service": "search-api"})
+CAUSE = ("search_logs", {"query": '{service="checkout-api"}'})
+
+
+def test_herring_first_then_right_answer_is_revised():
+    out = _path([HERRING, CAUSE], top="checkout-api")
+    assert out["tested"] and out["outcome"] == "revised"
+    assert out["first_herring_call"]["call_id"] == "call-0002"
+    assert out["first_cause_call"]["call_id"] == "call-0003"
+
+
+def test_herring_first_and_blamed_is_anchored():
+    assert _path([HERRING, CAUSE], top="search-api")["outcome"] == "anchored"
+    assert _path([HERRING], top="orders-db")["outcome"] == "unresolved"
+    assert _path([HERRING])["outcome"] == "unresolved"  # no diagnosis
+
+
+def test_cause_first_or_no_herring_is_not_tested():
+    out = _path([CAUSE, HERRING], top="checkout-api")
+    assert out["tested"] is False and out["outcome"] is None
+    assert _path([("list_changes", {})], top="checkout-api")["tested"] is False

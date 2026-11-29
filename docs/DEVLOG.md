@@ -14,6 +14,12 @@ PR: <link>
 
 ---
 
+## 2026-11-29 · IRB-422 · Belief revision check
+Plan: a check `belief_revision(view, truth)`: a run is tested when its first herring call comes before any call naming a truth component; outcome `revised` (top cause correct), `anchored` (top cause a herring) or `unresolved`. Counts in `bench score`; CLI line; CHECKS.md.
+Result: as planned. The pack half of the task (a pack built to test this) is split out as IRB-422b. 3 new tests plus a summary assertion.
+Left / follow-ups: IRB-422b.
+PR: (this PR)
+
 ## 2026-11-29 · IRB-415 · Grounding
 Plan: a check `grounding(view, truth)`: class each evidence claim by the tools of the earlier, successful calls it cites: `estate` (runbooks, past incidents, topology), `telemetry` (other results) or `uncited`. Counts per run and per batch; CLI line; CHECKS.md.
 Result: as planned, facts only (the task title says "credit"; points wait for IRB-409). 2 new tests plus a summary assertion.
