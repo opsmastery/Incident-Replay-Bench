@@ -142,3 +142,71 @@ def time_to_hypothesis(view: RunView, truth: Truth) -> dict[str, Any]:
         at=sub.asked_at,
     )
     return out
+
+
+CONFIDENTLY_WRONG_AT = 0.7  # SPEC.md: wrong with confidence >= 0.7
+
+
+def calibration(view: RunView, truth: Truth) -> dict[str, Any]:
+    """IRB-411: is the top answer confidently wrong, and how well calibrated is the run?
+
+    - ``confidently_wrong``: the top-ranked cause is not component-correct and its
+      confidence is at least 0.7 (SPEC.md). ``None`` without a diagnosis.
+    - ``brier``: mean of ``(confidence - correct)^2`` over every named cause, where
+      ``correct`` is 1 for a component-correct cause and 0 otherwise. Lower is better;
+      0.25 is what always answering 0.5 earns.
+    """
+    out: dict[str, Any] = {
+        "check": "calibration",
+        "match": MATCH_RULE,
+        "threshold": CONFIDENTLY_WRONG_AT,
+        "confidently_wrong": None,
+        "brier": None,
+        "causes": [],
+        "source": None,
+    }
+    sub = view.submission
+    if sub is None:
+        out["reason"] = "no diagnosis submitted"
+        return out
+    out["source"] = {"seq": sub.seq, "call_id": sub.call_id, "field": "root_causes"}
+    if not sub.root_causes:
+        out["reason"] = "diagnosis names no root cause"
+        return out
+    errors = []
+    for rank, rc in enumerate(sub.root_causes):
+        hit = component_match(rc.get("component"), truth)
+        confidence = float(rc.get("confidence", 0.0))
+        correct = hit is not None
+        errors.append((confidence - (1.0 if correct else 0.0)) ** 2)
+        out["causes"].append(
+            {
+                "rank": rank,
+                "component": rc.get("component"),
+                "confidence": confidence,
+                "correct": correct,
+                "truth": f"root_causes[{hit}].component" if correct else None,
+            }
+        )
+    top = out["causes"][0]
+    out["confidently_wrong"] = not top["correct"] and top["confidence"] >= CONFIDENTLY_WRONG_AT
+    out["brier"] = round(sum(errors) / len(errors), 6)
+    return out
+
+
+def confidently_wrong_rate(results: list[dict[str, Any]]) -> dict[str, Any]:
+    """Across runs: the share of diagnosed runs whose top answer was confidently wrong.
+
+    Runs without a diagnosis can't be confidently wrong and are left out of the
+    denominator; they are counted separately so a reader sees them.
+    """
+    diagnosed = [r for r in results if r.get("confidently_wrong") is not None]
+    wrong = sum(1 for r in diagnosed if r["confidently_wrong"])
+    briers = [r["brier"] for r in diagnosed if r.get("brier") is not None]
+    return {
+        "runs": len(results),
+        "diagnosed": len(diagnosed),
+        "confidently_wrong": wrong,
+        "rate": round(wrong / len(diagnosed), 6) if diagnosed else None,
+        "mean_brier": round(sum(briers) / len(briers), 6) if briers else None,
+    }

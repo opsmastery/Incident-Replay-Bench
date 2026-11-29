@@ -34,3 +34,18 @@ submission when its top-ranked cause is component-correct; otherwise `null`.
 | `reason` | why it is not correct, when it isn't |
 
 A rejected `submit_diagnosis` (schema error, unknown evidence ids) is not a diagnosis.
+
+## Calibration (IRB-411)
+
+Every named root cause carries a confidence (0–1).
+
+| Field | Meaning |
+| --- | --- |
+| `confidently_wrong` | the top-ranked cause is not component-correct and its confidence is at least 0.7 (`threshold`, from SPEC.md); `null` without a diagnosis |
+| `brier` | mean of `(confidence − correct)²` over every named cause, `correct` being 1 or 0; lower is better, and always answering 0.5 scores 0.25 |
+| `causes` | each named cause with its rank, confidence, whether it is correct and the truth field it matched |
+
+Across runs, `confidently_wrong_rate()` reports the share of **diagnosed** runs whose top
+answer was confidently wrong, plus the mean Brier score. Runs without a diagnosis can't be
+confidently wrong; they are left out of the denominator and counted separately
+(`runs` vs `diagnosed`).

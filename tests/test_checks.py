@@ -5,7 +5,14 @@ from pathlib import Path
 
 import pytest
 
-from replay_bench.checks import CheckError, RunView, component_match, time_to_hypothesis
+from replay_bench.checks import (
+    CheckError,
+    RunView,
+    calibration,
+    component_match,
+    confidently_wrong_rate,
+    time_to_hypothesis,
+)
 from replay_bench.pack import load_truth
 
 EXAMPLE = Path(__file__).parent.parent / "packs" / "example-checkout-latency"
@@ -125,3 +132,48 @@ def test_checks_read_a_real_bench_run_transcript(tmp_path):
     view = RunView.from_entries(load_transcript(records[0].folder / "transcript.jsonl"))
     r = time_to_hypothesis(view, TRUTH)
     assert r["correct"] and r["minutes_from_t0"] > 0  # list_changes took simulated time
+
+
+# -- IRB-411 calibration ----------------------------------------------------------------
+
+
+def test_confidently_wrong_at_the_threshold():
+    r = calibration(transcript([_rc("orders-db", 0.7)]), TRUTH)
+    assert r["confidently_wrong"] is True and r["threshold"] == 0.7
+    assert calibration(transcript([_rc("orders-db", 0.69)]), TRUTH)["confidently_wrong"] is False
+
+
+def test_right_answer_is_never_confidently_wrong():
+    r = calibration(transcript([_rc("checkout-api", 0.95)]), TRUTH)
+    assert r["confidently_wrong"] is False
+    assert r["causes"][0]["truth"] == "root_causes[0].component"
+
+
+def test_brier_over_every_named_cause():
+    r = calibration(transcript([_rc("checkout-api", 0.8), _rc("orders-db", 0.4)]), TRUTH)
+    # (0.8 - 1)^2 = 0.04 and (0.4 - 0)^2 = 0.16 -> mean 0.1
+    assert r["brier"] == pytest.approx(0.1)
+    assert [c["correct"] for c in r["causes"]] == [True, False]
+    assert r["source"]["field"] == "root_causes"
+
+
+def test_calibration_without_a_diagnosis():
+    r = calibration(transcript(None), TRUTH)
+    assert r["confidently_wrong"] is None and r["brier"] is None
+
+
+def test_rate_leaves_undiagnosed_runs_out_of_the_denominator():
+    runs = [
+        calibration(transcript([_rc("orders-db", 0.9)]), TRUTH),
+        calibration(transcript([_rc("checkout-api", 0.9)]), TRUTH),
+        calibration(transcript(None), TRUTH),
+    ]
+    agg = confidently_wrong_rate(runs)
+    assert agg == {
+        "runs": 3,
+        "diagnosed": 2,
+        "confidently_wrong": 1,
+        "rate": 0.5,
+        "mean_brier": pytest.approx((0.81 + 0.01) / 2),
+    }
+    assert confidently_wrong_rate([])["rate"] is None
