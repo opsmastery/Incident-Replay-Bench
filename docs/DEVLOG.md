@@ -14,6 +14,12 @@ PR: <link>
 
 ---
 
+## 2026-11-28 · IRB-417 · Answer-before-evidence flag
+Plan: deterministic flag in `checks.py`: for each named cause, the first tool result before the accepted diagnosis that names its component; flag the run when the top cause has none. Wire into `bench score` (per run, summary, one output line); tests; CHECKS.md.
+Result: `answer_before_evidence()` with `match: "mentions"` (whole-word component in a non-error result before the submission; the alert page does not count). Summary counts flagged and flagged-but-correct runs. 4 new check tests; scorecard and CLI assertions extended.
+Left / follow-ups: a mention is not support; the judge's evidence scoring (IRB-402) refines it. Kept out of the main score as the task says.
+PR: (this PR)
+
 ## 2026-11-28 · IRB-416 · Misdirection
 Plan: deterministic check in `checks.py`: per `red_herrings` entry, which tool calls chased it and how many simulated minutes they took; whether the diagnosis blamed it. Wire into `bench score`; tests in test_checks and test_scorecard; CHECKS.md section.
 Result: `misdirection()` with `match: "identifiers"`: a herring's subjects are its hyphen/underscore/dot identifiers; a call chases it when its arguments name one as a whole word. Calls without arguments chase nothing. Run totals count a call once even if it names two herrings. `bench score` summary and output gain runs chasing / blaming a herring. 4 new check tests, scorecard and CLI assertions extended.

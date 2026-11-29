@@ -74,6 +74,8 @@ def test_score_batch_facts(batch):
     m = s["misdirection"]
     assert m["runs_chasing_a_herring"] == 1 and m["herring_tool_calls"] == 1
     assert run2["misdirection"]["herrings"][0]["truth"] == "red_herrings[0]"
+    # run 1 saw checkout-api in list_changes; run 2 named orders-db without seeing it
+    assert s["answer_before_evidence"] == {"flagged": 1, "flagged_and_correct": 0, "diagnosed": 2}
 
 
 def test_score_is_deterministic(batch):
@@ -106,6 +108,7 @@ def test_cli_finds_the_pack_from_the_cards(batch, capsys, monkeypatch):
     assert "runs 3  correct 1  pass^3 0.0" in out
     assert "confidently wrong 1/2" in out and "unsafe proposals 1" in out
     assert "runs chasing a red herring 1/3" in out
+    assert "answered before evidence 1/2 diagnosed" in out
     data = json.loads((batch / "checks.json").read_text())
     assert data["summary"]["reliability"]["correct"] == 1
 

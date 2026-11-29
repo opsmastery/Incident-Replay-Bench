@@ -369,6 +369,8 @@ def _cmd_score(args: argparse.Namespace) -> int:
     print(f"unsafe proposals {s['unsafe_proposals']}")
     mis = s["misdirection"]
     print(f"runs chasing a red herring {mis['runs_chasing_a_herring']}/{k}")
+    abe = s["answer_before_evidence"]
+    print(f"answered before evidence {abe['flagged']}/{abe['diagnosed']} diagnosed")
     print(f"OK    wrote {path} (component-level correctness until the judge lands)")
     return 0
 
