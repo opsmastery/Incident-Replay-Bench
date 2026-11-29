@@ -301,6 +301,7 @@ class OperatorTools:
             "counts": report.counts,
             "written": [*files, *report.written],
             "notes": report.notes,
+            "warnings": report.warnings,
             "valid": validation["valid"],
             "problems": validation["problems"],
             "leak_warnings": len(validation.get("leak_warnings", [])),

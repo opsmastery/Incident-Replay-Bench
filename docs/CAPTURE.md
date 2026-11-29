@@ -70,7 +70,9 @@ been tested against canned responses so far. Live verification comes with the la
 (IRB-601).
 
 Logs are paged forward from the start of the window, so a capture that hits `max_log_lines`
-loses the *end* of the window, which is where the incident is. Check the time range in the
+loses the *end* of the window, which is where the incident is. The capture then stops every
+log query, keeps the earliest lines in time order, and prints a `WARN` with the query it was
+reading and the last timestamp reached (the operator MCP tool returns it under `warnings`). Check the time range in the
 capture report, and narrow chatty streams in the selector (for example
 `{service_name=~"shop|worker", level!="debug"}`) rather than only raising the cap.
 
