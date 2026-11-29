@@ -18,6 +18,15 @@ bench pack info packs/example-checkout-latency
 
 The pack format is specified in [docs/PACK-SPEC.md](docs/PACK-SPEC.md).
 
+Replay a pack against an agent (needs the `mcp` and `telemetry` extras, plus `claude` for the Claude baseline, which calls the paid API on every run):
+
+```bash
+uv pip install -e ".[telemetry,mcp,claude]"
+bench run --pack example-checkout-latency --agent claude --runs 3 --config run.yaml
+```
+
+Run config: [docs/RUN-CONFIG.md](docs/RUN-CONFIG.md). Adapters: [docs/ADAPTERS.md](docs/ADAPTERS.md).
+
 ## Layout
 
 ```

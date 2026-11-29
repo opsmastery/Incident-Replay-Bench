@@ -201,6 +201,9 @@ class AgentAdapter(abc.ABC):
 
     name: str = "adapter"
     version: str = "0"
+    # Optional: a type with ``from_config(dict)``. ``bench run`` then builds the adapter as
+    # ``cls(config_type.from_config(agent_settings))``; without it, ``cls(**agent_settings)``.
+    config_type: Any = None
 
     def describe(self) -> dict[str, Any]:
         """Facts for the harness card (IRB-306): model, prompt hash, temperature, tool

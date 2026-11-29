@@ -87,7 +87,7 @@ Goal: one command runs several agents, several times, under identical conditions
 - [x] IRB-302 Baseline agent: Claude via the Anthropic API with MCP tools, pinned model and prompt (1.5d)
 - [ ] IRB-303 HolmesGPT adapter (1.5d)
 - [ ] IRB-304 Generic MCP-client adapter: wraps any agent that can be pointed at an MCP server (1d)
-- [ ] IRB-305 `bench run --pack --agent --runs k` with seeds, timeouts and a fresh server per run (1d)
+- [x] IRB-305 `bench run --pack --agent --runs k` with seeds, timeouts and a fresh server per run (1d)
 - [ ] IRB-306 Harness card written with every run: model, prompt hash, tool set, limits, temperature, adapter version (0.5d)
 - [ ] IRB-307 Run artifacts layout: `runs/<run-id>/{transcript.jsonl, diagnosis.json, harness-card.yaml}` (0.5d)
 - [ ] IRB-308 Aurora adapter (Arvo AI, Apache 2.0): point its integrations at the agent MCP server; pin version (1d)

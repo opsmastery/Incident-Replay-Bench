@@ -97,6 +97,7 @@ class _Run:
 class ClaudeAdapter(AgentAdapter):
     name = "claude-baseline"
     version = "1"
+    config_type = ClaudeConfig  # `bench run` builds the config from the run config's agent:
 
     def __init__(self, config: ClaudeConfig | None = None, client: Any = None) -> None:
         """``client``: an ``anthropic.AsyncAnthropic`` (or a fake with the same

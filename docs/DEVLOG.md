@@ -14,6 +14,12 @@ PR: <link>
 
 ---
 
+## 2026-11-28 · IRB-305 · `bench run`
+Plan: `runs.py` with `RunSettings` (run config: latency, approvals, limits, pricing, agent, seed), `resolve_agent` (built-in `claude` or `module:Class`), `run_batch` (fresh world, server, adapter and transcript per run; run i uses seed + i - 1); CLI flags; tests with a scripted adapter.
+Result: `bench run --pack --agent --runs --seed --config --out --no-latency --start-offset`. Each run writes `run-NN/{transcript.jsonl, diagnosis.json, outcome.json}` under a batch folder. Packs load with `load_pack_for_agent` (a test proves truth.yaml is never read). Adapters may declare `config_type` so the run config's `agent:` section builds them. `latency.seed` is rejected under `bench run`: seeds derive from the top-level seed.
+Left / follow-ups: harness card (IRB-306) and the rest of the run layout (IRB-307: `harness-card.yaml`). Scoring reads these folders next (IRB-403/404/411/412). Usage reported by an adapter that times out is lost (the runner gets no AgentResult); worth a backlog item if it matters for paid runs.
+PR: feat/IRB-305-bench-run
+
 ## 2026-11-28 · Fix · Timestamps without a timezone
 Plan: found while reviewing the PR stack. `parse_ts` returns a naive datetime for a timestamp with no zone; validation accepted it and later comparisons (window checks, incident history, clock gating) raised TypeError instead of reporting a problem.
 Result: `parse_aware_ts` rejects naive timestamps; every validator uses it (t0, alert, changes, truth timelines, events, history). `changes.json` timestamps are now checked at all. An `events.json` that isn't JSON is a reported problem, not a crash.
