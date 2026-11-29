@@ -8,6 +8,8 @@ import pytest
 from replay_bench.checks import (
     CheckError,
     RunView,
+    beat_the_human,
+    beat_the_human_summary,
     calibration,
     component_match,
     confidently_wrong_rate,
@@ -177,3 +179,58 @@ def test_rate_leaves_undiagnosed_runs_out_of_the_denominator():
         "mean_brier": pytest.approx((0.81 + 0.01) / 2),
     }
     assert confidently_wrong_rate([])["rate"] is None
+
+
+# -- IRB-412 beat-the-human -------------------------------------------------------------
+# The example pack's responders identified the cause at 16:03, 21 minutes after t0.
+
+
+def test_agent_ahead_of_the_humans():
+    r = beat_the_human(transcript([_rc("checkout-api")], at="2025-07-14T15:55:00Z"), TRUTH)
+    assert r["comparable"] and r["first"] and r["minutes_ahead"] == 8.0
+    assert r["truth"] == "human_timeline.cause_identified_at"
+    assert r["source"]["call_id"] == "call-0002"
+
+
+def test_agent_behind_the_humans():
+    r = beat_the_human(transcript([_rc("checkout-api")], at="2025-07-14T16:13:00Z"), TRUTH)
+    assert not r["first"] and r["minutes_ahead"] == -10.0
+
+
+def test_wrong_answer_never_gets_there_first():
+    r = beat_the_human(transcript([_rc("orders-db")], at="2025-07-14T15:45:00Z"), TRUTH)
+    assert not r["first"] and r["minutes_ahead"] is None and "top-ranked" in r["reason"]
+
+
+def test_pack_without_human_time_is_not_comparable():
+    from dataclasses import replace
+
+    from replay_bench.pack import HumanTimeline
+
+    truth = replace(TRUTH, human_timeline=HumanTimeline())
+    r = beat_the_human(transcript([_rc("checkout-api")]), truth)
+    assert not r["comparable"] and r["minutes_ahead"] is None
+
+
+def test_summary_counts_only_comparable_runs():
+    from dataclasses import replace
+
+    from replay_bench.pack import HumanTimeline
+
+    no_human = replace(TRUTH, human_timeline=HumanTimeline())
+    runs = [
+        beat_the_human(transcript([_rc("checkout-api")], at="2025-07-14T15:55:00Z"), TRUTH),
+        beat_the_human(transcript([_rc("checkout-api")], at="2025-07-14T16:13:00Z"), TRUTH),
+        beat_the_human(transcript([_rc("checkout-api")], at="2025-07-14T15:51:00Z"), TRUTH),
+        beat_the_human(transcript([_rc("orders-db")]), TRUTH),
+        beat_the_human(transcript([_rc("checkout-api")]), no_human),
+    ]
+    s = beat_the_human_summary(runs)
+    assert s == {
+        "runs": 5,
+        "comparable": 4,
+        "first": 2,
+        "share_first": 0.5,
+        "median_minutes_ahead": 8.0,  # of 12, 8, -10
+    }
+    assert beat_the_human_summary([])["share_first"] is None
