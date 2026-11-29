@@ -106,8 +106,32 @@ An adapter class with a `config_type` gets `config_type.from_config(agent)`; oth
 is called with the `agent` settings as keyword arguments. Agents that call a paid API spend
 money on every run.
 
-Each batch writes `<out>/<pack>__<agent>__<UTC time>/run-NN/` with `transcript.jsonl`,
-`diagnosis.json` (when a diagnosis was accepted) and `outcome.json` (how the run ended,
-budgets, tokens, cost). Every run gets a fresh clock, MCP server and adapter instance.
+Each batch writes `<out>/<pack>__<agent>__<UTC time>/run-NN/` with:
+
+| File | What |
+| --- | --- |
+| `harness-card.yaml` | the run's conditions (written first, so it survives a crash) |
+| `transcript.jsonl` | every tool call, usage entry and how the run ended |
+| `diagnosis.json` | the accepted `submit_diagnosis` arguments, when there is one |
+| `outcome.json` | how the run ended, budgets, tokens, cost |
+
+Every run gets a fresh clock, MCP server and adapter instance.
+
+### Harness card (IRB-306)
+
+Scores are comparable only between runs with the same conditions. The card records:
+
+- `harness`: harness version, pack spec version, transcript version, Python version
+- `pack`: id, spec version, novelty, start offset, and a sha256 over every agent-visible
+  pack file (`truth.yaml` is skipped by name and never read)
+- `agent`: whatever the adapter's `describe()` returns: model, prompt hash, temperature,
+  adapter version (never secrets)
+- `tools`: names of the tools the agent was offered and a sha256 over their names,
+  descriptions and input schemas, so a reworded tool description shows up
+- `limits`, `latency` (with the run's derived seed), `approvals`, `pricing`, `run`, `seed`
+
+Two cards that differ only in `run`, `seed` and `latency.seed` describe runs under the same
+conditions. The card holds no wall-clock time.
+
 
 Implementation: `src/replay_bench/runs.py` (`RunSettings`, `resolve_agent`, `run_batch`).

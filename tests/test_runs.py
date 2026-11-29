@@ -65,6 +65,7 @@ def test_batch_writes_one_folder_per_run(tmp_path):
     for r in records:
         assert r.outcome.reason == "diagnosis_submitted"
         assert {p.name for p in r.folder.iterdir()} == {
+            "harness-card.yaml",
             "transcript.jsonl",
             "diagnosis.json",
             "outcome.json",
