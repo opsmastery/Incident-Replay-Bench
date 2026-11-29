@@ -89,9 +89,9 @@ docs/          SPEC, SPRINTS, FEATURE-RESEARCH, PACK-SPEC, DIAGNOSIS-SPEC, QUERY
    - docs updated
    - task checkbox ticked in `docs/SPRINTS.md`
    - DEVLOG entry finished: what changed, what's left, any follow-up tasks (add those to the backlog in SPRINTS.md)
-6. **Commit.** Conventional, imperative messages that reference the task: `feat(clock): gate trace queries by simulated time (IRB-106)`.
+6. **Commit.** Conventional, imperative messages that reference the task: `feat(clock): gate trace queries by simulated time (IRB-106)`. No AI attribution anywhere: no `Co-Authored-By` trailer, no "Generated with" or "built by Claude" line in commits, PR descriptions, PR or issue comments, or code comments.
 7. **Push and open a PR** titled `IRB-XXX: <task title>`, with a body covering summary, how it was tested, invariants checked, and follow-ups.
-8. **Merge.** Once CI is green and the PR has been reviewed (a self-review against the definition of done counts), merge it with a merge commit (`gh pr merge --merge`). For stacked PRs, merge bottom-up, or top-down into each base and then the bottom one into `main`. Don't delete a branch while another open PR targets it.
+8. **Merge.** Once CI is green and the PR has been reviewed (a self-review against the definition of done counts), merge it with a merge commit and delete its branch (`gh pr merge --merge --delete-branch`). For stacked PRs, merge bottom-up, or top-down into each base and then the bottom one into `main`; delete each branch once no open PR targets it (deleting a base branch closes the PRs on top of it).
 9. **One task per PR.** If a task turns out larger than about 2 ideal days, split it: finish a coherent slice, open the PR, and add the remainder as new task IDs in SPRINTS.md.
 
 ## Stop and ask a human, rather than guessing
