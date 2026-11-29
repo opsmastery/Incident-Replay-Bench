@@ -57,6 +57,7 @@ src/replay_bench/
   checks.py    deterministic run checks over a transcript + truth (facts, not points); harness-side
   scorecard.py `bench score`: all checks for a batch into checks.json; harness-side
   scripted_agent.py  free naive example agent for the quickstart (run as a subprocess; never imported by the harness)
+  bundle.py    `bench bundle` / `bench score --verify`: re-gradable batch bundles (truth text redacted)
   report.py    `bench compare --html`: self-contained HTML report and cost frontier (aggregates only)
   cli.py       `bench` entry point (argparse)
 agents/        registry.yaml: the agents the benchmark runs (docs/AGENT-REGISTRY.md)

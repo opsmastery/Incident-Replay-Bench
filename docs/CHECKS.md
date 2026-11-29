@@ -54,6 +54,28 @@ all got every run wrong (`every agent fails`). Such a pack separates no one: it 
 to a comparison and is a candidate for rework or retirement. `bench compare` prints a note
 for each flagged pack.
 
+## Re-gradable bundles (IRB-423)
+
+```bash
+bench bundle runs/example-checkout-latency__claude__20261128T120000Z
+bench score --verify runs/example-checkout-latency__claude__20261128T120000Z.bundle.tar.gz
+```
+
+`bench bundle` grades a batch and writes one `.tar.gz` with each run's harness card,
+transcript, diagnosis and outcome, the batch's `checks.json` and a `bundle.json` manifest:
+the sha256 of every file, the pack's agent-visible fingerprint, the sha256 of its
+`truth.yaml` and the bootstrap seed. Fields of `checks.json` that quote truth text are
+redacted, so a bundle can be published without giving the answer away; the truth hash
+reveals nothing. Bundles are deterministic (sorted members, zeroed times and owners).
+
+`bench score --verify BUNDLE` (pack from the bundle, or `--pack`) checks that every file
+matches its hash, that the pack's agent-visible files and truth are the ones scored, and
+that re-grading reproduces `checks.json` (redacted on both sides; the harness version is
+reported, not compared). It reads only regular files under one batch folder, so a crafted
+bundle cannot write elsewhere. Bundles are **not signed** yet (`signature: null`): signing
+with Sigstore or minisign waits on choosing a signing identity. Implementation:
+`src/replay_bench/bundle.py`.
+
 ## HTML report (IRB-409, IRB-421)
 
 ```bash

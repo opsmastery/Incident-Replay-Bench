@@ -505,9 +505,56 @@ def _cmd_run(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_verify(args: argparse.Namespace) -> int:
+    from .bundle import BundleError, read_bundle, verify_bundle
+    from .scorecard import ScoreError
+
+    try:
+        manifest, _ = read_bundle(args.verify)
+        pack = resolve_pack(args.pack or (manifest.get("pack") or {}).get("id") or "")
+        report = verify_bundle(args.verify, pack)
+    except (BundleError, ScoreError, PackError, ValueError, OSError) as e:
+        print(f"FAIL  {e}")
+        return 1
+    for n in report.notes:
+        print(f"NOTE  {n}")
+    for p in report.problems:
+        print(f"FAIL  {p}")
+    if not report.ok:
+        return 1
+    print(f"OK    {report.batch}: files intact, same pack, re-grading reproduces checks.json")
+    return 0
+
+
+def _cmd_bundle(args: argparse.Namespace) -> int:
+    from .bundle import BundleError, write_bundle
+    from .scorecard import ScoreError, pack_for_batch
+
+    batch = Path(args.batch)
+    out = Path(args.out) if args.out else batch.parent / f"{batch.name}.bundle.tar.gz"
+    try:
+        ref = args.pack or pack_for_batch(batch)
+        if ref is None:
+            raise ScoreError("no harness card names the pack; pass --pack")
+        manifest = write_bundle(batch, resolve_pack(ref), out, seed=args.seed)
+    except (BundleError, ScoreError, PackError, ValueError, OSError) as e:
+        print(f"FAIL  {e}")
+        return 1
+    print(f"OK    wrote {out} ({len(manifest['files'])} files, unsigned)")
+    return 0
+
+
 def _cmd_score(args: argparse.Namespace) -> int:
     from .scorecard import ScoreError, pack_for_batch, score_batch, write_checks
 
+    if args.verify:
+        if args.batch:
+            print("FAIL  pass a batch folder or --verify BUNDLE, not both")
+            return 1
+        return _cmd_verify(args)
+    if not args.batch:
+        print("FAIL  pass a batch folder (or --verify BUNDLE)")
+        return 1
     try:
         ref = args.pack or pack_for_batch(args.batch)
         if ref is None:
@@ -863,10 +910,31 @@ def build_parser() -> argparse.ArgumentParser:
         "checks.json into the batch folder. Correctness is component-level until the LLM "
         "judge lands; rubric points come with the scorecard (IRB-409).",
     )
-    sc.add_argument("batch", help="batch folder written by bench run")
-    sc.add_argument("--pack", help="pack directory or id (default: from the harness cards)")
+    sc.add_argument("batch", nargs="?", help="batch folder written by bench run")
+    sc.add_argument(
+        "--pack", help="pack directory or id (default: from the harness cards or the bundle)"
+    )
     sc.add_argument("--seed", type=int, default=0, help="bootstrap seed (default 0)")
+    sc.add_argument(
+        "--verify",
+        metavar="BUNDLE",
+        help="re-grade a bundle from bench bundle offline and check it reproduces",
+    )
     sc.set_defaults(func=_cmd_score)
+
+    bd = sub.add_parser(
+        "bundle",
+        help="pack a scored batch into a re-gradable bundle",
+        description="Grade the batch and write a .tar.gz with every run's harness card, "
+        "transcript, diagnosis and outcome, checks.json (truth text redacted) and "
+        "bundle.json (file hashes, pack fingerprint, truth hash). Verify it with "
+        "bench score --verify. Deterministic; not signed yet.",
+    )
+    bd.add_argument("batch", help="batch folder written by bench run")
+    bd.add_argument("--pack", help="pack directory or id (default: from the harness cards)")
+    bd.add_argument("--out", help="bundle file (default: <batch>.bundle.tar.gz beside the batch)")
+    bd.add_argument("--seed", type=int, default=0, help="bootstrap seed (default 0)")
+    bd.set_defaults(func=_cmd_bundle)
 
     cmp = sub.add_parser(
         "compare",
