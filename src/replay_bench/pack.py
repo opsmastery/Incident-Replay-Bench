@@ -120,11 +120,23 @@ def agent_visible_manifest(manifest: dict[str, Any]) -> dict[str, Any]:
     return {k: manifest[k] for k in AGENT_VISIBLE_MANIFEST_FIELDS if k in manifest}
 
 
+def parse_aware_ts(value: str | datetime) -> datetime:
+    """Like :func:`parse_ts`, but a timestamp without a timezone is a ``ValueError``.
+
+    Validation uses this: a naive timestamp can't be compared with the clock (UTC), so it
+    must be reported as a problem rather than crash a later comparison.
+    """
+    dt = parse_ts(value)
+    if dt.tzinfo is None:
+        raise ValueError("timestamp needs a timezone")
+    return dt
+
+
 def _check_ts(problems: list[str], where: str, value: Any) -> datetime | None:
     try:
-        return parse_ts(value)
+        return parse_aware_ts(value)
     except (TypeError, ValueError):
-        problems.append(f"{where} must be an ISO 8601 timestamp")
+        problems.append(f"{where} must be an ISO 8601 timestamp with a timezone")
         return None
 
 
@@ -200,8 +212,12 @@ def validate_pack(path: str | Path, include_truth: bool = True) -> list[str]:
         problems.append("changes.json: must be a list")
     else:
         for i, change in enumerate(changes):
-            if "timestamp" not in change or "description" not in change:
+            if not isinstance(change, dict):
+                problems.append(f"changes.json[{i}]: must be an object")
+            elif "timestamp" not in change or "description" not in change:
                 problems.append(f"changes.json[{i}]: needs 'timestamp' and 'description'")
+            else:
+                _check_ts(problems, f"changes.json[{i}].timestamp", change["timestamp"])
 
     if isinstance(manifest, dict):
         problems += validate_telemetry(root, manifest)
@@ -211,7 +227,7 @@ def validate_pack(path: str | Path, include_truth: bool = True) -> list[str]:
         t0 = None
         if "t0" in manifest:
             try:
-                t0 = parse_ts(manifest["t0"])
+                t0 = parse_aware_ts(manifest["t0"])
             except (TypeError, ValueError):
                 t0 = None  # already reported
         problems += history_problems(root, t0)

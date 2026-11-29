@@ -143,10 +143,10 @@ def write_table(table: str, rows: list[dict[str, Any]], path: str | Path) -> Pat
 
 
 def _window(manifest: dict[str, Any]) -> tuple[datetime, datetime] | None:
-    from .pack import parse_ts
+    from .pack import parse_aware_ts
 
     try:
-        t0 = parse_ts(manifest["t0"])
+        t0 = parse_aware_ts(manifest["t0"])
         before = int(manifest.get("telemetry_window_before_minutes", 360))
         after = int(manifest["duration_minutes"])
     except (KeyError, TypeError, ValueError):
@@ -166,17 +166,25 @@ def validate_telemetry(pack: str | Path, manifest: dict[str, Any]) -> list[str]:
     if events_path.is_file():
         import json
 
-        from .pack import parse_ts
+        from .pack import parse_aware_ts
 
-        events = json.loads(events_path.read_text())
-        event_problems = schema_problems("telemetry/events.json", "events", events)
+        try:
+            events = json.loads(events_path.read_text())
+        except json.JSONDecodeError as e:
+            problems.append(f"telemetry/events.json: not valid JSON ({e.msg}, line {e.lineno})")
+            events = None
+        event_problems = (
+            schema_problems("telemetry/events.json", "events", events) if events is not None else []
+        )
         problems += event_problems
-        if not event_problems:
+        if events is not None and not event_problems:
             for i, ev in enumerate(events):
                 try:
-                    ts = parse_ts(ev["timestamp"])
-                except ValueError:
-                    problems.append(f"telemetry/events.json[{i}].timestamp must be ISO 8601")
+                    ts = parse_aware_ts(ev["timestamp"])
+                except (TypeError, ValueError):
+                    problems.append(
+                        f"telemetry/events.json[{i}].timestamp must be ISO 8601 with a timezone"
+                    )
                     continue
                 if window and not window[0] <= ts <= window[1]:
                     problems.append(

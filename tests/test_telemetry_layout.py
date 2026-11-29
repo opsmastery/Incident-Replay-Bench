@@ -168,3 +168,14 @@ def test_duckdb_reads_map_labels(pack):
         "ORDER BY timestamp"
     ).fetchall()
     assert [r[0] for r in rows] == [0.01, 0.4]
+
+
+def test_event_without_timezone_is_reported_not_raised(pack):
+    events = [{"timestamp": "2025-07-14T15:40:00", "source": "alarm", "message": "disk full"}]
+    (pack / "telemetry" / "events.json").write_text(json.dumps(events))
+    assert any("events.json[0].timestamp" in p and "timezone" in p for p in validate_pack(pack))
+
+
+def test_events_file_that_is_not_json_is_reported(pack):
+    (pack / "telemetry" / "events.json").write_text("[{not json")
+    assert any("events.json: not valid JSON" in p for p in validate_pack(pack))

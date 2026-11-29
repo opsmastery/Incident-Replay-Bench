@@ -137,3 +137,34 @@ def test_alert_needs_name_and_summary(tmp_path):
     pack = _copy(tmp_path)
     _edit(pack / "alert.json", '"name": "CheckoutLatencyP99High",', "")
     assert "alert.json: missing field 'name'" in validate_pack(pack)
+
+
+@pytest.mark.parametrize(
+    ("name", "old", "new", "where"),
+    [
+        ("manifest.yaml", 't0: "2025-07-14T15:42:00Z"', 't0: "2025-07-14T15:42:00"', "t0"),
+        (
+            "alert.json",
+            '"timestamp": "2025-07-14T15:42:00Z"',
+            '"timestamp": "2025-07-14T15:42:00"',
+            "alert.json: timestamp",
+        ),
+        (
+            "changes.json",
+            '"timestamp": "2025-07-14T14:05:00Z"',
+            '"timestamp": "2025-07-14T14:05:00"',
+            "changes.json[0].timestamp",
+        ),
+    ],
+)
+def test_timestamp_without_timezone_is_reported_not_raised(tmp_path, name, old, new, where):
+    pack = _copy(tmp_path)
+    _edit(pack / name, old, new)
+    problems = validate_pack(pack)
+    assert any(where in p and "timezone" in p for p in problems)
+
+
+def test_bad_change_timestamp_is_reported(tmp_path):
+    pack = _copy(tmp_path)
+    _edit(pack / "changes.json", '"timestamp": "2025-07-14T14:05:00Z"', '"timestamp": "soon"')
+    assert any("changes.json[0].timestamp" in p for p in validate_pack(pack))

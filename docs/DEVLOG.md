@@ -14,6 +14,12 @@ PR: <link>
 
 ---
 
+## 2026-11-28 · Fix · Timestamps without a timezone
+Plan: found while reviewing the PR stack. `parse_ts` returns a naive datetime for a timestamp with no zone; validation accepted it and later comparisons (window checks, incident history, clock gating) raised TypeError instead of reporting a problem.
+Result: `parse_aware_ts` rejects naive timestamps; every validator uses it (t0, alert, changes, truth timelines, events, history). `changes.json` timestamps are now checked at all. An `events.json` that isn't JSON is a reported problem, not a crash.
+Left / follow-ups: none.
+PR: fix/naive-timestamps
+
 ## 2026-11-28 · IRB-302 · Claude baseline agent
 Plan: `adapters/claude.py` with a client-side tool loop over the MCP endpoint (Anthropic SDK, optional `claude` extra); pin model, effort, max_tokens and system prompt (hash in describe()); per-turn usage; handle refusal, max_tokens, pause_turn; server-side fallbacks on by default and flagged per turn. Tests with a fake client through run_adapter. Acceptance: diagnosis submitted through the tool by a scripted fake, all stop reasons covered, no network in tests.
 Result: `ClaudeAdapter` + `ClaudeConfig`. Manual loop rather than the SDK tool runner: the runner is beta, and we need per-turn usage, ordered relay through our own `mcp.Client`, and control over what is echoed after a fallback. Streams each turn (long thinking) without eager_input_streaming (tool inputs are small, so the API keeps validating them). `anthropic` (MIT) added in a new `claude` extra. 20 tests; suite 547 passed.
