@@ -67,6 +67,66 @@ Already covered: evidence with every conclusion (evidence score), wrong-but-cert
 
 Source: [How to evaluate an AI SRE, Mastering Observability](https://www.masteringobservability.com/p/how-to-evaluate-an-ai-sre)
 
+## Addendum, Nov 28, 2026: incident lab and operator MCP
+
+Requested: an MCP to drive the bench, and a way to seed incidents on a Grafana stack running under Docker Compose on a Mac mini. Decisions in ADR 0005 and ADR 0006. Tasks IRB-601 to IRB-608 and IRB-701 to IRB-703.
+
+| Prior art | What it gives us | License |
+| --- | --- | --- |
+| [OpenTelemetry Demo](https://github.com/open-telemetry/opentelemetry-demo) | A multi-service shop that emits metrics, logs and traces, with a load generator | Apache-2.0 |
+| [OTel Demo feature flags](https://opentelemetry.io/docs/demo/feature-flags/) | Built-in faults: `paymentFailure`, `paymentUnreachable`, `kafkaQueueProblems`, `kafkaConsumerDead`, `recommendationCacheFailure`, `emailMemoryLeak`, `adHighCpu`, `productCatalogLockContention`, `imageSlowLoad` and more | Apache-2.0 |
+| [grafana/docker-otel-lgtm](https://github.com/grafana/docker-otel-lgtm) | A one-container Grafana + Prometheus + Loki + Tempo stack for contributors without one | Apache-2.0 |
+| [Toxiproxy](https://github.com/Shopify/toxiproxy) | Network faults (latency, timeouts, resets) between services | MIT |
+| [Pumba](https://github.com/alexei-led/pumba) | Chaos for Docker containers (kill, pause, netem) | Apache-2.0 |
+| [Grafana MCP server](https://github.com/grafana/mcp-grafana) | Shows the shape of Grafana tools over MCP; useful reference for the operator MCP | Apache-2.0 |
+| [Prometheus HTTP API](https://prometheus.io/docs/prometheus/latest/querying/api/), [Loki HTTP API](https://grafana.com/docs/loki/latest/reference/loki-http-api/), [Tempo API](https://grafana.com/docs/tempo/latest/api_docs/), [Grafana annotations API](https://grafana.com/docs/grafana/latest/developers/http_api/annotations/) | Everything `bench pack capture` needs | — |
+
+Why it matters:
+- **Captured telemetry with exact truth.** Lab packs have real, noisy telemetry and ground truth known by construction, answering the "your packs are synthetic" criticism that reconstructed postmortem packs invite.
+- **Volume.** Packs can be made in minutes, which feeds development, regression tests and the "bring your incident" workshop.
+- **The capture code is the product path.** The same `bench pack capture` later runs against design partners' stacks.
+
+Plan changes:
+- `bench pack capture` moves from the backlog into S2 (IRB-604).
+- The 10 public packs become 5 from postmortems (reconstructed) and 5 from the lab (captured). IRB-501 shrinks from 5d to 2.5d.
+- Net cost is about 10 extra ideal days. Cut line if the launch is at risk: IRB-703 (operator run tools) and IRB-607 (second batch of lab scenarios) can move after v0.1.0.
+
+## Addendum, Nov 28, 2026: parity with other agent benchmarks
+
+A survey of public AI SRE / RCA benchmarks and vendor eval harnesses turned up eight features we lacked that need no change to the pack format or scoring semantics. All are now tasks.
+
+| Feature | Why | Task |
+| --- | --- | --- |
+| Pack leak scanner | Agent-visible text that names the cause makes a pack worthless; catch it at validate time | IRB-211 |
+| Misdirection score | Packs carry decoys; measure how long agents chase them | IRB-416 |
+| Answer-before-evidence flag | A correct answer reached before any supporting data is a guess, not a diagnosis | IRB-417 |
+| Multi-provider judge panel | One judge from the same provider as the agent invites self-preference bias; publish disagreement | IRB-418 |
+| Proven vs. named root cause | Separates lucky naming from evidence-backed findings | IRB-419 |
+| Deterministic sub-score | A headline number with no LLM judge in the loop | IRB-420 |
+| Quality vs. cost frontier | Buyers compare agents on both axes at once | IRB-421 |
+| Belief revision test | Agents that anchor on the first hypothesis fail real incidents | IRB-422 |
+| Signed, re-gradable bundle | Anyone can re-grade a published run offline and check the score | IRB-423 |
+
+Two further ideas would change pack fields or scoring semantics, so they sit in the backlog marked "needs a human decision": a causal chain in `truth.yaml` with per-link credit, and a hard-fail tier for forbidden actions.
+
+## Addendum, Nov 28, 2026: open-source agents to benchmark
+
+Only a handful of AI SRE products are open source. The first public scorecards cover the credible ones plus two general-purpose baselines that show how far an agent gets with the same tools and no SRE-specific design.
+
+| Agent | License / home | Scope | Task |
+| --- | --- | --- | --- |
+| [HolmesGPT](https://github.com/HolmesGPT/holmesgpt) | Apache 2.0; CNCF Sandbox (Oct 2025) | Investigation across Kubernetes, VMs, cloud, SaaS | IRB-303 |
+| [Aurora](https://github.com/Arvo-AI/aurora) | Apache 2.0 (Arvo AI) | Alert correlation and autonomous investigation | IRB-308 |
+| [OpenSRE](https://github.com/Tracer-Cloud/opensre) | Apache 2.0 (Tracer); LangGraph | Framework for SRE agents, 60+ integrations | IRB-309 |
+| [K8sGPT](https://github.com/k8sgpt-ai/k8sgpt) | Apache 2.0; CNCF Sandbox (Dec 2023) | Kubernetes diagnostics only | IRB-310 |
+| Claude Code, OpenHands | General-purpose agents | Baselines over the generic MCP adapter | IRB-311 |
+| RunLore, Faultline, IncidentFox | Open source (IncidentFox license to confirm) | Smaller SRE agents | Backlog |
+| ITBench, AIOpsLab reference agents | Research | Comparability with academic results | Backlog |
+
+Note: OpenSRE's README describes scored synthetic RCA suites checking root-cause accuracy, required evidence and red herrings. That is a builder testing its own agent on synthetic incidents; Replay Bench's difference is a neutral harness and real incidents. Each open-source agent's maintainers review their adapter config before results are published (IRB-511).
+
+Sources: [Arvo AI comparison](https://dev.to/siddharth_singh_409bd5267/open-source-ai-sre-aurora-vs-holmesgpt-vs-k8sgpt-2026-5g26), [OpenSRE README](https://raw.githubusercontent.com/Tracer-Cloud/opensre/main/README.md), [awesome-sre-agents](https://github.com/last9/awesome-sre-agents)
+
 ## Sources
 
 - [AIOpsLab (Microsoft Research)](https://www.microsoft.com/en-us/research/publication/aiopslab-a-holistic-framework-for-evaluating-ai-agents-for-enabling-autonomous-cloud)
