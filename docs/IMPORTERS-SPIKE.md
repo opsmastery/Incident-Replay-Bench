@@ -1,0 +1,77 @@
+# Spike: importing ITBench snapshots or OpenRCA telemetry (IRB-505)
+
+Question: can we turn incidents from existing research benchmarks into packs, so results
+here can be compared with published ones? Checked 2026-11-29 against the repositories'
+own LICENSE files (GitHub API) and the published file listings.
+
+## Recommendation
+
+1. **Build an importer for ITBench-Lite SRE snapshots first** (follow-up IRB-505b). The
+   license is clear (Apache 2.0), the layout is regular, the environment is the
+   OpenTelemetry Demo our lab already uses, and each scenario ships machine-readable
+   ground truth, so truth stays traceable (invariant 7).
+2. **Hold OpenRCA** until its telemetry has a stated license. The code is MIT, but the
+   README publishes the telemetry through a Google Drive folder with no data license.
+   Asking the maintainers is a human step; record the answer in `docs/PACK-CANDIDATES.md`.
+
+## ITBench
+
+| | |
+| --- | --- |
+| Repos | `itbench-hub/ITBench`, `itbench-hub/ITBench-Scenarios`: **Apache-2.0** |
+| Data | Hugging Face `ibm-research/ITBench-Lite`, card license **apache-2.0** |
+| SRE snapshots | 35 scenarios under `snapshots/sre/v0.2-.../Scenario-N/` |
+| Environment | OpenTelemetry Demo on Kubernetes (services such as `checkout`, `payment`, `cart`) |
+
+Each SRE scenario folder holds:
+
+| File | What | Maps to |
+| --- | --- | --- |
+| `alerts/alerts_at_<time>.json` | alert snapshots, one per minute | `alert.json` (the first firing alert sets `t0`), later ones as `events.json` |
+| `metrics/pod_*_raw.tsv`, `metrics/service_*_raw.tsv` | per-pod and per-service time series | `metrics.parquet` |
+| `otel_traces_raw.tsv` | OTel spans (ClickHouse export columns: `Timestamp`, `TraceId`, `SpanId`, `ParentSpanId`, `SpanName`, `SpanKind`, `ServiceName`, `Duration`, `StatusCode`, ...) | `traces.parquet` |
+| `otel_logs_raw.tsv` | OTel log records | `logs.parquet` |
+| `k8s_events_raw.tsv`, `k8s_objects_raw.tsv` | Kubernetes events and object state | `events.json`; topology; a future `k8s/` snapshot (IRB-310) |
+| `ground_truth.yaml` | `fault` (entity, kind, condition, mechanism), the expected `alerts`, and `groups` of entities with one marked `root_cause: true` | `truth.yaml` `root_causes` (component = the root-cause group's entity) |
+
+Gaps an importer has to handle:
+
+- **No change log.** The fault is injected, not deployed, so `changes.json` would be
+  empty or built from Kubernetes events (a rollout, a quota object appearing). An empty
+  change log makes some scenarios easier than real incidents and some harder; tag them.
+- **Root causes are Kubernetes entities**, sometimes a Namespace or ResourceQuota rather
+  than a service. The topology has to include such entities, or the importer must map them
+  to the nearest service and say so in the pack's review notes.
+- **No runbooks, past incidents, owner team or human timeline.** Those checks are not
+  applicable to imported packs; `novelty` should be `untagged` unless history is added.
+- **Titles.** Scenario names like `Scenario-102` are safe; alert names are symptoms.
+  Run the leak scanner anyway: `condition` text in ground truth must not appear in
+  agent-visible files.
+- **Timestamps** in the TSVs have no zone marker; confirm UTC against the alert files
+  before converting.
+
+Licensing for imported packs: keep the Apache 2.0 license and attribution with each pack
+(`source:` the dataset URL plus scenario path, a `LICENSE`/`NOTICE` note in the pack's
+README), `telemetry_provenance: captured`, `review: pending` until a second reviewer
+checks the truth mapping (IRB-502).
+
+## OpenRCA
+
+| | |
+| --- | --- |
+| Repo | `microsoft/OpenRCA`: **MIT** (code) |
+| Data | Google Drive folder linked from the README; **no data license stated** |
+| Size | 335 failures over three systems (Bank, Telecom, Market), about 68 GB of telemetry |
+
+Layout: `{SYSTEM}/query.csv` (tasks), `{SYSTEM}/record.csv` (the faults: time, component,
+reason) and `{SYSTEM}/telemetry/{YYYY_MM_DD}/{log,metric,trace}`. The README warns that
+all faults are recorded in **UTC+8**, a trap for any importer. `record.csv` would map to
+`truth.yaml`, but OpenRCA tasks are queries over a day of telemetry, not alert-driven
+incidents, so each pack would need an alert synthesized from the record, which is
+invented packaging and must be labeled as such.
+
+Until the data license is known, nothing derived from it goes in this repo.
+
+## Not done in this spike
+
+No importer code: that is IRB-505b. No data was copied into the repo.
