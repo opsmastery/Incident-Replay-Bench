@@ -88,7 +88,9 @@ def _by(result, label):
         ("up offset 5m", "'offset' is not supported"),
         ("up @ 100", "'@' modifiers"),
         ("rate(up[5m])[30m:1m]", "subqueries"),
-        ("up > 1", "comparison operator"),
+        ("up > on(job) up", "'on' modifiers are not supported"),
+        ("time(1)", "time\\(\\) takes 0 argument"),
+        ("vector()", "vector\\(\\) takes 1 argument"),
         ("up / on(job) other", "'on' modifiers"),
         ("up and other", "set operator"),
         ("predict_linear(up[5m], 60)", "function 'predict_linear' is not supported"),
@@ -345,3 +347,69 @@ def test_example_pack_results_are_deterministic():
     with _example(15) as a, _example(15) as b:
         start = a.clock.now - timedelta(hours=1)
         assert range_query(a, P99, start) == range_query(b, P99, start)
+
+
+# -- time(), vector() and comparisons ---------------------------------------------------
+
+
+def test_time_is_the_evaluation_time(synthetic):
+    r = instant_query(synthetic, "time()")
+    assert r["resultType"] == "scalar" and r["result"][1] == T0.timestamp()
+
+
+def test_time_in_a_range_query_follows_each_step(synthetic):
+    r = range_query(synthetic, "time()", T0 - timedelta(minutes=2), T0, timedelta(minutes=1))
+    values = [v for _, v in r["result"][0]["values"]]
+    assert values == [T0.timestamp() - 120, T0.timestamp() - 60, T0.timestamp()]
+
+
+def test_vector_turns_a_scalar_into_a_labelless_sample(synthetic):
+    r = instant_query(synthetic, "vector(time() - 60)")
+    assert r["resultType"] == "vector"
+    assert r["result"] == [{"metric": {}, "value": (T0, T0.timestamp() - 60)}]
+
+
+def test_vector_needs_a_scalar(synthetic):
+    with pytest.raises(PromQLError, match="needs a scalar"):
+        instant_query(synthetic, "vector(pool_wait)")
+
+
+def test_comparison_filters_and_keeps_labels(synthetic):
+    r = instant_query(synthetic, "pool_wait > 0.2")
+    assert [x["metric"] for x in r["result"]] == [
+        {"__name__": "pool_wait", "service": "checkout-api"}
+    ]
+    assert r["result"][0]["value"][1] == 0.4
+
+
+def test_comparison_with_scalar_on_the_left(synthetic):
+    r = instant_query(synthetic, "0.2 > pool_wait")
+    assert _by(r, "service") == {"search-api": 0.1}
+
+
+def test_bool_comparison_returns_one_or_zero(synthetic):
+    r = instant_query(synthetic, "pool_wait > bool 0.2")
+    assert _by(r, "service") == {"checkout-api": 1.0, "search-api": 0.0}
+    assert all("__name__" not in x["metric"] for x in r["result"])
+    assert instant_query(synthetic, "2 >= bool 2")["result"][1] == 1.0
+
+
+def test_vector_to_vector_comparison_matches_one_to_one(synthetic):
+    r = instant_query(synthetic, "pool_wait >= pool_wait * 2")
+    assert r["result"] == []
+    r = instant_query(synthetic, "pool_wait != bool pool_wait")
+    assert set(_by(r, "service").values()) == {0.0}
+
+
+def test_comparison_binds_looser_than_arithmetic(synthetic):
+    # staleness-alert shape: (time() - x) > 600, not time() - (x > 600)
+    ages = instant_query(synthetic, "time() - (pool_wait * 0 + time() - 900) > 600")
+    assert _by(ages, "service") == {"checkout-api": 900.0, "search-api": 900.0}
+    assert (
+        instant_query(synthetic, "time() - (pool_wait * 0 + time() - 900) > 1000")["result"] == []
+    )
+
+
+def test_scalar_comparison_needs_bool(synthetic):
+    with pytest.raises(PromQLError, match="must use bool"):
+        instant_query(synthetic, "time() > 1")

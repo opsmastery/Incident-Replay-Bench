@@ -14,6 +14,12 @@ PR: <link>
 
 ---
 
+## 2026-11-28 · Backlog · PromQL `time()`, `vector()` and comparisons
+Plan: the private lab pack's alert is a staleness rule (`time() - last_success > 600`) that agents could not evaluate. Add `time()` and `vector()`, and comparison operators with Prometheus semantics (filter, or 1/0 with `bool`; scalar-scalar needs `bool`; lowest precedence); tests; QUERY-LANGUAGES.md.
+Result: as planned. Vector-to-vector comparisons use the same one-to-one matching as arithmetic; `on`/`ignoring` stay unsupported.
+Left / follow-ups: none for this item. Set operators (`and`/`or`/`unless`) remain out of the subset.
+PR: feat/promql-time-vector
+
 ## 2026-11-28 · IRB-409a · `bench score`
 Plan: `scorecard.py` with `score_batch()` (every check per run, summaries via scoring.py, warnings for mixed harness cards and a changed pack) and `bench score <batch> [--pack] [--seed]` writing `checks.json`; tests over a real 3-run batch.
 Result: as planned. Facts only; the pack is found from the harness cards. Split out of IRB-409, which keeps the JSON schema, HTML report and points.
