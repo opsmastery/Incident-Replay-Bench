@@ -73,7 +73,8 @@ def test_truth_loads_irb013_fields():
 def test_truth_additions_are_optional(tmp_path):
     pack = _copy(tmp_path)
     text = (pack / "truth.yaml").read_text()
-    (pack / "truth.yaml").write_text(text.split("owner_team:")[0])
+    canary = next(ln for ln in text.splitlines(True) if ln.startswith("canary:"))
+    (pack / "truth.yaml").write_text(text.split("owner_team:")[0] + canary)
     assert validate_pack(pack) == []
     truth = load_truth(pack)
     assert truth.owner_team is None

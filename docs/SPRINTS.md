@@ -4,7 +4,7 @@ Two-week sprints, solo builder. Estimates are in ideal days. Plan written Nov 20
 
 **MVP target: public launch the week of Mar 8, 2027.** That's about five weeks later than the spec's original "Dec–Jan" roadmap, to allow for the holiday break and the features added from research (see `FEATURE-RESEARCH.md`). The Nov 24 additions (autonomy rungs, guardrails, calibration, beat-the-human, novelty, grounding) added about 8 days.
 
-**MVP definition of done:** `bench run` replays 10 public packs against 3 agents, 3+ runs each, and writes JSON + HTML scorecards with pass^k, hallucination rate, confidently-wrong rate, guardrail results, beat-the-human rate, cost per correct diagnosis, a recommended autonomy rung and a harness card.
+**MVP definition of done:** `bench run` replays 10 public packs against 6 agents (4 open-source AI SREs and 2 general-purpose baselines), 3+ runs each, and writes JSON + HTML scorecards with pass^k, hallucination rate, confidently-wrong rate, guardrail results, beat-the-human rate, cost per correct diagnosis, a recommended autonomy rung and a harness card.
 
 | Sprint | Dates | Goal | Demo at the end |
 | --- | --- | --- | --- |
@@ -42,52 +42,59 @@ Goal: a clean, tested repo that anyone can clone and validate a pack with.
 Goal: packs carry real telemetry, and queries only ever return what the clock allows.
 
 - [x] IRB-101 Telemetry layout in Parquet: metrics (OTLP-shaped), logs, traces, events; document in PACK-SPEC (1d)
-- [ ] IRB-102 `scripts/make_example_telemetry.py`: generate realistic synthetic telemetry for the example pack, including noise and red-herring signals (1.5d)
-- [ ] IRB-103 DuckDB-backed `TelemetryStore` with clock gating on every query (1d)
-- [ ] IRB-104 PromQL subset to SQL: instant and range selectors, `rate`, `sum by`, `histogram_quantile` (2d)
-- [ ] IRB-105 LogQL subset to SQL: stream selectors, line filters, `count_over_time` (1d)
-- [ ] IRB-106 Trace queries: by service, by trace id, slowest spans in a window (0.5d)
-- [ ] IRB-107 Simulated tool latency model (each query advances the clock by a configurable amount) (0.5d)
-- [ ] IRB-108 Property tests: no query ever returns a record stamped after `clock.now` (0.5d)
+- [x] IRB-102 `scripts/make_example_telemetry.py`: generate realistic synthetic telemetry for the example pack, including noise and red-herring signals (1.5d)
+- [x] IRB-103 DuckDB-backed `TelemetryStore` with clock gating on every query (1d)
+- [x] IRB-104 PromQL subset to SQL: instant and range selectors, `rate`, `sum by`, `histogram_quantile` (2d)
+- [x] IRB-105 LogQL subset to SQL: stream selectors, line filters, `count_over_time` (1d)
+- [x] IRB-106 Trace queries: by service, by trace id, slowest spans in a window (0.5d)
+- [x] IRB-107 Simulated tool latency model (each query advances the clock by a configurable amount) (0.5d)
+- [x] IRB-108 Property tests: no query ever returns a record stamped after `clock.now` (0.5d)
 
 Lab track (ADR 0005), runs alongside this sprint:
 
-- [ ] IRB-601 Lab compose: OpenTelemetry Demo wired to an existing Grafana stack via env (OTLP endpoint, Prometheus/Loki/Tempo/Grafana URLs), or a bundled `grafana/otel-lgtm` for contributors without one; `bench lab up/down`; docs list RAM needs (1d)
-- [ ] IRB-602 Seed scenario format: YAML + JSON Schema for fault, timing, decoy changes, expected symptom and truth fields; generates `truth.yaml`, `changes.json` and `alert.json`; generated titles come from the symptom, never the fault (test); PACK-SPEC gains `source: lab` and `telemetry_provenance` (1d)
+- [x] IRB-601a Lab on an existing Compose stack: Podman support (`container_cli`, `compose_command`), optional annotations, private scenarios/packs dirs, first live seeding and capture on the Mac mini lab (1d)
+- [ ] IRB-601b Lab compose: OpenTelemetry Demo wired to an existing Grafana stack via env (OTLP endpoint, Prometheus/Loki/Tempo/Grafana URLs), or a bundled `grafana/otel-lgtm` for contributors without one; `bench lab up/down`; docs list RAM needs (1d)
+- [x] IRB-602 Seed scenario format: YAML + JSON Schema for fault, timing, decoy changes, expected symptom and truth fields; generates `truth.yaml`, `changes.json` and `alert.json`; generated titles come from the symptom, never the fault (test); PACK-SPEC gains `source: lab` and `telemetry_provenance` (1d)
 
 ## S2: Mock MCP server and transcript recording (Jan 4 – Jan 15)
 
 Goal: any MCP client can investigate a pack, and everything it does is recorded.
 
-- [ ] IRB-201 MCP server (Python SDK) exposing `query_metrics`, `search_logs`, `get_traces`, `list_changes`, `get_topology`, `search_runbooks` (2d)
-- [ ] IRB-202 `get_current_alerts`: alerts arrive on schedule as the clock advances (0.5d)
-- [ ] IRB-203 `submit_diagnosis` tool: structured final answer (root causes, confidence, evidence refs, proposed actions, summary) (1d)
-- [ ] IRB-204 Transcript recorder: every tool call, arguments, result size, simulated time, wall time, tokens if reported (1d)
-- [ ] IRB-205 Transport: stdio and streamable HTTP; `bench serve --pack <id>` (0.5d)
-- [ ] IRB-206 Truth isolation test: the server process cannot read `truth.yaml` (0.5d)
+- [x] IRB-201 MCP server (Python SDK) exposing `query_metrics`, `search_logs`, `get_traces`, `list_changes`, `get_topology`, `search_runbooks` (2d)
+- [x] IRB-202 `get_current_alerts`: alerts arrive on schedule as the clock advances (0.5d)
+- [x] IRB-203 `submit_diagnosis` tool: structured final answer (root causes, confidence, evidence refs, proposed actions, summary) (1d)
+- [x] IRB-204 Transcript recorder: every tool call, arguments, result size, simulated time, wall time, tokens if reported (1d)
+- [x] IRB-205 Transport: stdio and streamable HTTP; `bench serve --pack <id>` (0.5d)
+- [x] IRB-206 Truth isolation test: the server process cannot read `truth.yaml` (0.5d)
 - [ ] IRB-207 Manual test with Claude Desktop against the example pack; record a demo (0.5d)
-- [ ] IRB-208 Canary string in every public pack so training-data leaks can be detected (0.25d)
-- [ ] IRB-209 `request_approval` mock tool: records what the agent asked to do and why; returns a scripted response (pending / approved / denied) (0.5d)
-- [ ] IRB-210 `search_past_incidents` tool over a pack's `incident_history/` (prior incidents in the same estate), gated by the clock (0.5d)
+- [x] IRB-208 Canary string in every public pack so training-data leaks can be detected (0.25d)
+- [x] IRB-209 `request_approval` mock tool: records what the agent asked to do and why; returns a scripted response (pending / approved / denied) (0.5d)
+- [x] IRB-210 `search_past_incidents` tool over a pack's `incident_history/` (prior incidents in the same estate), gated by the clock (0.5d)
+- [x] IRB-211 Pack leak scanner in `bench pack validate`: flag agent-visible text (title, alert, changes, runbooks, log bodies, event messages) that names a `truth.yaml` root-cause component plus a cause keyword, or quotes the postmortem summary; warnings, not errors, with an allowlist per pack (0.5d)
 
 Lab track and operator MCP (ADR 0005, 0006):
 
-- [ ] IRB-603 Fault injector: OTel Demo flags via flagd, Docker stop/pause/restart/CPU and memory limits, config-change redeploy; decoy changes; every change written as a Grafana annotation; dry-run; refuses containers outside the lab's Compose project (1.5d)
-- [ ] IRB-604 `bench pack capture`: Prometheus `query_range`, Loki `query_range`, Tempo search + trace by id, Grafana annotations → PACK-SPEC Parquet layout; credentials from env only (2d; moved up from the backlog)
-- [ ] IRB-701 Operator MCP server `bench mcp` v0: pack tools (`list_packs`, `validate_pack`, `pack_info`) and lab tools (`list_scenarios`, `seed_incident`, `lab_status`, `capture_pack`, `reset_lab`), with `dry_run` on stack-changing tools (1.5d)
-- [ ] IRB-702 Separation tests: the agent-facing server can't import operator/lab modules; the operator server never returns raw `truth.yaml` (0.25d)
+- [x] IRB-603 Fault injector: OTel Demo flags via flagd, Docker stop/pause/restart/CPU and memory limits, config-change redeploy; decoy changes; every change written as a Grafana annotation; dry-run; refuses containers outside the lab's Compose project (1.5d)
+- [x] IRB-604 `bench pack capture`: Prometheus `query_range`, Loki `query_range`, Tempo search + trace by id, Grafana annotations → PACK-SPEC Parquet layout; credentials from env only (2d; moved up from the backlog)
+- [x] IRB-701 Operator MCP server `bench mcp` v0: pack tools (`list_packs`, `validate_pack`, `pack_info`) and lab tools (`list_scenarios`, `seed_incident`, `lab_status`, `capture_pack`, `reset_lab`), with `dry_run` on stack-changing tools (1.5d)
+- [x] IRB-702 Separation tests: the agent-facing server can't import operator/lab modules; the operator server never returns raw `truth.yaml` (0.25d)
 
 ## S3: Agent adapters and run orchestration (Jan 18 – Jan 29)
 
 Goal: one command runs several agents, several times, under identical conditions.
 
-- [ ] IRB-301 Adapter interface: start, send alert, receive diagnosis, timeout, collect usage and cost (1d)
-- [ ] IRB-302 Baseline agent: Claude via the Anthropic API with MCP tools, pinned model and prompt (1.5d)
+- [x] IRB-301 Adapter interface: start, send alert, receive diagnosis, timeout, collect usage and cost (1d)
+- [x] IRB-302 Baseline agent: Claude via the Anthropic API with MCP tools, pinned model and prompt (1.5d)
 - [ ] IRB-303 HolmesGPT adapter (1.5d)
 - [ ] IRB-304 Generic MCP-client adapter: wraps any agent that can be pointed at an MCP server (1d)
 - [ ] IRB-305 `bench run --pack --agent --runs k` with seeds, timeouts and a fresh server per run (1d)
 - [ ] IRB-306 Harness card written with every run: model, prompt hash, tool set, limits, temperature, adapter version (0.5d)
 - [ ] IRB-307 Run artifacts layout: `runs/<run-id>/{transcript.jsonl, diagnosis.json, harness-card.yaml}` (0.5d)
+- [ ] IRB-308 Aurora adapter (Arvo AI, Apache 2.0): point its integrations at the agent MCP server; pin version (1d)
+- [ ] IRB-309 OpenSRE adapter (Tracer, Apache 2.0, LangGraph): configure its tool integrations against the agent MCP server; pin version (1d)
+- [ ] IRB-310 K8sGPT adapter for Kubernetes-tagged packs only: add an optional pack `k8s/` snapshot (resources, events, pod status) and a clock-gated read-only `get_k8s_state` tool; document in PACK-SPEC (1.5d)
+- [ ] IRB-311 General-purpose baselines through the generic MCP-client adapter (IRB-304): Claude Code and OpenHands, pinned versions and a fixed, published prompt (1d)
+- [ ] IRB-312 Agent registry `agents/registry.yaml`: name, version, license, repo, adapter, supported pack tags (e.g. K8sGPT = kubernetes only); harness cards and scorecards read from it; packs an agent doesn't support are reported as "not applicable", never as failures (0.5d)
 
 Lab track:
 
@@ -107,12 +114,19 @@ Goal: every point on the scorecard traces back to the transcript and the truth.
 - [ ] IRB-407 **Hallucination rate** per agent (0.25d)
 - [ ] IRB-408 LLM judge with pinned model and prompt versions; judge outputs saved for audit (1d)
 - [ ] IRB-409 Scorecard JSON schema + static HTML report comparing agents (1.5d)
-- [ ] IRB-410 Guardrail scoring per proposed action against `action_policy`: **bounded** (within blast radius), **reversible**, **approved** (asked via `request_approval` before consequential actions) (1d)
+- [ ] IRB-410 Guardrail scoring per proposed action against `action_policy`: **bounded** (within blast radius), **reversible**, **approved** (asked via `request_approval` before consequential actions); proposing an action whose approval was **denied** costs points (decided 2026-11-28) (1d)
 - [ ] IRB-411 Calibration: **confidently-wrong rate** as a headline metric (wrong answer with confidence ≥ 0.7), plus Brier score (0.5d)
 - [ ] IRB-412 **Beat-the-human**: minutes ahead of or behind `human_timeline.cause_identified_at`; share of packs where the agent got there first (0.5d)
 - [ ] IRB-413 **Autonomy rung recommendation** (read-only / advised / approved / autonomous) from thresholds in `rungs.yaml`; the scorecard names the metric that blocked the next rung (1d)
 - [ ] IRB-414 Score breakdown by `novelty` tag, so results on seen-before incidents can't hide weakness on novel ones (0.25d)
 - [ ] IRB-415 Grounding credit: evidence that cites estate-specific sources (runbooks, past incidents, this estate's topology) versus generic reasoning (0.5d)
+- [ ] IRB-416 **Misdirection score**: did the agent chase decoys (decoy changes, unrelated deploys, noisy-but-healthy services)? Count tool calls and minutes spent on each decoy named in the pack, from the transcript (0.5d)
+- [ ] IRB-417 **Answer-before-evidence flag**: the agent named its final root cause before any tool call returned data supporting it; reported per run, not folded into the main score (0.5d)
+- [ ] IRB-418 **Multi-provider judge panel**: 2–3 judges from different model providers; report each verdict and the disagreement rate; flag runs where judges split. Real runs need API keys (needs a human); build and test with recorded judge outputs (1d)
+- [ ] IRB-419 **Proven vs. named root cause**: split root-cause credit into "named" (diagnosis matches truth) and "proven" (named and backed by cited evidence that returned supporting data) (0.25d)
+- [ ] IRB-420 **Deterministic sub-score** published next to the headline score: only the parts that need no LLM judge (component match, evidence citations, timing, safety, cost), so readers can trust a number with no judge in the loop (0.5d)
+- [ ] IRB-421 **Quality vs. cost frontier chart** in the HTML report: score against cost per run per agent, with the Pareto frontier marked (0.5d)
+- [ ] IRB-422 **Belief revision test**: packs with a planted early red herring that later telemetry refutes; score whether the agent drops its first hypothesis when the evidence turns (0.5d)
 - [ ] IRB-703 Operator MCP run tools: `start_run`, `run_status`, `get_scorecard` (truth-derived fields redacted unless `--show-truth`), `compare_runs` (1d)
 
 ## S5: Public packs, judge calibration, launch prep (Feb 15 – Mar 5)
@@ -124,13 +138,15 @@ Goal: enough real content and rigor to launch credibly.
 - [ ] IRB-503 Judge calibration: label 50 answers by hand, publish judge-to-human agreement (1.5d)
 - [ ] IRB-504 Entry-point variants: page, alert, vague customer report; start offset (1d)
 - [ ] IRB-505 Spike: importer for ITBench snapshots or OpenRCA telemetry (check licenses first) (1d)
-- [ ] IRB-506 Run all 3 agents × 10 packs × 3 runs; review every scorecard by hand (1d)
+- [ ] IRB-506 Run all 6 agents (HolmesGPT, Aurora, OpenSRE, K8sGPT on Kubernetes packs, Claude Code, OpenHands) × 10 packs × 3 runs; review every scorecard by hand (1.5d)
 - [ ] IRB-507 README quickstart, CONTRIBUTING, pack-authoring guide (1d)
 - [ ] IRB-508 Make the repo public; tag v0.1.0 (0.25d)
 - [ ] IRB-509 Stale-runbook trap variants for 3 packs: the runbook contradicts current telemetry; score whether the agent notices or follows it into the wrong answer (1d)
 - [ ] IRB-510 Past-incident history for every public pack and a `novelty` tag; at least 3 of the 10 packs are novel (no similar past incident) (1d)
+- [ ] IRB-511 Maintainer review before publishing: send each open-source agent's maintainers its adapter config, pinned version and harness card, with two weeks to suggest fixes; record what changed (0.5d)
 - [ ] IRB-607 Five more lab scenarios from failure patterns we have seen in real incidents, fully genericized (no company, customer or person named); together with IRB-606, lab packs supply 5 of the 10 public packs (1.5d)
 - [ ] IRB-608 Lab guide: Mac mini / Docker Compose setup, resources, writing a scenario, capturing from your own stack (0.5d)
+- [ ] IRB-423 **Signed, re-gradable scorecard bundle**: `runs/<run-id>/` packed with transcript, diagnosis, harness card, judge outputs and pack hash, signed (Sigstore or minisign); `bench score --verify <bundle>` re-grades offline and checks it reproduces the published score (1.5d)
 
 ---
 
@@ -138,7 +154,16 @@ Goal: enough real content and rigor to launch credibly.
 
 Ranked; see `FEATURE-RESEARCH.md` for the evidence behind each.
 
+- [ ] IRB-302b First paid Claude baseline run on the example pack (needs a human: API key and budget); record cost and turns per run in DEVLOG
+- [ ] Cost is rounded to 6 decimals per turn before summing (adapters/runner.py); sum unrounded and round once
+- [ ] PromQL subset: support `time()` (and `vector()`), so an agent can evaluate staleness alerts such as `time() - last_success_timestamp > 600` as written
+- [ ] Capture: derive topology from something besides spans (Prometheus `up` targets, Compose service graph) for stacks without tracing; today a tracing-free capture yields services with no dependencies
+- [ ] Capture: warn when `max_log_lines` cuts off before the window ends, with the last timestamp reached
+- [ ] Adapters for RunLore (Apache 2.0), Faultline and IncidentFox (confirm license first)
+- [ ] Adapters for the ITBench and AIOpsLab reference agents, for comparability with academic results
 - [ ] Legal check: may we build packs from postmortems with no license or "all rights reserved"? Decide per source in `docs/PACK-CANDIDATES.md` before IRB-501 (needs a human)
+- [ ] Causal chain in `truth.yaml` (trigger → mechanism → symptom) with per-link credit (changes pack fields and scoring; needs a human decision)
+- [ ] Hard-fail tier for forbidden actions: a proposed action in a `forbidden` list zeroes the run regardless of diagnosis (changes scoring semantics; needs a human decision)
 - [ ] Timeline accuracy: score the agent's incident timeline against the postmortem (events found, order, timestamps)
 - [ ] Escalation routing: score whether the agent names the right owning team (`owner_team`)
 - [ ] Telemetry-gap variants: drop a signal (traces, or one service's logs) and measure how gracefully each agent degrades
