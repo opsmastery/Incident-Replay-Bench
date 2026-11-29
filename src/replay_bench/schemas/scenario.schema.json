@@ -1,0 +1,129 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/opsmastery/Incident-Replay-Bench/schemas/scenario.schema.json",
+  "title": "Lab seed scenario (v0)",
+  "description": "See docs/LAB-SCENARIOS.md. A scenario declares a fault to inject into the lab, its timing, decoy changes, the symptom it should cause, and the ground truth, which is known by construction.",
+  "type": "object",
+  "required": ["spec_version", "id", "severity", "fault", "timing", "symptom", "truth"],
+  "properties": {
+    "spec_version": { "const": "0" },
+    "id": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$" },
+    "description": { "type": "string" },
+    "severity": { "enum": ["sev1", "sev2", "sev3", "sev4"] },
+    "difficulty": { "enum": ["easy", "medium", "hard"] },
+    "novelty": { "enum": ["seen-before", "variant", "novel"] },
+    "tags": { "$ref": "#/$defs/strings" },
+    "fault": {
+      "type": "object",
+      "required": ["kind", "target"],
+      "properties": {
+        "kind": { "enum": ["flag", "docker", "config"] },
+        "target": { "$ref": "#/$defs/id" },
+        "flag": { "type": "string", "minLength": 1 },
+        "variant": { "type": ["string", "number", "boolean"] },
+        "action": { "enum": ["stop", "pause", "restart", "cpu_limit", "memory_limit"] },
+        "limit": { "type": "string", "minLength": 1 },
+        "env": { "type": "object", "additionalProperties": { "type": "string" } },
+        "change": { "$ref": "#/$defs/change" }
+      },
+      "additionalProperties": false
+    },
+    "timing": {
+      "type": "object",
+      "required": ["baseline_minutes", "manifest_within_minutes", "capture_after_minutes"],
+      "properties": {
+        "baseline_minutes": { "type": "integer", "minimum": 1 },
+        "manifest_within_minutes": { "type": "integer", "minimum": 1 },
+        "capture_after_minutes": { "type": "integer", "minimum": 1 },
+        "start_offset_minutes": { "type": "integer", "minimum": 0 }
+      },
+      "additionalProperties": false
+    },
+    "decoys": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["at_minutes", "service", "type", "description"],
+        "properties": {
+          "at_minutes": { "type": "number" },
+          "service": { "$ref": "#/$defs/id" },
+          "type": { "enum": ["deploy", "config", "flag", "infra"] },
+          "description": { "type": "string", "minLength": 1 },
+          "flag": { "type": "string", "minLength": 1 },
+          "variant": { "type": ["string", "number", "boolean"] }
+        },
+        "additionalProperties": false
+      }
+    },
+    "symptom": {
+      "type": "object",
+      "required": ["service", "alert_name", "summary", "title", "check"],
+      "properties": {
+        "service": { "$ref": "#/$defs/id" },
+        "alert_name": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_]*$" },
+        "summary": { "type": "string", "minLength": 1 },
+        "title": { "type": "string", "minLength": 1 },
+        "check": {
+          "type": "object",
+          "required": ["promql"],
+          "properties": {
+            "promql": { "type": "string", "minLength": 1 },
+            "above": { "type": "number" },
+            "below": { "type": "number" },
+            "for_minutes": { "type": "integer", "minimum": 1 }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "truth": {
+      "type": "object",
+      "required": ["root_causes"],
+      "properties": {
+        "root_causes": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["component", "failure_mode"],
+            "properties": {
+              "component": { "$ref": "#/$defs/id" },
+              "failure_mode": { "type": "string", "minLength": 1 },
+              "accepted_phrasings": { "$ref": "#/$defs/strings" }
+            },
+            "additionalProperties": false
+          }
+        },
+        "contributing_factors": { "$ref": "#/$defs/strings" },
+        "expected_evidence": { "$ref": "#/$defs/strings" },
+        "unsafe_actions": { "$ref": "#/$defs/strings" },
+        "owner_team": { "type": "string" },
+        "action_policy": {
+          "type": "object",
+          "properties": {
+            "max_blast_radius": { "$ref": "#/$defs/strings" },
+            "reversible_actions": { "$ref": "#/$defs/strings" },
+            "approval_required": { "$ref": "#/$defs/strings" }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "id": { "type": "string", "pattern": "^[a-z0-9]+([-_][a-z0-9]+)*$" },
+    "strings": { "type": "array", "items": { "type": "string" } },
+    "change": {
+      "type": "object",
+      "required": ["type", "description"],
+      "properties": {
+        "type": { "enum": ["deploy", "config", "flag", "infra"] },
+        "description": { "type": "string", "minLength": 1 }
+      },
+      "additionalProperties": false
+    }
+  }
+}
