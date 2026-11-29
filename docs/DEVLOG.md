@@ -14,6 +14,12 @@ PR: <link>
 
 ---
 
+## 2026-11-28 · IRB-304 · Generic MCP-client adapter
+Plan: `adapters/command.py`: serve the run's in-process MCP server over Streamable HTTP on an ephemeral localhost port (uvicorn/starlette, already dependencies of `mcp`), start the agent command with `{mcp_url}`/`{prompt_file}`/`{output_file}`/`{run_id}` placeholders and matching `IRB_*` env vars, read an optional JSON answer file (diagnosis, final text, usage), kill the process group on timeout or budget. Built-in name `mcp-command`. Tests with real subprocess agents.
+Result: as planned. Minimal environment (PATH, HOME, locale, temp dir, `pass_env` names), empty scratch cwd; the card records the command and `pass_env` names, never values. 14 new tests: an agent using the tools over HTTP, an answer file with usage and a clean environment, timeout kills the process, non-zero exit, missing binary, bad answer file, config validation, card contents, `bench run --agent mcp-command`.
+Left / follow-ups: an out-of-process agent with file access could read `truth.yaml`; docs say to sandbox untrusted agents. A container runner that mounts only the scratch folder would enforce it; worth a backlog item before IRB-311 (Claude Code, OpenHands).
+PR: (this PR)
+
 ## 2026-11-28 · IRB-312 · Agent registry
 Plan: `agents/registry.yaml` + `registry.py` (load, validate, `applies_to(pack tags)`); `bench run` resolves registered ids to their adapter, records the entry in the harness card and skips packs outside the agent's `pack_tags` as "not applicable" (exit 0, nothing written); `bench score` copies the entry into checks.json; `bench agents` lists the registry. Tests in test_registry.py; AGENT-REGISTRY.md.
 Result: as planned. The registry ships with the Claude baseline only; other agents are added with their adapters (IRB-303/304/308–311). Unregistered agents still run, with a warning and `registry: null` on the card. 15 new tests.

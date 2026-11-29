@@ -1,6 +1,6 @@
 # Agent adapters
 
-An **adapter** connects one agent under test to the harness. The interface lives in `src/replay_bench/adapters/` (API version `0`). `bench run` (IRB-305) builds a fresh incident world, MCP server and transcript per run and drives the adapter through `run_adapter()`. Concrete adapters arrive with IRB-302 (baseline Claude agent), IRB-303 (HolmesGPT) and IRB-304 (generic MCP client).
+An **adapter** connects one agent under test to the harness. The interface lives in `src/replay_bench/adapters/` (API version `0`). `bench run` (IRB-305) builds a fresh incident world, MCP server and transcript per run and drives the adapter through `run_adapter()`. Concrete adapters: the Claude baseline (IRB-302) and the generic MCP-client adapter (IRB-304) below; HolmesGPT (IRB-303) and others follow.
 
 ## The interface
 
@@ -101,3 +101,41 @@ How a turn's stop reason is handled:
 Fallbacks: when the pinned model declines and a fallback model serves a turn, that turn's usage is priced at the fallback model's rates and listed in `meta.fallback_turns`. A scorecard should show runs that were not all the pinned model; set `fallbacks: null` to measure the pinned model alone. After a mid-output fallback, thinking and `tool_use` blocks before the `fallback` block are not echoed or run.
 
 Tests use a fake client (`tests/test_adapter_claude.py`); nothing calls the API in CI. A real run costs money and needs a key, so it is started by a human.
+
+## Any MCP-capable agent (`adapters/command.py`, `--agent mcp-command`)
+
+For agents that run as their own program and can be pointed at an MCP server (IRB-304).
+For each run the adapter serves that run's MCP server over Streamable HTTP on an
+ephemeral `127.0.0.1` port and starts the agent command:
+
+```yaml
+agent:
+  command: [my-agent, --mcp-url, "{mcp_url}", --prompt-file, "{prompt_file}"]
+  pass_env: [MY_AGENT_API_KEY]      # names copied from the harness environment
+  name: my-agent                    # recorded on the harness card
+  version: "2.4.1"
+  describe: {model: some-model}     # extra facts for the card
+  stop_grace_seconds: 5
+```
+
+| Placeholder | Environment | Value |
+| --- | --- | --- |
+| `{mcp_url}` | `IRB_MCP_URL` | the run's MCP endpoint |
+| `{prompt_file}` | `IRB_PROMPT_FILE` | the page, as Markdown (`AgentTask.message()`) |
+| `{output_file}` | `IRB_OUTPUT_FILE` | where the agent may write its answer |
+| `{run_id}` | `IRB_RUN_ID` | the run id |
+
+A literal brace in an argument must be doubled (`{{`), so pass JSON through a file.
+
+The agent answers by calling `submit_diagnosis`, or by writing a JSON object to the output
+file: `{"diagnosis": {...}, "final_text": "...", "usage": [{"model": ..., "input_tokens": ...}]}`
+(all keys optional). Usage there is priced like any adapter's. Exit code 0 is `finished`;
+anything else is an `agent_error` with the end of stderr. On timeout or budget the process
+group gets SIGTERM, then SIGKILL after `stop_grace_seconds`. The harness card records the
+command (placeholders unexpanded) and its hash and the `pass_env` names, never values.
+
+**Isolation.** The agent starts in an empty scratch folder with a minimal environment
+(`PATH`, `HOME`, locale, temp dir and the `pass_env` names), so harness credentials don't
+reach it. It is still an ordinary process on the same machine: an agent with file-system
+tools could open `packs/<id>/truth.yaml`. Run agents you don't control in a container or
+sandbox that cannot see the pack folders (invariant 1).
