@@ -179,4 +179,4 @@ Ranked; see `FEATURE-RESEARCH.md` for the evidence behind each.
 - [ ] Hybrid and legacy packs (PATROL, SCOM, SNMP) to tie in with Legacy Bridge
 - [ ] Hosted runner and vendor CI integration
 - [ ] Container image and air-gapped bundle
-- [ ] Operator MCP `seed_incident` on the IRB-605 `Seeder`, as a background job like `start_run` (status, discard reason, pack)
+- [x] Operator MCP `seed_incident` on the IRB-605 `Seeder`, as a background job like `start_run` (status, discard reason, pack)

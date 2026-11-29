@@ -14,6 +14,12 @@ PR: <link>
 
 ---
 
+## 2026-11-28 · Backlog · Operator `seed_incident` on the Seeder
+Plan: replace the v0 back-to-back `seed_incident` with the IRB-605 `Seeder` in a background thread (like `start_run`): dry run returns the timeline and planned actions; a real run needs `pack_id` and `--capture-config`, returns a `seed-N` job; `run_status` reports stage, fault/alert times, checks, capture counts, validation and the discard or failure reason. One seeding at a time.
+Result: as planned. `OperatorTools` gains `sleep` and `symptom_query` (tests); validation problems are redacted as in `validate_pack`. Tests: background seeding end to end (pack valid, flag undone, record listed, nothing left to reset), discarded seeding, failure stage, bad requests, capture config and existing pack, one at a time; the separation test still covers every tool.
+Left / follow-ups: none.
+PR: (this PR)
+
 ## 2026-11-28 · IRB-605 · `bench lab seed`
 Plan: `lab/seed.py`: a `Seeder` that runs reset check (symptom must not hold), baseline wait with earlier decoys on time, fault injection, a manifestation loop polling `symptom.check` until it holds for `for_minutes` (discard and undo past `manifest_within_minutes`), settle for `capture_after_minutes`, render + capture into a new pack, validate, undo. Clock and sleep injectable; the PromQL check goes through the capture config's Prometheus. CLI `bench lab seed` plans by default.
 Result: as planned. Checks are recorded in the run record next to the actions (`FaultInjector.note`). `--keep` leaves the fault in. 18 new tests with a fake clock that moves only when the seeder sleeps (end to end with a real validate, symptom already present, no manifestation, a flapping symptom resetting the hold, keep, invalid pack, existing output, query failure, check semantics, Prometheus vector/scalar parsing, plan, CLI).

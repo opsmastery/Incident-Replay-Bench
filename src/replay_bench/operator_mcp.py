@@ -22,7 +22,8 @@ The agent-facing server is `bench serve`.
 Tools: list_packs, validate_pack and pack_info work with incident packs. list_scenarios,
 seed_incident, lab_status, capture_pack and reset_lab drive the incident lab.
 start_run, run_status, get_scorecard and compare_runs replay packs against agents and
-score the batches. seed_incident, reset_lab and start_run default to dry_run=true: they
+score the batches. run_status follows start_run batches and seed_incident seedings,
+which run in the background. seed_incident, reset_lab and start_run default to dry_run=true: they
 report what they would do and change nothing until called with dry_run=false (start_run
 with a paid agent spends money on every run). Raw truth.yaml is never returned; score
 fields that quote truth text are hidden unless the server runs with --show-truth.
@@ -59,15 +60,26 @@ def build_operator_server(tools: OperatorTools) -> MCPServer:
         return call(tools.list_scenarios)
 
     def seed_incident(
-        scenario_id: str, dry_run: bool = True, include_decoys: bool = True
+        scenario_id: str,
+        dry_run: bool = True,
+        include_decoys: bool = True,
+        pack_id: str | None = None,
+        poll_seconds: float = 30,
+        keep: bool = False,
     ) -> dict[str, Any]:
-        """Seed a scenario into the lab: earlier decoys, the fault, later decoys. Default
-        dry_run=true only plans. Returns every action and the run record name."""
+        """Seed one incident into the lab and capture it as the new pack pack_id: reset
+        check, baseline with decoys on time, the fault, the symptom check (discarded and
+        undone if no alert in time), settle, capture, validate, undo. Default dry_run=true
+        only plans (timeline and actions). Otherwise it runs in the background for an hour
+        or more: poll run_status with the returned job id."""
         return call(
             tools.seed_incident,
             scenario_id=scenario_id,
             dry_run=dry_run,
             include_decoys=include_decoys,
+            pack_id=pack_id,
+            poll_seconds=poll_seconds,
+            keep=keep,
         )
 
     def lab_status() -> dict[str, Any]:
@@ -103,7 +115,8 @@ def build_operator_server(tools: OperatorTools) -> MCPServer:
         )
 
     def run_status(job_id: str | None = None) -> dict[str, Any]:
-        """Progress of one start_run job, or of all jobs since the server started."""
+        """Progress of one job (a start_run batch or a seed_incident seeding), or of all
+        jobs since the server started."""
         return call(tools.run_status, job_id=job_id)
 
     def get_scorecard(batch: str) -> dict[str, Any]:

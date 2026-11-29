@@ -42,21 +42,29 @@ Credentials (`GRAFANA_TOKEN`, `PROMETHEUS_TOKEN`, ...) come from the environment
 | `validate_pack(pack_id)` | no | problems and leak-scanner findings (location, rule, agent-visible text) |
 | `pack_info(pack_id)` | no | manifest (no canary or allowlist), services, telemetry files, runbooks, past-incident count |
 | `list_scenarios` | no | id, severity, symptom, decoy count; the fault is hidden |
-| `seed_incident(scenario_id, dry_run=true, include_decoys=true)` | **yes** unless `dry_run` | every action, the fault time and the run record name |
+| `seed_incident(scenario_id, dry_run=true, include_decoys=true, pack_id=null, poll_seconds=30, keep=false)` | **yes** unless `dry_run` (writes the new pack `pack_id`) | dry run: the timeline and every planned action; otherwise a seeding job id and its run record name |
 | `lab_status` | no | containers of the configured Compose project, flag defaults, run records |
 | `capture_pack(scenario_id, fault_at, alert_at, pack_id)` | no (writes a new pack folder) | counts, files written, validation result |
 | `reset_lab(record, dry_run=true)` | **yes** unless `dry_run` | the undo actions, newest first |
 | `start_run(pack_id, agent, runs=1, seed=null, dry_run=true)` | no, but **spends money** with a paid agent unless `dry_run` | the plan (seeds, registered?), or a job id; `not_applicable` when the registry says the agent doesn't cover the pack |
-| `run_status(job_id=null)` | no | one job or all: state (`running`, `done`, `failed`), runs done, runs with a diagnosis, batch folder, error |
+| `run_status(job_id=null)` | no | one job or all. A `start_run` job: state (`running`, `done`, `failed`), runs done, runs with a diagnosis, batch folder, error. A seeding (`seed-N`): state (`running`, `done`, `discarded`, `failed`), stage, fault and alert times, symptom checks so far, capture counts and warnings, validation problems, error |
 | `get_scorecard(batch)` | no (writes `checks.json`) | `bench score` for the batch: every deterministic check, per run and summarised |
 | `compare_runs(batches)` | no (writes `checks.json`) | one row per batch: reliability, pass^k, minutes to hypothesis, confidently-wrong rate, first before the humans, cost per correct, unsafe proposals, herring chasing, answers before evidence; correct rates per agent and pack novelty (`by_novelty`); `same_pack` |
 
-`seed_incident` v0 applies the scenario's earlier decoys, the fault, then the later decoys back to back. The baseline wait, decoy timing and manifestation check arrive with IRB-605. A typical loop:
+`seed_incident` runs the same seeding as `bench lab seed` (docs/LAB-SCENARIOS.md): reset
+check, baseline with decoys on time, the fault, the symptom check (no alert in time: the
+seeding is **discarded** and undone, no pack written), settle, capture into `pack_id`,
+validate, then undo everything unless `keep=true`. It needs `--lab-config` and
+`--capture-config`, takes an hour or more, and runs in a background thread; one seeding at
+a time. A typical loop:
 
-1. `seed_incident(id)` to see the plan, then `seed_incident(id, dry_run=false)`.
-2. Wait for the alert; note its time.
-3. `capture_pack(id, fault_at, alert_at, "lab-<id>-1")`.
-4. `reset_lab(record, dry_run=false)`.
+1. `seed_incident(id)` to see the timeline and actions.
+2. `seed_incident(id, dry_run=false, pack_id="lab-<id>-1")`.
+3. `run_status("seed-1")` until it is `done` (or `discarded` / `failed`, with the reason).
+4. `validate_pack("lab-<id>-1")`, then review the pack.
+
+If the server stops mid-seeding, `reset_lab(record, dry_run=false)` undoes what the seeding
+did. `capture_pack` is still there for a seeding done by hand.
 
 `start_run` runs the batch in a background thread of the server, exactly as `bench run`
 would (same layout under `--bench-runs-dir`); jobs are listed by `run_status` until the
