@@ -45,6 +45,7 @@ src/replay_bench/
   scenario.py     lab seed scenarios: validate, render truth/changes/alert/manifest
   lab/            operator-side lab tooling (never imported by bench serve): config, injector, capture
   adapters/       agent adapter interface, run_adapter() (timeout, budgets, usage, cost), claude.py baseline
+  runs.py         `bench run`: k runs per pack and agent, a fresh world each, runs/<batch>/run-NN/
   operator.py     operator tools (packs, lab) in plain Python; truth-derived output redacted by default
   operator_mcp.py `bench mcp`: operator MCP server; never connect an agent under test to it
   clock.py     SimulatedClock: hides anything stamped after clock.now

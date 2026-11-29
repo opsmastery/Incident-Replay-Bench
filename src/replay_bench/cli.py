@@ -306,8 +306,52 @@ def _cmd_mcp(args: argparse.Namespace) -> int:
 
 
 def _cmd_run(args: argparse.Namespace) -> int:
-    print("bench run is not implemented yet (Sprint 3). See docs/SPRINTS.md.")
-    return 2
+    try:
+        from .runs import RunError, RunSettings, run_batch
+    except ImportError as e:
+        print(
+            f"FAIL  bench run needs the mcp and telemetry extras ({e.name} missing): "
+            'pip install "incident-replay-bench[mcp,telemetry]"'
+        )
+        return 2
+    try:
+        config = _read_config(args.config)
+        settings = RunSettings.from_config(
+            config,
+            no_latency=args.no_latency,
+            start_offset_minutes=args.start_offset,
+            seed=args.seed,
+        )
+        pack_path = resolve_pack(args.pack)
+
+        def report(rec) -> None:
+            o = rec.outcome
+            cost = "?" if o.cost_usd is None else f"${o.cost_usd:.4f}"
+            print(
+                f"run {rec.run:02d}  seed {rec.seed}  {o.reason:<20} tool calls {o.tool_calls:<4}"
+                f" simulated {o.sim_seconds / 60:.1f} min  cost {cost}"
+            )
+
+        folder, records = run_batch(
+            pack_path, args.agent, args.runs, settings, args.out, on_run=report
+        )
+    except (RunError, PackError, ValueError, OSError) as e:
+        print(f"FAIL  {e}")
+        return 1
+    done = sum(1 for r in records if r.outcome.reason == "diagnosis_submitted")
+    print(f"OK    {done}/{len(records)} runs ended with a diagnosis; results in {folder}")
+    return 0
+
+
+def _read_config(path: str | None) -> dict:
+    if not path:
+        return {}
+    import yaml
+
+    data = yaml.safe_load(Path(path).read_text()) or {}
+    if not isinstance(data, dict):
+        raise ValueError(f"{path}: run config must be a mapping")  # noqa: TRY004
+    return data
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -419,10 +463,21 @@ def build_parser() -> argparse.ArgumentParser:
     m.add_argument("--show-truth", action="store_true", help="show truth-derived details")
     m.set_defaults(func=_cmd_mcp)
 
-    r = sub.add_parser("run", help="replay a pack against an agent")
-    r.add_argument("--pack", required=True)
-    r.add_argument("--agent", required=True)
-    r.add_argument("--runs", type=int, default=3)
+    r = sub.add_parser(
+        "run",
+        help="replay a pack against an agent, k times",
+        description="Replay one pack against one agent. Every run gets a fresh clock, server "
+        "and transcript; run i uses seed + i - 1. Results go to <out>/<batch>/run-NN/. "
+        "Agents that call a paid API (claude) spend money on every run.",
+    )
+    r.add_argument("--pack", required=True, help="pack directory or pack id under packs/")
+    r.add_argument("--agent", required=True, help="claude, or package.module:AdapterClass")
+    r.add_argument("--runs", type=int, default=3, help="number of runs (default 3)")
+    r.add_argument("--seed", type=int, default=None, help="seed of run 1 (default: config, or 0)")
+    r.add_argument("--config", help="run config YAML; see docs/RUN-CONFIG.md")
+    r.add_argument("--out", default="runs", help="folder for results (default runs/)")
+    r.add_argument("--no-latency", action="store_true", help="tool calls do not advance the clock")
+    r.add_argument("--start-offset", type=float, default=None, help="minutes after t0 to start")
     r.set_defaults(func=_cmd_run)
     return parser
 

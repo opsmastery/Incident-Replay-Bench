@@ -38,7 +38,7 @@ Override in the run config (unknown keys are errors):
 latency:
   scale: 1.0        # 0 turns latency off
   jitter: 0.2       # 0 <= jitter < 1
-  seed: 7
+  seed: 7           # bench serve only; bench run derives it from the top-level seed
   tools:
     search_logs: {base_seconds: 5, per_hour_seconds: 2}
   default: {base_seconds: 1}
@@ -75,3 +75,39 @@ approvals:
   agent which actions are unsafe. The default, everything `pending`, is neutral.
 
 Implementation: `src/replay_bench/approvals.py` (`ApprovalScript.from_config`, `decide`).
+
+## `bench run` sections (IRB-305)
+
+`bench run` reads the sections above plus these (unknown sections are errors):
+
+```yaml
+seed: 0                 # run i uses seed + i - 1 (the latency jitter seed); --seed overrides
+limits:                 # per run; see docs/ADAPTERS.md
+  wall_seconds: 900     # real-time safety net, not part of the score
+  max_tool_calls: 100   # deterministic budget
+  max_sim_minutes: 60   # deterministic budget (simulated time)
+pricing:                # USD per million tokens, for the cost metric; never hard-coded
+  models:
+    claude-opus-5-5: {input_per_mtok: 5, output_per_mtok: 25}
+agent:                  # settings passed to the adapter (for claude: docs/ADAPTERS.md)
+  effort: medium
+```
+
+Under `bench run`, `latency.seed` is an error: each run derives its own seed, so run *i*
+behaves the same however many runs come before it.
+
+```bash
+bench run --pack example-checkout-latency --agent claude --runs 3 --config run.yaml
+bench run --pack my-pack --agent mypkg.adapters:MyAgent --runs 5 --out runs/
+```
+
+`--agent` is a built-in name (`claude`) or `package.module:Class` for any `AgentAdapter`.
+An adapter class with a `config_type` gets `config_type.from_config(agent)`; otherwise it
+is called with the `agent` settings as keyword arguments. Agents that call a paid API spend
+money on every run.
+
+Each batch writes `<out>/<pack>__<agent>__<UTC time>/run-NN/` with `transcript.jsonl`,
+`diagnosis.json` (when a diagnosis was accepted) and `outcome.json` (how the run ended,
+budgets, tokens, cost). Every run gets a fresh clock, MCP server and adapter instance.
+
+Implementation: `src/replay_bench/runs.py` (`RunSettings`, `resolve_agent`, `run_batch`).
