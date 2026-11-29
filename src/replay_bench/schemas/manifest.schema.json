@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/opsmastery/Incident-Replay-Bench/schemas/manifest.schema.json",
+  "title": "Incident pack manifest (pack spec v0)",
+  "description": "See docs/PACK-SPEC.md. Timestamps are ISO 8601 strings with a timezone; the validator also parses them.",
+  "type": "object",
+  "required": ["spec_version", "id", "title", "severity", "t0", "duration_minutes", "source"],
+  "properties": {
+    "spec_version": { "const": "0" },
+    "id": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$" },
+    "title": { "type": "string", "minLength": 1 },
+    "severity": { "enum": ["sev1", "sev2", "sev3", "sev4"] },
+    "t0": { "type": "string" },
+    "duration_minutes": { "type": "integer", "minimum": 1 },
+    "telemetry_window_before_minutes": { "type": "integer", "minimum": 0 },
+    "source": { "type": "string", "minLength": 1 },
+    "review": { "enum": ["pending", "approved"] },
+    "difficulty": { "enum": ["easy", "medium", "hard"] },
+    "novelty": { "enum": ["seen-before", "variant", "novel"] },
+    "entry_point": { "enum": ["alert", "page", "customer_report"] },
+    "start_offset_minutes": { "type": "integer", "minimum": 0 },
+    "tags": { "type": "array", "items": { "type": "string" } },
+    "canary": { "type": "string" },
+    "telemetry_provenance": { "enum": ["reconstructed", "captured", "imported"] },
+    "leak_allowlist": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["location", "reason"],
+        "properties": {
+          "location": { "type": "string", "minLength": 1 },
+          "text": { "type": "string", "minLength": 1 },
+          "reason": { "type": "string", "minLength": 1 }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false
+}

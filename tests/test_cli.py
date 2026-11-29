@@ -15,3 +15,13 @@ def test_info_never_prints_truth(capsys):
     out = capsys.readouterr().out
     assert "example-checkout-latency" in out
     assert "connection pool" not in out
+
+
+def test_validate_notes_unchecked_parquet_without_pyarrow(monkeypatch, capsys):
+    from replay_bench import cli
+    from replay_bench import telemetry_layout as layout
+
+    monkeypatch.setattr(cli, "parquet_checks_available", lambda: False)
+    monkeypatch.setattr(layout, "parquet_checks_available", lambda: False)
+    assert cli.main(["pack", "validate", EXAMPLE]) == 0
+    assert "Parquet telemetry not checked" in capsys.readouterr().out
