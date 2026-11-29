@@ -83,7 +83,7 @@ Lab track and operator MCP (ADR 0005, 0006):
 Goal: one command runs several agents, several times, under identical conditions.
 
 - [x] IRB-301 Adapter interface: start, send alert, receive diagnosis, timeout, collect usage and cost (1d)
-- [ ] IRB-302 Baseline agent: Claude via the Anthropic API with MCP tools, pinned model and prompt (1.5d)
+- [x] IRB-302 Baseline agent: Claude via the Anthropic API with MCP tools, pinned model and prompt (1.5d)
 - [ ] IRB-303 HolmesGPT adapter (1.5d)
 - [ ] IRB-304 Generic MCP-client adapter: wraps any agent that can be pointed at an MCP server (1d)
 - [ ] IRB-305 `bench run --pack --agent --runs k` with seeds, timeouts and a fresh server per run (1d)
@@ -146,6 +146,9 @@ Goal: enough real content and rigor to launch credibly.
 ## Backlog (after MVP)
 
 Ranked; see `FEATURE-RESEARCH.md` for the evidence behind each.
+
+- [ ] IRB-302b First paid Claude baseline run on the example pack (needs a human: API key and budget); record cost and turns per run in DEVLOG
+- [ ] Cost is rounded to 6 decimals per turn before summing (adapters/runner.py); sum unrounded and round once
 
 - [ ] Legal check: may we build packs from postmortems with no license or "all rights reserved"? Decide per source in `docs/PACK-CANDIDATES.md` before IRB-501 (needs a human)
 - [ ] Causal chain in `truth.yaml` (trigger → mechanism → symptom) with per-link credit (changes pack fields and scoring; needs a human decision)

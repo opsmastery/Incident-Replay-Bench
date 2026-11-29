@@ -14,6 +14,12 @@ PR: <link>
 
 ---
 
+## 2026-11-28 · IRB-302 · Claude baseline agent
+Plan: `adapters/claude.py` with a client-side tool loop over the MCP endpoint (Anthropic SDK, optional `claude` extra); pin model, effort, max_tokens and system prompt (hash in describe()); per-turn usage; handle refusal, max_tokens, pause_turn; server-side fallbacks on by default and flagged per turn. Tests with a fake client through run_adapter. Acceptance: diagnosis submitted through the tool by a scripted fake, all stop reasons covered, no network in tests.
+Result: `ClaudeAdapter` + `ClaudeConfig`. Manual loop rather than the SDK tool runner: the runner is beta, and we need per-turn usage, ordered relay through our own `mcp.Client`, and control over what is echoed after a fallback. Streams each turn (long thinking) without eager_input_streaming (tool inputs are small, so the API keeps validating them). `anthropic` (MIT) added in a new `claude` extra. 20 tests; suite 547 passed.
+Left / follow-ups: no paid run yet (IRB-302b, needs a key and budget). `bench run --agent claude` comes with IRB-305; harness card with IRB-306. Cost rounding per turn noted in the backlog.
+PR: stacked on IRB-301
+
 ## 2026-11-28 · IRB-301 · Adapter interface
 Plan: `adapters/base.py` (AgentAdapter ABC with start/investigate/stop and describe(); AgentTask from agent-visible fields only; McpEndpoint url-or-in-process; AgentResult; Usage; Limits; Prices from config, never hard-coded) and `adapters/runner.py` (`run_adapter`: wall timeout, tool-call and simulated-time budgets, adapter-returned diagnosis submitted through the tool, usage + cost into the transcript, end reason). `IncidentWorld.end_investigation()` closes the world but can keep submit_diagnosis open. Tests with fake adapters over an in-process MCP client. Acceptance: every end reason reachable and recorded; budgets deterministic; cost estimated or null.
 Result: as planned; docs/ADAPTERS.md. 527 tests.
