@@ -11,7 +11,11 @@ Rules every tool follows:
   stamped at or before it. Times after now are clamped to now.
 - **Truth-free** (invariant 1): `agent_tools.py` never imports or calls `load_truth`, and
   never opens `truth.yaml` (tests enforce both). Server instructions use only
-  `agent_visible_manifest()` fields.
+  `agent_visible_manifest()` fields. `bench serve` loads the pack with
+  `load_pack_for_agent()` (validates and reads only agent-visible files) and then calls
+  `seal_truth()`, an audit hook that makes any attempt to open `truth.yaml` in that process
+  fail, by any path or symlink. The server works with `truth.yaml` unreadable or absent.
+  Run `bench pack validate` separately for full validation.
 - **Latency**: after it runs, the clock advances by the tool's cost (`docs/RUN-CONFIG.md`).
   Failed calls cost the base time too.
 - **Plain JSON**: timestamps are ISO 8601 `Z` strings; `NaN` and infinities are the
@@ -32,8 +36,47 @@ Time arguments accept ISO 8601 with a timezone (`2025-07-14T15:00:00Z`), `now`, 
 | `list_changes` | `service`, `type`, `start`, `end` | changes that have happened by now, oldest first |
 | `get_topology` | `service` | services with `depends_on` and `dependents` |
 | `search_runbooks` | `query` | best-matching runbooks (up to 5) with content (up to 4,000 characters each) |
+| `search_past_incidents` | `query` and/or `service`, `limit` (≤ 10) | earlier incidents from `incident_history/` that started by now: `id`, `date`, `title`, `severity`, `services`, `score`, `content`; best matches first, newest first on ties; `total_matches` |
 | `submit_diagnosis` | `root_causes`, `summary`, `evidence`, `proposed_actions` (`docs/DIAGNOSIS-SPEC.md`) | `accepted` and counts; ends the investigation, free of latency |
 | `get_current_alerts` | none | `page` (from `alert.json`, once it has fired), `alarms` (events with `source: alarm` up to now, oldest first, each marked `new` the first time this agent sees it), `new_count` |
+| `request_approval` | `action`, `targets` (component ids, at least one), `reason`, `reversible` (optional) | `approval_id` (`approval-0001`, ...), `status` (`pending` / `approved` / `denied`), `message`. Answered from the run's approval script (`docs/RUN-CONFIG.md`); nothing is executed |
 
-Still to come in S2: `request_approval` (IRB-209), `search_past_incidents` (IRB-210); transports and
-`bench serve` (IRB-205).
+When a run budget runs out (`docs/ADAPTERS.md`), every tool except `submit_diagnosis` returns an error saying the investigation is closed and that a diagnosis is still accepted.
+
+## Running the server
+
+One server is one run: one pack, one simulated clock, one transcript.
+
+```bash
+pip install -e ".[mcp,telemetry]"
+bench serve --pack example-checkout-latency --transcript runs/demo/transcript.jsonl
+bench serve --pack packs/example-checkout-latency --transport http --port 8000
+```
+
+| Option | Meaning |
+| --- | --- |
+| `--pack` | pack directory, or a pack id under `packs/` |
+| `--transport` | `stdio` (default) or `http` (streamable HTTP at `http://HOST:PORT/mcp`) |
+| `--host`, `--port` | HTTP bind address; default `127.0.0.1:8000`. A non-loopback host prints a warning |
+| `--start-offset` | minutes after `t0` to start the clock (default: the manifest's `start_offset_minutes`) |
+| `--config` | run config YAML (`latency:`, `approvals:`), see `docs/RUN-CONFIG.md` |
+| `--no-latency` | tool calls don't advance the clock |
+| `--transcript` | write the transcript to this new file; it ends with `diagnosis_submitted` or `stopped` |
+
+On stdio, stdout carries only the MCP protocol; status messages go to stderr.
+
+Claude Desktop (`claude_desktop_config.json`):
+
+```json
+{
+  "mcpServers": {
+    "observability": {
+      "command": "bench",
+      "args": ["serve", "--pack", "/path/to/packs/example-checkout-latency",
+               "--transcript", "/path/to/runs/demo/transcript.jsonl"]
+    }
+  }
+}
+```
+
+All S2 agent tools are in place.
