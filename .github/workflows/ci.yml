@@ -30,7 +30,7 @@ jobs:
           cache: pip
           cache-dependency-path: pyproject.toml
       - name: Install
-        run: pip install -e ".[dev,telemetry]"
+        run: pip install -e ".[dev,telemetry,mcp]"
       - name: Lint
         run: ruff check .
       - name: Format
