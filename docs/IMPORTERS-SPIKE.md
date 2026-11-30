@@ -113,5 +113,8 @@ Mesh), downloaded to a scratch folder and not committed:
   so left out. `changes.json` is empty for this scenario.
 - The free scripted agent runs against it end to end through `bench run` and `bench score`.
 
-Open: whether to commit imported packs (7–8 MB each and `review: pending`) or publish
-them separately; a second reviewer for the truth mapping (IRB-502).
+Where imported packs live (IRB-505d): on the lab machine, in its ignored `packs.local/`,
+never in this repo. Each is 7–8 MB and `review: pending`, and the raw scenarios (600–700 MB
+each) are best downloaded and imported on that machine directly. Anyone else can rebuild a
+pack from the public dataset with the same command. Still open: a second reviewer for the
+truth mapping (IRB-502).
