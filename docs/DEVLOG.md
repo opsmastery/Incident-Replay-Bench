@@ -18,7 +18,7 @@ PR: <link>
 Plan: record the decision; no code.
 Result: imported ITBench packs live on the lab machine in its ignored `packs.local/`, never in the repo (decided by the maintainer). Recorded in `docs/IMPORTERS-SPIKE.md`; importing the remaining 34 scenarios split out as IRB-505e.
 Left / follow-ups: IRB-505e needs access to the lab machine and a go-ahead for about 22 GB of downloads.
-PR: (this PR)
+PR: https://github.com/opsmastery/Incident-Replay-Bench/pull/81
 
 ## 2026-11-29 · IRB-505b · ITBench-Lite importer
 Plan: download one scenario (go-ahead given), read its real files, write `itbench.py` and `bench pack import itbench`, test with a synthetic fixture in the same formats, then import the real scenario, validate it and run the scripted agent on it.
