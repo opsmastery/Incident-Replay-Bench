@@ -14,6 +14,12 @@ PR: <link>
 
 ---
 
+## 2026-11-29 · IRB-505d · Where imported packs live
+Plan: record the decision; no code.
+Result: imported ITBench packs live on the lab machine in its ignored `packs.local/`, never in the repo (decided by the maintainer). Recorded in `docs/IMPORTERS-SPIKE.md`; importing the remaining 34 scenarios split out as IRB-505e.
+Left / follow-ups: IRB-505e needs access to the lab machine and a go-ahead for about 22 GB of downloads.
+PR: (this PR)
+
 ## 2026-11-29 · IRB-505b · ITBench-Lite importer
 Plan: download one scenario (go-ahead given), read its real files, write `itbench.py` and `bench pack import itbench`, test with a synthetic fixture in the same formats, then import the real scenario, validate it and run the scripted agent on it.
 Result: `bench pack import itbench <scenario> --out <pack> [--snapshot] [--hide-fault-objects]`. Alerts (first expected symptom sets `t0`; always-on and housekeeping alerts skipped), metrics, logs, traces, deduplicated Kubernetes events, topology from cross-service spans, changes from deployment scaling in the application namespace, truth from `ground_truth.yaml` (a chaos-object root cause attributed to the first service it propagates to, with a `# review:` comment in truth.yaml). Scenario-35 imports in about 50 s to a valid 7.6 MB pack; the scripted agent runs on it end to end. Real-data surprises fixed: cluster noise as the first alert, ITBench's recorder deployments posing as changes, Chaos Mesh events that name the experiment (hidden by the flag), slow tag parsing (cached). 19 tests.
