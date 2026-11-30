@@ -399,6 +399,13 @@ What it does:
   pack-level `README.md` carries the Apache 2.0 attribution; it is agent-visible, so it
   never mentions the cause.
 
+Format variants in the dataset, all handled: ground truth wrapped in a Kubernetes-style
+envelope (`kind: GroundTruth`, content under `spec`); scenarios with no `alerts/` folder and
+a single `alerts_in_alerting_state_*.json` (its alerts are stamped with their `activeAt`,
+since the file may be written long after); groups named by `name` with no `filter`; faults
+attached to an alias of the root-cause group. A `custom(...)` fault mechanism names the
+injection tool, not the failure, so the condition text becomes the failure mode.
+
 Not imported: `k8s_objects_raw.tsv` (a Kubernetes snapshot, IRB-310), runbooks, history.
 
 ## Example

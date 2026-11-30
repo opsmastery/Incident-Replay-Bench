@@ -14,6 +14,12 @@ PR: <link>
 
 ---
 
+## 2026-11-29 · IRB-505e (partial) · ITBench format variants
+Plan: import all 35 scenarios on the lab machine (resumable batch: download, then `bench pack import itbench --hide-fault-objects`); fix whatever the real files break.
+Result: two of the first 13 failed on formats Scenario-35 didn't have: ground truth in a `kind: GroundTruth` envelope (Scenario-105), and no `alerts/` folder, only one top-level alert-state file, with a ConfigMap root cause named by `name` (Scenario-11). Fixed, plus: faults on an alias of the root group, `custom(flagd)` mechanisms (condition used instead), state-file alerts stamped by `activeAt`, and the entry alert now prefers the expected alert on the expected service. 3 tests. Both scenarios now import and validate.
+Left / follow-ups: the batch is still running; once done, re-import every scenario with the final importer so all packs match, then leak-scan them.
+PR: (this PR)
+
 ## 2026-11-29 · IRB-505d · Where imported packs live
 Plan: record the decision; no code.
 Result: imported ITBench packs live on the lab machine in its ignored `packs.local/`, never in the repo (decided by the maintainer). Recorded in `docs/IMPORTERS-SPIKE.md`; importing the remaining 34 scenarios split out as IRB-505e.

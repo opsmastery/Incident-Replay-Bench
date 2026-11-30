@@ -535,3 +535,77 @@ def test_cli_import(scenario, tmp_path, capsys):
     assert "valid; review: pending" in text
     assert main(["pack", "import", "itbench", str(scenario), "--out", str(out)]) == 1
     assert "already exists" in capsys.readouterr().out
+
+
+# ---------------------------------------------------------------- format variants seen in the dataset
+
+
+def _envelope_scenario(root: Path) -> Path:
+    """Ground truth in a Kubernetes-style envelope; one alert-state file at the top level;
+    a ConfigMap root cause named by ``name`` (no filter) whose fault is matched by name."""
+    sc = make_scenario(root)
+    for p in (sc / "alerts").iterdir():
+        p.unlink()
+    (sc / "alerts").rmdir()
+    state = {
+        "data": {
+            "alerts": [
+                _alert("RequestLatency", "checkout", "2025-12-15T10:01:00Z"),
+                _alert("RequestLatency", "ad", "2025-12-15T10:01:40Z"),
+            ]
+        },
+        "status": "success",
+    }
+    (sc / "alerts_in_alerting_state_2025-12-15T100300.123456Z.json").write_text(json.dumps(state))
+    spec = {
+        "fault": [
+            {
+                "entity": {"name": "flag-config", "kind": "ConfigMap"},
+                "condition": "adHighCpu feature flag set",
+                "fault_mechanism": "custom(flagd)",
+            }
+        ],
+        "alerts": [{"id": "RequestLatency", "group_id": "ad-service-1"}],
+        "groups": [
+            {"id": "flag-config", "kind": "ConfigMap", "name": "flag-config", "root_cause": True},
+            {"id": "ad-service-1", "kind": "Service", "filter": ["ad\\b"]},
+        ],
+        "propagations": [{"source": "flag-config", "target": "ad-service-1", "effect": "slow"}],
+    }
+    doc = {"apiVersion": "itbench.io/v1", "kind": "GroundTruth", "spec": spec}
+    (sc / "ground_truth.yaml").write_text(yaml.safe_dump(doc), encoding="utf-8")
+    return sc
+
+
+def test_envelope_ground_truth_and_top_level_state_file(tmp_path):
+    sc = _envelope_scenario(tmp_path / "src")
+    report = _import(sc, tmp_path)
+    assert validate_pack(report.pack) == []
+    alert = json.loads((report.pack / "alert.json").read_text())
+    # the expected alert on the service ground truth names, not the first with that name
+    assert (alert["name"], alert["service"]) == ("RequestLatency", "ad")
+    # state-file alerts are stamped when they became active, not when the file was written
+    assert alert["timestamp"] == "2025-12-15T10:01:40Z"
+    (rc,) = load_truth(report.pack).root_causes
+    assert rc.component == "ad"
+    assert rc.failure_mode == "adHighCpu feature flag set"  # custom(flagd) names the tool
+
+
+def test_fault_on_an_alias_of_the_root_group():
+    gt = {
+        "fault": [{"entity": {"group_id": "ad-pod-1"}, "fault_mechanism": "command_injection"}],
+        "groups": [
+            {"id": "ad-deployment", "kind": "Deployment", "filter": ["ad-.*"], "root_cause": True},
+            {"id": "ad-pod-1", "kind": "Pod", "filter": ["ad-.*"]},
+            {"id": "ad-service-1", "kind": "Service", "filter": ["ad\\b"]},
+        ],
+    }
+    truth, notes = itbench.truth_from_ground_truth(gt, {"ad"})
+    assert truth["root_causes"][0]["failure_mode"] == "command injection"
+    assert truth["root_causes"][0]["component"] == "ad"
+    assert notes == []
+
+
+def test_alert_files_prefer_per_minute_snapshots(scenario):
+    files = itbench.alert_files(scenario)
+    assert files and all(p.name.startswith("alerts_at_") for p in files)
