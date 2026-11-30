@@ -118,3 +118,34 @@ never in this repo. Each is 7–8 MB and `review: pending`, and the raw scenario
 each) are best downloaded and imported on that machine directly. Anyone else can rebuild a
 pack from the public dataset with the same command. Still open: a second reviewer for the
 truth mapping (IRB-502).
+
+## Batch import (IRB-505e)
+
+All 35 scenarios in the `v0.2-B96DF826-…` snapshot were downloaded (about 29 GB raw) and
+imported on the lab machine with `--hide-fault-objects`, all with the same importer
+version. 34 import and validate; packs total about 490 MB (8–24 MB each), taking 50–435 s
+each, about 2 minutes on average.
+
+- **Not supported: Scenario-38.** It is a FinOps cost scenario: the alert is
+  `high_cost_variation` on the namespace and the root cause is every horizontal pod
+  autoscaler, with no propagation to a service. The importer refuses it ("cannot map root
+  cause … to a service"). Mapping it would mean inventing truth, and adding HPAs to the
+  topology would give the answer away.
+- **Root causes that are not services (28 of 34).** Chaos Mesh experiments (JVMChaos,
+  NetworkChaos, StressChaos, PodChaos, Schedule), the `flagd-config` ConfigMap, a
+  NetworkPolicy and a Namespace quota. Each is attributed to the first service it
+  propagates to, with a `# review:` note in `truth.yaml`. These are what a reviewer should
+  check first (IRB-502). Some attributions look questionable and need a human: a
+  product-catalog delay attributed to `checkout` (Scenario-18), an email–checkout partition
+  attributed to `quote` (Scenario-19), `flagd-config` attributed to `load-generator`
+  (Scenario-9), and five `flagd-config` cases attributed to `flagd` itself rather than to
+  the service whose flag was flipped.
+- **Changes.** 14 packs have an empty `changes.json` (no application deployment scaled in
+  the window).
+- **Leak scan.** No pack contains fault-injector objects once they are hidden. 10 packs
+  still get `names-cause` warnings, all from the system's own evidence: quota rejections
+  when ad pods were created, crash-loop events for the broken container, checkout's Kafka
+  errors during a partition, and routine `Requesting quote` lines in shipping. These are
+  what an SRE would see, so they stay in; the scanner is a heuristic and these are its
+  expected false positives.
+
