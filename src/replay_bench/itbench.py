@@ -69,6 +69,7 @@ FAULT_NAMESPACES = frozenset({"chaos-mesh"})
 _POD = re.compile(r"^(?P<svc>.+?)-[a-z0-9]{6,10}-[a-z0-9]{5}$")
 _STATEFUL = re.compile(r"^(?P<svc>.+)-\d+$")
 _SNAPSHOT_TIME = re.compile(r"alerts_at_(\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d)")
+_STATE_TIME = re.compile(r"alerts_in_alerting_state_(\d{4}-\d\d-\d\d)T(\d\d)(\d\d)(\d\d)")
 
 
 class ImportError_(ValueError):
@@ -165,10 +166,40 @@ def _labels(tags: dict[str, str], service: str | None) -> dict[str, str]:
 
 def _snapshot_time(path: Path) -> datetime | None:
     m = _SNAPSHOT_TIME.search(path.name)
-    if not m:
-        return None
-    day, clock = m.group(1).split("T")
-    return datetime.fromisoformat(f"{day}T{clock.replace('-', ':')}").replace(tzinfo=timezone.utc)
+    if m:
+        day, clock = m.group(1).split("T")
+        stamp = f"{day}T{clock.replace('-', ':')}"
+    else:
+        m = _STATE_TIME.search(path.name)
+        if not m:
+            return None
+        stamp = f"{m.group(1)}T{m.group(2)}:{m.group(3)}:{m.group(4)}"
+    return datetime.fromisoformat(stamp).replace(tzinfo=timezone.utc)
+
+
+def alert_files(scenario: Path) -> list[Path]:
+    """Alert snapshots, oldest first. Most scenarios have per-minute ``alerts_at_*.json``
+    under ``alerts/``; some have only one ``alerts_in_alerting_state_*.json``, under
+    ``alerts/`` or at the top level, which is used only when there is nothing else."""
+    folders = [scenario / "alerts", scenario]
+    per_minute = [p for d in folders if d.is_dir() for p in d.glob("alerts_at_*.json")]
+    found = per_minute or [
+        p for d in folders if d.is_dir() for p in d.glob("alerts_in_alerting_state_*.json")
+    ]
+    return sorted(
+        (p for p in found if _snapshot_time(p)), key=lambda p: (_snapshot_time(p), p.name)
+    )
+
+
+def load_ground_truth(path: Path) -> dict[str, Any]:
+    """``ground_truth.yaml``, unwrapped from the Kubernetes-style envelope some scenarios
+    use (``apiVersion``, ``kind: GroundTruth``, the content under ``spec``)."""
+    data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    if not isinstance(data, dict):
+        raise ImportError_(f"{path.name}: not a mapping")
+    if data.get("kind") == "GroundTruth" and isinstance(data.get("spec"), dict):
+        return data["spec"]
+    return data
 
 
 def _alert_service(labels: dict[str, Any]) -> str | None:
@@ -182,14 +213,11 @@ def firing_alerts(scenario: Path) -> list[dict[str, Any]]:
     """Each alert the first time a snapshot shows it firing, oldest first. Always-on and
     ``severity: none`` alerts are dropped."""
     seen: dict[tuple, dict[str, Any]] = {}
-    snapshots = sorted(
-        (p for p in (scenario / "alerts").glob("alerts_at_*.json") if _snapshot_time(p)),
-        key=lambda p: _snapshot_time(p),
-    )
-    for path in snapshots:
+    for path in alert_files(scenario):
         at = _snapshot_time(path)
         data = json.loads(path.read_text(encoding="utf-8"))
-        if isinstance(data, dict):
+        state_file = isinstance(data, dict)  # one capture, possibly long after the alert began
+        if state_file:
             data = (data.get("data") or {}).get("alerts") or []
         for alert in data if isinstance(data, list) else []:
             labels = alert.get("labels") or {}
@@ -204,7 +232,7 @@ def firing_alerts(scenario: Path) -> list[dict[str, Any]]:
                 continue
             ann = alert.get("annotations") or {}
             seen[key] = {
-                "timestamp": at,
+                "timestamp": _active_at(alert, at) if state_file else at,
                 "name": str(name),
                 "service": service,
                 "severity": labels.get("severity"),
@@ -228,12 +256,30 @@ def app_namespaces(gt: dict[str, Any]) -> frozenset[str]:
     return frozenset(found - FAULT_NAMESPACES) or frozenset({"otel-demo"})
 
 
+def _active_at(alert: dict[str, Any], fallback: datetime) -> datetime:
+    """When a state-file alert became active, no later than the capture itself."""
+    try:
+        return min(parse_zulu(str(alert["activeAt"])), fallback)
+    except (KeyError, ValueError):
+        return fallback
+
+
 def entry_alert(alerts: list[dict[str, Any]], gt: dict[str, Any]) -> dict[str, Any]:
     """The alert that pages: the first firing alert the ground truth lists as an expected
-    symptom (``alerts[].id``), else the first in an application namespace, else the
-    first. Cluster housekeeping alerts (Prometheus, the kubelet) fire too, but nobody is
-    paged for them."""
-    expected = {str(a.get("id")) for a in gt.get("alerts") or [] if isinstance(a, dict)}
+    symptom (``alerts[].id``) on the service it names, else with that name anywhere, else
+    the first in an application namespace, else the first. Cluster housekeeping alerts
+    (Prometheus, the kubelet) fire too, but nobody is paged for them."""
+    groups = {g.get("id"): g for g in gt.get("groups") or [] if isinstance(g, dict)}
+    listed = [a for a in gt.get("alerts") or [] if isinstance(a, dict)]
+    pairs = {
+        (str(a.get("id")), _entity_name(f))
+        for a in listed
+        for f in _filters(groups.get(a.get("group_id")) or {})
+    }
+    for a in alerts:
+        if (a["name"], a["service"]) in pairs:
+            return a
+    expected = {str(a.get("id")) for a in listed}
     for a in alerts:
         if a["name"] in expected:
             return a
@@ -456,6 +502,19 @@ def _entity_name(filter_regex: str) -> str:
     return text.rstrip("-").replace("\\", "")
 
 
+def _filters(group: dict[str, Any]) -> list[str]:
+    """A group's name patterns: ``filter``, or its ``name`` when it has no filter."""
+    found = [str(f) for f in group.get("filter") or []]
+    return found or ([str(group["name"])] if group.get("name") else [])
+
+
+def _fault_matches(fault: dict[str, Any], group: dict[str, Any]) -> bool:
+    entity = fault.get("entity") or {}
+    if entity.get("group_id"):
+        return entity["group_id"] == group["id"]
+    return entity.get("name") in {group["id"], group.get("name")}
+
+
 def truth_from_ground_truth(gt: dict[str, Any], services: set[str]) -> tuple[dict, list[str]]:
     """``(truth, review notes)``. The root-cause group becomes the root cause. When it is
     not a service (a chaos object, a quota), the cause is attributed to the first service
@@ -476,7 +535,7 @@ def truth_from_ground_truth(gt: dict[str, Any], services: set[str]) -> tuple[dic
         for gid in sorted(aliases.get(group_id, set()) | {group_id}):
             g = groups.get(gid) or {}
             if g.get("kind") in ("Service", "Pod", "Deployment", "StatefulSet"):
-                for f in g.get("filter") or []:
+                for f in _filters(g):
                     name = _entity_name(str(f))
                     if name in services:
                         return name
@@ -489,7 +548,16 @@ def truth_from_ground_truth(gt: dict[str, Any], services: set[str]) -> tuple[dic
 
     root_causes = []
     for g in roots:
-        fault = next((f for f in faults if (f.get("entity") or {}).get("group_id") == g["id"]), {})
+        fault = next((f for f in faults if _fault_matches(f, g)), None)
+        if fault is None:  # the fault may sit on an alias or a same-filter group
+            related = (
+                aliases.get(g["id"], set())
+                | {gid for gid, other in groups.items() if _filters(other) == _filters(g)}
+            ) - {g["id"]}
+            fault = next(
+                (f for f in faults for gid in sorted(related) if _fault_matches(f, groups[gid])),
+                faults[0] if len(faults) == 1 else {},
+            )
         component = service_for(g["id"])
         if component is None:
             raise ImportError_(f"ground_truth.yaml: cannot map root cause {g['id']} to a service")
@@ -500,6 +568,8 @@ def truth_from_ground_truth(gt: dict[str, Any], services: set[str]) -> tuple[dic
             )
         mechanism = str(fault.get("fault_mechanism") or "").replace("_", " ").strip()
         condition = str(fault.get("condition") or "").strip()
+        if mechanism.lower().startswith("custom"):
+            mechanism = ""  # e.g. custom(flagd): names the tool, not the failure
         phrasings = [p for p in (condition, mechanism) if p]
         root_causes.append(
             {
@@ -540,13 +610,13 @@ def import_scenario(
     scenario, out = Path(scenario), Path(out)
     snapshot = snapshot or DEFAULT_SNAPSHOT
     gt_path = scenario / "ground_truth.yaml"
-    if not gt_path.is_file() or not (scenario / "alerts").is_dir():
-        raise ImportError_(f"{scenario}: not an ITBench SRE scenario (ground_truth.yaml, alerts/)")
+    if not gt_path.is_file() or not alert_files(scenario):
+        raise ImportError_(f"{scenario}: not an ITBench SRE scenario (ground_truth.yaml, alerts)")
     if out.exists():
         raise ImportError_(f"{out} already exists")
     if not re.fullmatch(r"[a-z0-9]+(-[a-z0-9]+)*", out.name):
         raise ImportError_(f"{out.name}: the pack id must be kebab-case")
-    gt = yaml.safe_load(gt_path.read_text(encoding="utf-8")) or {}
+    gt = load_ground_truth(gt_path)
 
     alerts = firing_alerts(scenario)
     if not alerts:
