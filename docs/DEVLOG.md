@@ -18,7 +18,7 @@ PR: <link>
 Plan: re-import every scenario with the final importer on the lab machine, into a separate folder; swap it in only if all validate; leak-scan each pack; record the results.
 Result: 34 of 35 import and validate (about 490 MB in total); swapped into the lab machine's `packs.local/` (previous set kept as a backup). Scenario-38 is unsupported: a cost scenario whose root cause is all HPAs, with no service. 28 truths come from non-service root causes and carry review notes; a few attributions look wrong and are listed in IMPORTERS-SPIKE for the reviewer. No fault-injector objects remain; 10 packs get heuristic `names-cause` warnings from genuine symptoms, which stay in.
 Left / follow-ups: human review of the truth mappings (IRB-502), starting with Scenarios 9, 18, 19 and the `flagd`-attributed ones.
-PR: (pending)
+PR: https://github.com/opsmastery/Incident-Replay-Bench/pull/83
 
 ## 2026-11-29 · IRB-505e (partial) · ITBench format variants
 Plan: import all 35 scenarios on the lab machine (resumable batch: download, then `bench pack import itbench --hide-fault-objects`); fix whatever the real files break.
