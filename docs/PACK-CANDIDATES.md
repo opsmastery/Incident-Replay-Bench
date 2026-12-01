@@ -41,6 +41,22 @@ Suggested criteria, in order:
 
 Gap: none of these is a hybrid or legacy estate (PATROL, SCOM, SNMP). That's the open question in `SPEC.md` about whether v1 needs such packs.
 
+## Imported five (decided 2026-12-01)
+
+Five of the 10 public packs come from ITBench-Lite (Apache 2.0) instead of lab scenarios: real telemetry from a fault-injected OpenTelemetry Demo, already imported (IRB-505e, `docs/IMPORTERS-SPIKE.md`). They were chosen for a spread of failure types, a specific failure mode in the ground truth, a root cause the importer could attribute to a service without doubt, and few leak-scanner warnings:
+
+| Pack | Failure type | Page | Leak warnings |
+| --- | --- | --- | --- |
+| `itbench-scenario-35` | Resource: JVM memory | RequestErrorRate on frontend | 0 |
+| `itbench-scenario-16` | Configuration change on a deployment | RequestErrorRate on frontend-proxy | 2 (routine log lines) |
+| `itbench-scenario-91` | Network partition | RequestErrorRate on fraud-detection | 0 |
+| `itbench-scenario-34` | Data-store configuration | RequestErrorRate on frontend-proxy | 0 |
+| `itbench-scenario-7` | Feature-flag change | RequestErrorRate on frontend-proxy | 0 |
+
+Left out: scenarios whose ground truth gives no failure mode ("To be specified": 1, 20, 23) or only "chaos" (17, 18, 19, 25, 29); the flag cases attributed to `flagd` itself (4, 5, 12, 14, 15) and the questionable attributions (9, 18, 19); and Scenario-38, which the importer doesn't support.
+
+Still needed for each: two-person review of `truth.yaml` (IRB-502), `human_timeline`, `red_herrings` (empty after import), and a `novelty` judgment. Packs stay on the lab machine, not in this repo. For the public release, either publish them separately or let users rebuild them with `bench pack import itbench`; to be decided before IRB-508.
+
 ## Licensing (human decision)
 
 A pack built from a postmortem doesn't copy the post. It contains reconstructed telemetry (ADR 0004, proposed), an original `truth.yaml` that restates facts from the post, and a link to the source. Short quotes would appear only in `accepted_phrasings`, if at all. Whether that's acceptable for posts with no license or "all rights reserved" is a **legal call that a human must make**, for example by asking the companies or getting counsel's view. Until then:

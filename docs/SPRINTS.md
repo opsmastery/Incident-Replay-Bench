@@ -100,7 +100,7 @@ Goal: one command runs several agents, several times, under identical conditions
 Lab track:
 
 - [x] IRB-605 `bench lab seed --scenario <id>`: reset → baseline → inject → wait → **manifestation check** (expected symptom visible in captured data, else discard) → capture → `pack validate`; run record of every action (1d)
-- [ ] IRB-606 Five lab scenarios on the OTel Demo (e.g. payment errors after a config change, consumer lag from a throttled consumer, memory leak, DB lock contention, CPU limit), each with decoys (1.5d)
+- [ ] IRB-606 Five lab scenarios on the OTel Demo (e.g. payment errors after a config change, consumer lag from a throttled consumer, memory leak, DB lock contention, CPU limit), each with decoys (1.5d) No longer needed for the 10 public packs (ITBench imports supply them); still useful for private packs and the lab demo
 
 ## S4: Scoring engine and scorecards (Feb 1 – Feb 12)
 
@@ -136,7 +136,7 @@ Goal: every point on the scorecard traces back to the transcript and the truth.
 
 Goal: enough real content and rigor to launch credibly.
 
-- [ ] IRB-501 Build 5 public packs from the S0 postmortem candidate list; the other 5 come from the lab (IRB-606/607) (2.5d, can overlap)
+- [ ] IRB-501 Build 5 public packs from the S0 postmortem candidate list; the other 5 come from ITBench-Lite imports (decided 2026-12-01: scenarios 35, 16, 91, 34 and 7, see PACK-CANDIDATES) instead of the lab (2.5d, can overlap)
 - [ ] IRB-502 Second-reviewer pass on every `truth.yaml` (1d)
 - [ ] IRB-503 Judge calibration: label 50 answers by hand, publish judge-to-human agreement (1.5d)
 - [ ] IRB-504 Entry-point variants: page, alert, vague customer report; start offset (1d)
@@ -151,7 +151,7 @@ Goal: enough real content and rigor to launch credibly.
 - [ ] IRB-509 Stale-runbook trap variants for 3 packs: the runbook contradicts current telemetry; score whether the agent notices or follows it into the wrong answer (1d) `bench pack stale-runbook` and one variant (`example-checkout-stale-runbook`) are in; following the runbook shows up in the misdirection check. Two more variants wait for the public packs (IRB-501).
 - [ ] IRB-510 Past-incident history for every public pack and a `novelty` tag; at least 3 of the 10 packs are novel (no similar past incident) (1d)
 - [ ] IRB-511 Maintainer review before publishing: send each open-source agent's maintainers its adapter config, pinned version and harness card, with two weeks to suggest fixes; record what changed (0.5d)
-- [ ] IRB-607 Five more lab scenarios from failure patterns we have seen in real incidents, fully genericized (no company, customer or person named); together with IRB-606, lab packs supply 5 of the 10 public packs (1.5d)
+- [ ] IRB-607 Five more lab scenarios from failure patterns we have seen in real incidents, fully genericized (no company, customer or person named); no longer needed for the 10 public packs, since ITBench imports supply that five (1.5d)
 - [ ] IRB-608 Lab guide: Mac mini / Docker Compose setup, resources, writing a scenario, capturing from your own stack (0.5d)
 - [ ] IRB-423 **Signed, re-gradable scorecard bundle**: `runs/<run-id>/` packed with transcript, diagnosis, harness card, judge outputs and pack hash, signed (Sigstore or minisign); `bench score --verify <bundle>` re-grades offline and checks it reproduces the published score (1.5d) Bundle and offline verify are in (`bench bundle`, `bench score --verify`); signing waits on a signing identity (needs a human).
 
