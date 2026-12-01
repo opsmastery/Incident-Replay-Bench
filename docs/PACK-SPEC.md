@@ -177,7 +177,7 @@ Events with `source: alarm` are also what `get_current_alerts` delivers: they ar
 
 ### Provenance
 
-Each pack must record where its telemetry came from: `reconstructed` (from a postmortem, ADR 0004), `captured` (from a live stack, including the lab, ADR 0005) or `imported` (from another dataset). The manifest's `telemetry_provenance` field records it. It's required for `lab` packs (always `captured`) and packs from real incidents, and optional for `synthetic` ones. Scorecards show it.
+Each pack must record where its telemetry came from: `reconstructed` (from a postmortem, ADR 0004; generated with `bench pack generate`, see [TELEMETRY-SCENARIOS.md](TELEMETRY-SCENARIOS.md)), `captured` (from a live stack, including the lab, ADR 0005) or `imported` (from another dataset). The manifest's `telemetry_provenance` field records it. It's required for `lab` packs (always `captured`) and packs from real incidents, and optional for `synthetic` ones. Scorecards show it.
 
 ## `runbooks/` and `incident_history/`
 

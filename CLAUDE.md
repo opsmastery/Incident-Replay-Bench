@@ -44,6 +44,7 @@ src/replay_bench/
   leaks.py        leak scanner for `bench pack validate` (reads truth: harness-side only)
   scrub.py        `bench pack scrub`: salted, stable pseudonyms for hosts, IPs, emails, secrets (operator-side)
   variants.py     `bench pack gap` / `stale-runbook`: pack variants (telemetry dropped, or a runbook that points the wrong way); fresh canary each
+  generator.py    `bench pack generate`: telemetry scenario YAML to a pack's telemetry/, seeded; never writes truth (operator-side)
   itbench.py      `bench pack import itbench`: an ITBench-Lite SRE scenario folder to a pack (operator-side)
   scenario.py     lab seed scenarios: validate, render truth/changes/alert/manifest
   lab/            operator-side lab tooling (never imported by bench serve): config, injector, capture, seed
@@ -64,9 +65,9 @@ src/replay_bench/
 agents/        registry.yaml: the agents the benchmark runs (docs/AGENT-REGISTRY.md)
 packs/         incident packs; the example-* packs are synthetic (example-checkout-stale-runbook is a variant)
 lab/scenarios/ lab seed scenarios (docs/LAB-SCENARIOS.md)
-examples/      scripted-run.yaml: run config for the scripted example agent
+examples/      scripted-run.yaml: run config for the scripted example agent; scenarios/: telemetry scenarios
 tests/         pytest, one test file per module
-docs/          SPEC, SPRINTS, FEATURE-RESEARCH, PACK-SPEC, DIAGNOSIS-SPEC, QUERY-LANGUAGES, RUN-CONFIG, AGENT-TOOLS, TRANSCRIPT, LAB-SCENARIOS, CAPTURE, OPERATOR-MCP, ADAPTERS, AGENT-REGISTRY, CHECKS, SCRUB, PACK-AUTHORING, IMPORTERS-SPIKE, adr/, DEVLOG
+docs/          SPEC, SPRINTS, FEATURE-RESEARCH, PACK-SPEC, DIAGNOSIS-SPEC, QUERY-LANGUAGES, RUN-CONFIG, AGENT-TOOLS, TRANSCRIPT, LAB-SCENARIOS, CAPTURE, OPERATOR-MCP, ADAPTERS, AGENT-REGISTRY, CHECKS, SCRUB, PACK-AUTHORING, TELEMETRY-SCENARIOS, IMPORTERS-SPIKE, adr/, DEVLOG
 ```
 
 ## Invariants: never break these

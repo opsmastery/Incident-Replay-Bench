@@ -57,9 +57,10 @@ events are JSON. Two ways to get them:
 
 - **Captured** from a real or lab stack: `bench pack capture` ([CAPTURE.md](CAPTURE.md)).
   Set `telemetry_provenance: captured`.
-- **Generated** from the story: copy `scripts/make_example_telemetry.py` or
-  `scripts/make_belief_revision_pack.py` and change the timeline. Seed every random choice
-  so the same seed writes the same data. Set `telemetry_provenance: reconstructed`.
+- **Generated** from the story: write a telemetry scenario and run `bench pack generate`
+  ([TELEMETRY-SCENARIOS.md](TELEMETRY-SCENARIOS.md)); keep the scenario outside the pack.
+  For something the scenario format can't express, copy `scripts/make_example_telemetry.py`
+  and seed every random choice. Set `telemetry_provenance: reconstructed`.
 
 Either way, check the story through the agent's tools: serve the pack (`bench serve`) or
 query it from a test with `IncidentWorld`, and confirm that at `t0` the symptom is visible,

@@ -11,7 +11,15 @@ from typing import Any
 
 from jsonschema import Draft202012Validator
 
-SCHEMA_NAMES = ("manifest", "truth", "diagnosis", "events", "scenario", "checks")
+SCHEMA_NAMES = (
+    "manifest",
+    "truth",
+    "diagnosis",
+    "events",
+    "scenario",
+    "checks",
+    "telemetry-scenario",
+)
 
 
 def schema(name: str) -> dict[str, Any]:

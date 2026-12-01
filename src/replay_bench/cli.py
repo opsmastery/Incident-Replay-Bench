@@ -292,6 +292,32 @@ def _cmd_pack_import(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_pack_generate(args: argparse.Namespace) -> int:
+    from .generator import GeneratorError, generate
+    from .pack import validate_pack
+
+    try:
+        report = generate(args.scenario, args.out, seed=args.seed, force=args.force)
+    except (GeneratorError, OSError) as e:
+        print(f"FAIL  {e}")
+        return 1
+    for table, n in report.rows.items():
+        print(f"OK    {table}: {n}")
+    window = (
+        f"{report.start.isoformat().replace('+00:00', 'Z')}.."
+        f"{report.end.isoformat().replace('+00:00', 'Z')}"
+    )
+    print(f"OK    wrote {report.out / 'telemetry'} (window {window})")
+    if not (Path(args.out) / "manifest.yaml").exists():
+        print("NOTE  no manifest.yaml yet: set t0, duration_minutes and")
+        print("      telemetry_window_before_minutes to match the scenario's window")
+        return 0
+    problems = validate_pack(args.out)
+    for p in problems:
+        print(f"FAIL  {p}")
+    return 1 if problems else 0
+
+
 def _cmd_pack_scrub(args: argparse.Namespace) -> int:
     import os
 
@@ -777,6 +803,19 @@ def build_parser() -> argparse.ArgumentParser:
         "--herring", required=True, help="what the runbook points at, naming an identifier"
     )
     st.set_defaults(func=_cmd_pack_stale_runbook)
+    gen = pack_sub.add_parser(
+        "generate",
+        help="generate a pack's telemetry from a telemetry scenario (seeded)",
+        description="Writes metrics, logs, traces and events into PACK/telemetry/ from a "
+        "telemetry scenario YAML (services, baseline, effects such as the fault and red "
+        "herrings). Same scenario and seed give byte-identical files. Writes no truth. The "
+        "scenario must live outside the pack. See docs/TELEMETRY-SCENARIOS.md.",
+    )
+    gen.add_argument("scenario", help="telemetry scenario YAML (kept outside the pack)")
+    gen.add_argument("--out", required=True, help="pack folder; telemetry/ is written inside")
+    gen.add_argument("--seed", type=int, default=None, help="override the scenario's seed")
+    gen.add_argument("--force", action="store_true", help="replace existing telemetry files")
+    gen.set_defaults(func=_cmd_pack_generate)
     ip = pack_sub.add_parser(
         "import",
         help="convert a scenario from another benchmark into a pack (itbench)",
