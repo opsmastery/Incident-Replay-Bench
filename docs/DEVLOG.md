@@ -14,6 +14,12 @@ PR: <link>
 
 ---
 
+## 2026-12-01 · IRB-109 · Scenario-to-telemetry generator
+Plan: a seeded generator from a YAML telemetry scenario (services, baseline, call graph, time-bounded effects for the fault and red herrings, logs, events, alerts) to a pack's telemetry/; `bench pack generate`; a JSON Schema; the example story as the first scenario. Writes no truth. Tests: validation errors, effect strength, propagation along calls, byte-identical output per seed, unsafe locations, a valid example pack, clock gating, the CLI.
+Result: `src/replay_bench/generator.py`, `schemas/telemetry-scenario.schema.json`, `bench pack generate`, `docs/TELEMETRY-SCENARIOS.md`, `examples/scenarios/checkout-pool-exhaustion.yaml`. Effects don't say which one is the cause, so the format serves faults, herrings and mitigations alike. Refuses a scenario inside the pack (it names the cause) and a manifest whose window differs; replaces telemetry only with --force. The example scenario rebuilds the example story (pool max 10 from 15:20 to 16:09, wait up 2000×, DB query time flat) and validates; the committed example pack keeps its own generator so its data and fingerprint don't change. Replaces an earlier uncommitted draft that wasn't in the package and needed pandas and numpy. 17 tests.
+Left / follow-ups: reconstructions for real postmortems (IRB-501) use this; spans per effect (for example a `db.pool.acquire` child span) could come later if a story needs them.
+PR: https://github.com/opsmastery/Incident-Replay-Bench/pull/84
+
 ## 2026-11-29 · IRB-505e · Import all ITBench-Lite scenarios
 Plan: re-import every scenario with the final importer on the lab machine, into a separate folder; swap it in only if all validate; leak-scan each pack; record the results.
 Result: 34 of 35 import and validate (about 490 MB in total); swapped into the lab machine's `packs.local/` (previous set kept as a backup). Scenario-38 is unsupported: a cost scenario whose root cause is all HPAs, with no service. 28 truths come from non-service root causes and carry review notes; a few attributions look wrong and are listed in IMPORTERS-SPIKE for the reviewer. No fault-injector objects remain; 10 packs get heuristic `names-cause` warnings from genuine symptoms, which stay in.

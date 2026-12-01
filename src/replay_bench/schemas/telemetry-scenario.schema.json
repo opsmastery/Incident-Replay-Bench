@@ -1,0 +1,181 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/opsmastery/Incident-Replay-Bench/schemas/telemetry-scenario.schema.json",
+  "title": "Telemetry scenario (v0)",
+  "description": "See docs/TELEMETRY-SCENARIOS.md. Describes services, their baseline, and time-bounded effects (the fault and the red herrings alike); bench pack generate turns it into a pack's telemetry with a fixed seed. The file names the cause, so it is harness-side and never goes inside a pack.",
+  "type": "object",
+  "required": ["spec_version", "t0", "window", "services"],
+  "properties": {
+    "spec_version": { "const": "0" },
+    "seed": { "type": "integer" },
+    "t0": { "type": "string", "minLength": 1 },
+    "window": {
+      "type": "object",
+      "required": ["before_minutes", "after_minutes"],
+      "properties": {
+        "before_minutes": { "type": "integer", "minimum": 1 },
+        "after_minutes": { "type": "integer", "minimum": 1 },
+        "step": { "$ref": "#/$defs/duration" }
+      },
+      "additionalProperties": false
+    },
+    "noise": { "type": "number", "minimum": 0, "maximum": 1 },
+    "traffic": {
+      "type": "object",
+      "properties": {
+        "peak_hour": { "type": "number", "minimum": 0, "maximum": 24 },
+        "amplitude": { "type": "number", "minimum": 0 },
+        "width_hours": { "type": "number", "exclusiveMinimum": 0 }
+      },
+      "additionalProperties": false
+    },
+    "services": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["name"],
+        "properties": {
+          "name": { "$ref": "#/$defs/id" },
+          "rps": { "type": "number", "minimum": 0 },
+          "latency_ms": { "type": "number", "exclusiveMinimum": 0 },
+          "error_ratio": { "$ref": "#/$defs/ratio" },
+          "cpu": { "type": ["number", "null"], "minimum": 0, "maximum": 1 },
+          "calls": { "type": "array", "items": { "$ref": "#/$defs/id" } },
+          "operation": { "type": "string", "minLength": 1 },
+          "span_kind": { "enum": ["internal", "server", "client", "producer", "consumer"] },
+          "traces_per_step": { "type": "integer", "minimum": 0 },
+          "gauges": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["metric", "baseline"],
+              "properties": {
+                "metric": { "$ref": "#/$defs/metric" },
+                "baseline": { "type": "number" },
+                "noise": { "type": "number", "minimum": 0 },
+                "integer": { "type": "boolean" },
+                "labels": { "$ref": "#/$defs/labels" }
+              },
+              "additionalProperties": false
+            }
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "effects": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["service", "at"],
+        "properties": {
+          "note": { "type": "string" },
+          "service": { "$ref": "#/$defs/id" },
+          "at": { "$ref": "#/$defs/time" },
+          "until": { "$ref": "#/$defs/time" },
+          "ramp": { "$ref": "#/$defs/duration" },
+          "recover": { "$ref": "#/$defs/duration" },
+          "latency_x": { "type": "number", "exclusiveMinimum": 0 },
+          "error_ratio": { "$ref": "#/$defs/ratio" },
+          "cpu": { "type": "number", "minimum": -1, "maximum": 1 },
+          "traffic_x": { "type": "number", "minimum": 0 },
+          "span_error": { "type": "string", "minLength": 1 },
+          "gauges": { "type": "object", "additionalProperties": { "type": "number" } },
+          "set": { "type": "object", "additionalProperties": { "type": "number" } },
+          "logs": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["body", "every"],
+              "properties": {
+                "body": { "type": "string", "minLength": 1 },
+                "every": { "$ref": "#/$defs/duration" },
+                "severity": { "$ref": "#/$defs/severity" },
+                "min_strength": { "type": "number", "minimum": 0, "maximum": 1 }
+              },
+              "additionalProperties": false
+            }
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "background_logs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["service", "body", "every"],
+        "properties": {
+          "service": { "type": "string", "minLength": 1 },
+          "body": { "type": "string", "minLength": 1 },
+          "every": { "$ref": "#/$defs/duration" },
+          "severity": { "$ref": "#/$defs/severity" }
+        },
+        "additionalProperties": false
+      }
+    },
+    "logs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["at", "service", "body"],
+        "properties": {
+          "at": { "$ref": "#/$defs/time" },
+          "service": { "$ref": "#/$defs/id" },
+          "body": { "type": "string", "minLength": 1 },
+          "severity": { "$ref": "#/$defs/severity" },
+          "repeat": { "type": "integer", "minimum": 1 },
+          "every": { "$ref": "#/$defs/duration" }
+        },
+        "additionalProperties": false
+      }
+    },
+    "events": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["at", "source", "message"],
+        "properties": {
+          "at": { "$ref": "#/$defs/time" },
+          "source": { "enum": ["kubernetes", "alarm", "trap", "other"] },
+          "message": { "type": "string", "minLength": 1 },
+          "type": { "type": "string" },
+          "object": { "type": "string" },
+          "service": { "type": "string" },
+          "severity": { "type": "string" }
+        },
+        "additionalProperties": false
+      }
+    },
+    "alerts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["at", "name", "service"],
+        "properties": {
+          "at": { "$ref": "#/$defs/time" },
+          "name": { "type": "string", "minLength": 1 },
+          "service": { "$ref": "#/$defs/id" },
+          "severity": { "type": "string", "minLength": 1 },
+          "resolved": { "$ref": "#/$defs/time" }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "id": { "type": "string", "pattern": "^[a-z0-9]+([-_.][a-z0-9]+)*$" },
+    "metric": { "type": "string", "pattern": "^[a-zA-Z_:][a-zA-Z0-9_:]*$" },
+    "ratio": { "type": "number", "minimum": 0, "maximum": 1 },
+    "duration": { "type": "string", "pattern": "^[0-9]+(\\.[0-9]+)?(s|m|h)$" },
+    "time": {
+      "type": "string",
+      "minLength": 1,
+      "description": "ISO 8601 with a zone, or an offset from t0 such as -22m or +28m"
+    },
+    "severity": { "enum": ["DEBUG", "INFO", "WARN", "ERROR", "FATAL"] },
+    "labels": { "type": "object", "additionalProperties": { "type": "string" } }
+  }
+}

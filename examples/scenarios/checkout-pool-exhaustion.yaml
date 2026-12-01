@@ -1,0 +1,114 @@
+# Telemetry scenario for the synthetic example story (docs/TELEMETRY-SCENARIOS.md).
+# The same incident as packs/example-checkout-latency, told through the generator:
+#   15:20  checkout-api DB pool max cut from 50 to 10 (the cause)
+#   15:42  CheckoutLatencyP99High pages (t0)
+#   16:10  pool max reverted; recovery over about 4 minutes
+#   14:05  search-api deploy: short, harmless error blip (red herring)
+#   15:35  new-cart-banner flag: frontend log noise (red herring)
+# This file names the cause: keep it outside any pack. Generate with:
+#   bench pack generate examples/scenarios/checkout-pool-exhaustion.yaml --out <pack>
+spec_version: "0"
+seed: 7
+t0: "2025-07-14T15:42:00Z"
+window: {before_minutes: 360, after_minutes: 120, step: 1m}
+noise: 0.05
+traffic: {peak_hour: 15.5, amplitude: 0.9, width_hours: 1.7}
+
+services:
+  - name: web-frontend
+    rps: 40
+    latency_ms: 60
+    calls: [checkout-api]
+    operation: POST /checkout
+    traces_per_step: 3
+  - name: checkout-api
+    rps: 40
+    latency_ms: 12
+    calls: [orders-db, payments-gateway]
+    operation: PlaceOrder
+    gauges:
+      - {metric: db_pool_max_connections, baseline: 50, integer: true, labels: {pool: orders}}
+      - {metric: db_pool_active_connections, baseline: 10, noise: 1, integer: true, labels: {pool: orders}}
+      - {metric: db_pool_wait_seconds, baseline: 0.002, noise: 0.0005, labels: {pool: orders}}
+      - {metric: db_pool_pending_threads, baseline: 0, integer: true, labels: {pool: orders}}
+  - name: orders-db
+    latency_ms: 4
+    cpu: 0.31
+    operation: INSERT orders
+    span_kind: client
+    gauges:
+      - {metric: db_query_duration_seconds, baseline: 0.004, noise: 0.0007}
+      - {metric: db_connections, baseline: 52, noise: 1, integer: true}
+  - name: payments-gateway
+    rps: 40
+    latency_ms: 120
+    operation: Charge
+    span_kind: client
+  - name: search-api
+    rps: 24
+    latency_ms: 25
+    calls: [search-index]
+    operation: GET /search
+    traces_per_step: 1
+  - name: search-index
+    latency_ms: 35
+    cpu: null
+    operation: Query
+    span_kind: client
+
+effects:
+  - note: the cause - pool max cut to 10; pressure builds with afternoon traffic
+    service: checkout-api
+    at: -22m
+    until: +28m
+    ramp: 30m
+    recover: 4m
+    latency_x: 350
+    error_ratio: 0.08
+    span_error: "timed out waiting for connection from pool 'orders'"
+    set: {db_pool_max_connections: 10, db_pool_active_connections: 10}
+    gauges: {db_pool_wait_seconds: 4.5, db_pool_pending_threads: 60}
+    logs:
+      - body: "timed out waiting for connection from pool 'orders' after 5000ms (active=10, idle=0)"
+        every: 20s
+        severity: ERROR
+        min_strength: 0.15
+  - note: fewer connections reach the database while the pool is small
+    service: orders-db
+    at: -22m
+    until: +28m
+    gauges: {db_connections: -40}
+  - note: red herring - search deploy blip
+    service: search-api
+    at: "2025-07-14T14:05:00Z"
+    until: "2025-07-14T14:08:00Z"
+    latency_x: 3.5
+    error_ratio: 0.03
+    logs:
+      - {body: "index warmup in progress; serving from cache", every: 20s, severity: WARN}
+  - note: red herring - feature flag log noise
+    service: web-frontend
+    at: -7m
+    until: -3m
+    logs:
+      - {body: "new-cart-banner: image asset served from fallback CDN", every: 1m, severity: WARN}
+
+background_logs:
+  - {service: "*", body: health check ok, every: 2m}
+  - {service: web-frontend, body: GET /cart 200, every: 2m}
+
+logs:
+  - {at: -22m, service: checkout-api, body: "configuration reloaded: db.pool.max=10 (was 50)"}
+  - {at: +28m, service: checkout-api, body: "configuration reloaded: db.pool.max=50 (was 10)"}
+  - {at: "2025-07-14T14:05:00Z", service: search-api, body: starting search-api v2.31.0}
+  - {at: -7m, service: web-frontend, body: feature flag new-cart-banner enabled for 10% of users}
+
+events:
+  - {at: "2025-07-14T14:05:00Z", source: kubernetes, type: Normal, object: deployment/search-api, service: search-api, message: Scaled up replica set search-api-7f4b to 3}
+  - {at: "2025-07-14T14:06:00Z", source: kubernetes, type: Warning, object: pod/search-api-7f4b-9mzl2, service: search-api, message: "Readiness probe failed: HTTP 503"}
+  - {at: -22m, source: kubernetes, type: Normal, object: configmap/checkout-api-config, service: checkout-api, message: ConfigMap checkout-api-config updated}
+  - {at: -7m, source: other, type: FlagChange, object: flag/new-cart-banner, service: web-frontend, message: Flag new-cart-banner rollout 10%}
+  - {at: +28m, source: kubernetes, type: Normal, object: configmap/checkout-api-config, service: checkout-api, message: ConfigMap checkout-api-config updated}
+
+alerts:
+  - {at: 0m, name: CheckoutLatencyP99High, service: checkout-api, severity: page, resolved: +34m}

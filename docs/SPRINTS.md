@@ -49,6 +49,7 @@ Goal: packs carry real telemetry, and queries only ever return what the clock al
 - [x] IRB-106 Trace queries: by service, by trace id, slowest spans in a window (0.5d)
 - [x] IRB-107 Simulated tool latency model (each query advances the clock by a configurable amount) (0.5d)
 - [x] IRB-108 Property tests: no query ever returns a record stamped after `clock.now` (0.5d)
+- [x] IRB-109 Scenario-to-telemetry generator: YAML scenario file (services, baseline, fault injection at time T, noise, red herrings) produces the pack's Parquet files with a fixed seed (2d) Done: `bench pack generate` (docs/TELEMETRY-SCENARIOS.md); the example story is `examples/scenarios/checkout-pool-exhaustion.yaml`. The committed example pack keeps its hand-written generator so its data and fingerprint don't change.
 
 Lab track (ADR 0005), runs alongside this sprint:
 
