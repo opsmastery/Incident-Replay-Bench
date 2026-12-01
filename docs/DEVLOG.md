@@ -18,7 +18,7 @@ PR: <link>
 Plan: record the decision that five public packs come from ITBench-Lite imports instead of lab scenarios, and pick them.
 Result: chose scenarios 35, 16, 91, 34 and 7 for a spread of failure types (JVM memory, deployment config change, network partition, data-store config, feature flag), specific failure modes, unambiguous service attribution and few leak warnings; recorded in PACK-CANDIDATES with the reasons others were left out. IRB-606/607 are no longer on the path to the 10 public packs.
 Left / follow-ups: IRB-502 two-person truth review for these five; human timelines, red herrings and novelty; decide how imported public packs ship (publish separately, or rebuild with `bench pack import`) before IRB-508. The postmortem five still wait on the licensing decision.
-PR: (pending)
+PR: https://github.com/opsmastery/Incident-Replay-Bench/pull/85
 
 ## 2026-12-01 · IRB-109 · Scenario-to-telemetry generator
 Plan: a seeded generator from a YAML telemetry scenario (services, baseline, call graph, time-bounded effects for the fault and red herrings, logs, events, alerts) to a pack's telemetry/; `bench pack generate`; a JSON Schema; the example story as the first scenario. Writes no truth. Tests: validation errors, effect strength, propagation along calls, byte-identical output per seed, unsafe locations, a valid example pack, clock gating, the CLI.
