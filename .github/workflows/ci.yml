@@ -39,3 +39,5 @@ jobs:
         run: pytest -q
       - name: Validate example pack
         run: bench pack validate packs/example-checkout-latency
+      - name: Reproducibility check
+        run: bench score --verify tests/fixtures/example-checkout-latency.bundle.tar.gz --pack packs/example-checkout-latency
