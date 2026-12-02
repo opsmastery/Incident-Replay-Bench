@@ -18,7 +18,7 @@ PR: <link>
 Plan: Aurora is a self-hosted stack, not a CLI, so drive it the way its docs allow from outside: register the run's MCP server once as a custom MCP server, start an RCA with `trigger_rca` on Aurora's MCP server, poll `get_incident`; test with an in-process stand-in (no install, no paid model); pin the version.
 Result: `adapters/aurora.py` (`--agent aurora`): serves the run's tools on a fixed, configurable address (`_HttpServer` gained host, port and public host), calls `trigger_rca` with the page plus a note naming the registered server, polls until `auroraStatus` is complete or error, returns `summary` as the final text (error maps to agent_error with `unfinishedReason`). Aurora's built-in integrations can't be switched off per request, so the adapter refuses to run without `no_live_connectors: true` (the operator's attestation that the stack has nothing live), recorded on the card. No usage or cost (Aurora doesn't report it here). Registry entry pinned to v1.5.31 (Apache 2.0). Tool names, arguments and fields taken from v1.5.31's source. 8 tests.
 Left / follow-ups: IRB-308b, a first real run on a dedicated stack.
-PR: (pending)
+PR: https://github.com/opsmastery/Incident-Replay-Bench/pull/90
 
 ## 2026-12-01 · IRB-303 · HolmesGPT adapter
 Plan: run HolmesGPT's `holmes ask` against the run's MCP server with nothing live reachable; build on the MCP-command adapter; test with a stand-in CLI (no install, no paid model); register it with a pinned version.
