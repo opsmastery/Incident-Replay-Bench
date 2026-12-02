@@ -18,3 +18,11 @@ agents:
     adapter: holmesgpt
     pack_tags: []               # works through the replay tools only, so every pack
     notes: built-in Kubernetes, bash and internet toolsets are turned off; see docs/ADAPTERS.md
+  aurora:
+    name: Aurora
+    version: "v1.5.31"          # the Aurora release the stack runs (make prod-prebuilt VERSION=v1.5.31)
+    license: Apache-2.0 (agent); the model is a paid API
+    repo: https://github.com/Arvo-AI/aurora
+    adapter: aurora
+    pack_tags: []               # works through the replay tools only, so every pack
+    notes: needs a dedicated Aurora stack with no connectors besides the benchmark's MCP server; see docs/ADAPTERS.md
