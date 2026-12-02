@@ -90,15 +90,20 @@ class CommandConfig:
 
 
 class _HttpServer:
-    """The run's in-process MCP server on an ephemeral localhost port."""
+    """The run's in-process MCP server, on an ephemeral localhost port by default. Agents
+    that run elsewhere (a container stack) need a fixed ``port`` and the ``public_host``
+    they reach this machine by."""
 
-    def __init__(self, server: Any) -> None:
+    def __init__(
+        self, server: Any, host: str = "127.0.0.1", port: int = 0, public_host: str | None = None
+    ) -> None:
         import uvicorn
 
         app = server.streamable_http_app()
         self._sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-        self._sock.bind(("127.0.0.1", 0))
-        self.url = f"http://127.0.0.1:{self._sock.getsockname()[1]}/mcp"
+        self._sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        self._sock.bind((host, port))
+        self.url = f"http://{public_host or host}:{self._sock.getsockname()[1]}/mcp"
         self._server = uvicorn.Server(uvicorn.Config(app, log_level="warning", lifespan="on"))
         self._task: asyncio.Task[None] | None = None
 

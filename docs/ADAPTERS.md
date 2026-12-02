@@ -201,3 +201,59 @@ the number of HolmesGPT tool calls go in the outcome's metadata.
 **Not yet verified against a live HolmesGPT.** The adapter follows the 0.49.0 docs and
 source; the tests use a stand-in CLI. The first real run (which needs a model key and a
 budget) should confirm that the toolset names match and that the MCP server's tools show up.
+
+## Aurora (`adapters/aurora.py`, `--agent aurora`)
+
+[Aurora](https://github.com/Arvo-AI/aurora) (Apache 2.0, Arvo AI) is a self-hosted service
+(Docker Compose or Helm: Flask API, Celery workers, LangGraph agents), not a CLI (IRB-308).
+You run a **dedicated** Aurora stack for the benchmark, pinned with
+`make prod-prebuilt VERSION=v1.5.31`. Then, once:
+
+1. Configure no connectors and no cloud credentials. Leave `AWS_*` and the GCP OAuth
+   values empty, connect no Kubernetes cluster and no Datadog, Grafana or other
+   integration, and leave guardrails on. Aurora can't switch its built-in integrations
+   off per request, so the stack itself must have nothing live to reach (invariant 3).
+2. Register the benchmark's MCP server under **Connectors → Custom MCP Servers**. Use the
+   name `irb-incident` and the URL `http://host.docker.internal:8765/mcp`, then set its
+   read tools and `submit_diagnosis` to **Allow**. Background investigations don't get
+   Confirm tools.
+3. Create an MCP token under **Settings → API Tokens → MCP** and export it as
+   `AURORA_MCP_TOKEN`.
+
+```yaml
+agent:
+  no_live_connectors: true      # your attestation for step 1; the adapter refuses without it
+  # aurora_mcp_url: http://localhost:8811/mcp
+  # token_env: AURORA_MCP_TOKEN
+  # server_name: irb-incident    # as registered in step 2
+  # serve_host: 127.0.0.1        # where the run's server listens
+  # serve_port: 8765             # fixed, because the registration in step 2 is
+  # public_host: host.docker.internal
+  # poll_seconds: 10
+  # describe: {main_model: ..., rca_model: ...}   # Aurora's models, for the card
+```
+
+For each run, the adapter does three things:
+
+1. It serves the run's tools at `serve_host:serve_port`.
+2. It calls `trigger_rca` on Aurora's MCP server (`Authorization: Bearer $AURORA_MCP_TOKEN`).
+   The page is the `issue_description`, along with a note naming the `irb-incident` server.
+   The incident title and severity and the alert's service are sent too.
+3. It polls `get_incident` until `auroraStatus` is `complete` or `error`.
+
+Aurora's agent reaches the incident tools through its `mcp_list_tools` / `mcp_call_tool`,
+so the transcript records them like any agent's calls. The incident's `summary` becomes
+the final text. `auroraStatus: error` is an `agent_error`, with `unfinishedReason` as the
+detail.
+
+**Limits.** Aurora reports no token usage through this interface, so these runs have no
+usage and no cost. The incident's `tokenUsage`, when present, goes into the outcome
+metadata, and Aurora's models go on the card through `describe`. Custom MCP servers are
+organization-wide, so run Aurora packs one at a time. On a timeout the harness stops
+serving, but the investigation inside Aurora keeps going until Aurora gives up
+(`INVESTIGATION_TIMEOUT_SECONDS`).
+
+**Not yet verified against a live Aurora.** The adapter follows v1.5.31's source
+(`server/aurora_mcp/tools_always_on.py`, `server/routes/incidents_routes.py`). The tests
+use an in-process stand-in. The first real run should confirm the `trigger_rca` response
+and that a background RCA uses the custom server's Allow tools.

@@ -14,6 +14,12 @@ PR: <link>
 
 ---
 
+## 2026-12-01 · IRB-308 · Aurora adapter
+Plan: Aurora is a self-hosted stack, not a CLI, so drive it the way its docs allow from outside: register the run's MCP server once as a custom MCP server, start an RCA with `trigger_rca` on Aurora's MCP server, poll `get_incident`; test with an in-process stand-in (no install, no paid model); pin the version.
+Result: `adapters/aurora.py` (`--agent aurora`): serves the run's tools on a fixed, configurable address (`_HttpServer` gained host, port and public host), calls `trigger_rca` with the page plus a note naming the registered server, polls until `auroraStatus` is complete or error, returns `summary` as the final text (error maps to agent_error with `unfinishedReason`). Aurora's built-in integrations can't be switched off per request, so the adapter refuses to run without `no_live_connectors: true` (the operator's attestation that the stack has nothing live), recorded on the card. No usage or cost (Aurora doesn't report it here). Registry entry pinned to v1.5.31 (Apache 2.0). Tool names, arguments and fields taken from v1.5.31's source. 8 tests.
+Left / follow-ups: IRB-308b, a first real run on a dedicated stack.
+PR: (pending)
+
 ## 2026-12-01 · IRB-303 · HolmesGPT adapter
 Plan: run HolmesGPT's `holmes ask` against the run's MCP server with nothing live reachable; build on the MCP-command adapter; test with a stand-in CLI (no install, no paid model); register it with a pinned version.
 Result: `adapters/holmes.py` (`--agent holmesgpt`): writes a per-run HolmesGPT config naming the run's Streamable HTTP server as the only MCP server and turning off the live toolsets (kubernetes/core, kubernetes/logs, kubernetes/live-metrics, kubernetes/kube-prometheus-stack, bash, internet); runs `holmes ask --no-interactive --bash-always-deny` with a scratch HOME so no kubeconfig or user config is found; maps the JSON output (`result`, `num_llm_calls`, RequestStats tokens and `total_cost`) onto the result and usage. `CommandAdapter` gained `_prepare` / `_argv` hooks. Registry entry pinned to 0.49.0 (Apache 2.0). Flags and fields taken from the 0.49.0 docs and source (holmes/main.py, cli_commons.py, tool_calling_llm.py, llm_usage.py). 9 tests.

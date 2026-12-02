@@ -48,7 +48,7 @@ src/replay_bench/
   itbench.py      `bench pack import itbench`: an ITBench-Lite SRE scenario folder to a pack (operator-side)
   scenario.py     lab seed scenarios: validate, render truth/changes/alert/manifest
   lab/            operator-side lab tooling (never imported by bench serve): config, injector, capture, seed
-  adapters/       agent adapter interface, run_adapter() (timeout, budgets, usage, cost), claude.py baseline, command.py any MCP-capable agent as a subprocess, holmes.py HolmesGPT CLI (live toolsets off)
+  adapters/       agent adapter interface, run_adapter() (timeout, budgets, usage, cost), claude.py baseline, command.py any MCP-capable agent as a subprocess, holmes.py HolmesGPT CLI (live toolsets off), aurora.py Aurora stack via its MCP server
   runs.py         `bench run`: k runs per pack and agent, a fresh world each, runs/<batch>/run-NN/
   harness_card.py the conditions of one run (versions, pack and tool hashes, agent, limits); truth-free
   registry.py     agents/registry.yaml: agents under test, their pinned versions and supported pack tags
