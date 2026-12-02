@@ -47,6 +47,7 @@ RUN_CONFIG_SECTIONS = frozenset({"latency", "approvals", "limits", "pricing", "a
 BUILTIN_AGENTS = {
     "claude": "replay_bench.adapters.claude:ClaudeAdapter",
     "mcp-command": "replay_bench.adapters.command:CommandAdapter",
+    "holmesgpt": "replay_bench.adapters.holmes:HolmesAdapter",
 }
 
 

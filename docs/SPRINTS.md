@@ -86,7 +86,8 @@ Goal: one command runs several agents, several times, under identical conditions
 
 - [x] IRB-301 Adapter interface: start, send alert, receive diagnosis, timeout, collect usage and cost (1d)
 - [x] IRB-302 Baseline agent: Claude via the Anthropic API with MCP tools, pinned model and prompt (1.5d)
-- [ ] IRB-303 HolmesGPT adapter (1.5d)
+- [x] IRB-303 HolmesGPT adapter (1.5d)
+- [ ] IRB-303b First real HolmesGPT run on the example pack (needs a human: model key and budget); confirm toolset names and that the MCP tools appear
 - [x] IRB-304 Generic MCP-client adapter: wraps any agent that can be pointed at an MCP server (1d)
 - [x] IRB-305 `bench run --pack --agent --runs k` with seeds, timeouts and a fresh server per run (1d)
 - [x] IRB-306 Harness card written with every run: model, prompt hash, tool set, limits, temperature, adapter version (0.5d)

@@ -139,3 +139,65 @@ command (placeholders unexpanded) and its hash and the `pass_env` names, never v
 reach it. It is still an ordinary process on the same machine: an agent with file-system
 tools could open `packs/<id>/truth.yaml`. Run agents you don't control in a container or
 sandbox that cannot see the pack folders (invariant 1).
+
+## HolmesGPT (`adapters/holmes.py`, `--agent holmesgpt`)
+
+[HolmesGPT](https://github.com/HolmesGPT/holmesgpt) (Apache 2.0) is an open-source
+investigation agent with a CLI (IRB-303). The adapter builds on the MCP-command adapter:
+it serves the run's tools over Streamable HTTP, writes a HolmesGPT config naming that
+server as the only data source, and runs one non-interactive `holmes ask` with the page as
+the prompt. Install the pinned release yourself (`pipx install holmesgpt==0.49.0`); the
+harness doesn't install it.
+
+```yaml
+agent:
+  model: anthropic/claude-sonnet-4-5-20250929   # a LiteLLM model string
+  pass_env: [ANTHROPIC_API_KEY]                  # the model's key; nothing else crosses
+  max_steps: 40                                  # holmes --max-steps
+  # holmes: /path/to/holmes                      # default: holmes on PATH
+  # disable_toolsets: [...]                      # default: the live toolsets below
+  # extra_args: [--fast-model, ...]              # appended to the command
+```
+
+The command, as the harness card records it:
+
+```
+holmes ask --prompt-file {prompt_file} --model <model> --no-interactive \
+    --bash-always-deny --max-steps <n> [extra_args]
+```
+
+plus `--config` and `--json-output-file`, both in the run's scratch folder. The generated
+config:
+
+```yaml
+mcp_servers:
+  incident:
+    description: Observability data for the incident under investigation
+    config: {url: "http://127.0.0.1:<port>/mcp", mode: streamable-http}
+    llm_instructions: ...cite call_id values, end with submit_diagnosis
+toolsets:
+  kubernetes/core: {enabled: false}
+  kubernetes/logs: {enabled: false}
+  kubernetes/live-metrics: {enabled: false}
+  kubernetes/kube-prometheus-stack: {enabled: false}
+  bash: {enabled: false}
+  internet: {enabled: false}
+```
+
+**Replay only (invariant 3).** HolmesGPT's built-in toolsets read live systems: `kubectl`,
+shell commands, web fetches. Three layers keep them away from anything real: the config
+turns them off, `--bash-always-deny` refuses every shell command that slips through, and
+the process gets a scratch `HOME`, so it finds no `~/.kube/config` and no
+`~/.holmes/config.yaml`. The card lists the disabled toolsets. The usual isolation caveat
+applies: run it in a sandbox that can't see `packs/`.
+
+**Answer and usage.** HolmesGPT is told to call `submit_diagnosis`; its final text comes
+from the JSON output's `result`. Usage comes from the same file (`prompt_tokens`,
+`completion_tokens`, `cached_tokens`, `cache_creation_tokens`, `total_cost`, as LiteLLM
+reported them), with cached tokens moved out of `input_tokens`. When `total_cost` is 0
+(LiteLLM didn't know the price) the run config's `pricing` is used. `num_llm_calls` and
+the number of HolmesGPT tool calls go in the outcome's metadata.
+
+**Not yet verified against a live HolmesGPT.** The adapter follows the 0.49.0 docs and
+source; the tests use a stand-in CLI. The first real run (which needs a model key and a
+budget) should confirm that the toolset names match and that the MCP server's tools show up.
