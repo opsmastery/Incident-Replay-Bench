@@ -1,3 +1,10 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/irb-logo-dark.svg">
+    <img src="docs/brand/irb-logo-light.svg" alt="irb" height="96">
+  </picture>
+</p>
+
 # Incident Replay Bench
 
 Replay real past incidents against AI SRE agents and score how well they find the root cause.
