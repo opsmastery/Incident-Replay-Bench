@@ -18,7 +18,7 @@ PR: <link>
 Plan: run OpenSRE's headless `opensre ask` against the run's MCP server with nothing live reachable; configure its generic `mcp` integration for the run's server only; test with a stand-in CLI (no install, no paid model); pin the version.
 Result: `adapters/opensre.py` (`--agent opensre`): `opensre --json ask --ephemeral -i <page> "<instruction>"` with `--allowed-tool mcp__incident__<tool>` for each of the run server's tools (MCP tools without readOnlyHint are approval-gated headless); `MCP_INSTANCES` names the run's server; an empty `OPENSRE_HOME` and scratch `HOME` mean no saved integrations, account or kubeconfig; settings can't override those or `OPENSRE_ALLOW_NETWORK`; never `--dangerously-bypass-approvals`. Parses the headless JSON (`response`; exit 3 = approval denied). No usage or cost (not reported headless). `CommandAdapter` keeps a `stdout_limit` per adapter and the run server's tool names. Registry entry pinned to 0.1.2026.12.2 (Apache 2.0). 6 tests.
 Left / follow-ups: IRB-309b, a first real run to confirm the `MCP_INSTANCES` entry shape and that the bridged tools appear.
-PR: (pending)
+PR: https://github.com/opsmastery/Incident-Replay-Bench/pull/91
 
 ## 2026-12-01 · IRB-308 · Aurora adapter
 Plan: Aurora is a self-hosted stack, not a CLI, so drive it the way its docs allow from outside: register the run's MCP server once as a custom MCP server, start an RCA with `trigger_rca` on Aurora's MCP server, poll `get_incident`; test with an in-process stand-in (no install, no paid model); pin the version.
