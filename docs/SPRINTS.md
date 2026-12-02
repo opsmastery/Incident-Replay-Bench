@@ -153,6 +153,7 @@ Goal: enough real content and rigor to launch credibly.
 - [ ] IRB-511 Maintainer review before publishing: send each open-source agent's maintainers its adapter config, pinned version and harness card, with two weeks to suggest fixes; record what changed (0.5d)
 - [ ] IRB-607 Five more lab scenarios from failure patterns we have seen in real incidents, fully genericized (no company, customer or person named); no longer needed for the 10 public packs, since ITBench imports supply that five (1.5d)
 - [x] IRB-512 Reproducibility check in CI: re-grade a recorded batch bundle with `bench score --verify` and fail on any difference (0.5d)
+- [x] IRB-513 Release files: SECURITY, CODE_OF_CONDUCT, CHANGELOG, and a clean-machine quickstart check in CI (15-minute limit) (0.5d)
 - [ ] IRB-608 Lab guide: Mac mini / Docker Compose setup, resources, writing a scenario, capturing from your own stack (0.5d)
 - [ ] IRB-423 **Signed, re-gradable scorecard bundle**: `runs/<run-id>/` packed with transcript, diagnosis, harness card, judge outputs and pack hash, signed (Sigstore or minisign); `bench score --verify <bundle>` re-grades offline and checks it reproduces the published score (1.5d) Bundle and offline verify are in (`bench bundle`, `bench score --verify`); signing waits on a signing identity (needs a human).
 

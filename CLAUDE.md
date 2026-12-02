@@ -66,6 +66,7 @@ agents/        registry.yaml: the agents the benchmark runs (docs/AGENT-REGISTRY
 packs/         incident packs; the example-* packs are synthetic (example-checkout-stale-runbook is a variant)
 lab/scenarios/ lab seed scenarios (docs/LAB-SCENARIOS.md)
 examples/      scripted-run.yaml: run config for the scripted example agent; scenarios/: telemetry scenarios
+scripts/       example-pack generators; quickstart_check.sh (CI's clean-machine quickstart)
 tests/         pytest, one test file per module
 docs/          SPEC, SPRINTS, FEATURE-RESEARCH, PACK-SPEC, DIAGNOSIS-SPEC, QUERY-LANGUAGES, RUN-CONFIG, AGENT-TOOLS, TRANSCRIPT, LAB-SCENARIOS, CAPTURE, OPERATOR-MCP, ADAPTERS, AGENT-REGISTRY, CHECKS, SCRUB, PACK-AUTHORING, TELEMETRY-SCENARIOS, IMPORTERS-SPIKE, adr/, brand/ (logo set), DEVLOG
 ```
