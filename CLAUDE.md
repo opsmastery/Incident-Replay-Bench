@@ -67,7 +67,7 @@ packs/         incident packs; the example-* packs are synthetic (example-checko
 lab/scenarios/ lab seed scenarios (docs/LAB-SCENARIOS.md)
 examples/      scripted-run.yaml: run config for the scripted example agent; scenarios/: telemetry scenarios
 tests/         pytest, one test file per module
-docs/          SPEC, SPRINTS, FEATURE-RESEARCH, PACK-SPEC, DIAGNOSIS-SPEC, QUERY-LANGUAGES, RUN-CONFIG, AGENT-TOOLS, TRANSCRIPT, LAB-SCENARIOS, CAPTURE, OPERATOR-MCP, ADAPTERS, AGENT-REGISTRY, CHECKS, SCRUB, PACK-AUTHORING, TELEMETRY-SCENARIOS, IMPORTERS-SPIKE, adr/, DEVLOG
+docs/          SPEC, SPRINTS, FEATURE-RESEARCH, PACK-SPEC, DIAGNOSIS-SPEC, QUERY-LANGUAGES, RUN-CONFIG, AGENT-TOOLS, TRANSCRIPT, LAB-SCENARIOS, CAPTURE, OPERATOR-MCP, ADAPTERS, AGENT-REGISTRY, CHECKS, SCRUB, PACK-AUTHORING, TELEMETRY-SCENARIOS, IMPORTERS-SPIKE, adr/, brand/ (logo set), DEVLOG
 ```
 
 ## Invariants: never break these

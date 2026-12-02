@@ -14,6 +14,12 @@ PR: <link>
 
 ---
 
+## 2026-12-01 · Brand · irb logo set
+Plan: a logo for Incident Replay Bench in the same construction and palette as the tvt logo, so the OpsMastery Labs tools read as one family; a brand README; a LinkedIn share card; the logo on the README.
+Result: `docs/brand/`: horizontal, stacked, mark, mono and favicon SVGs (dark and light), a 1200 × 627 share card (SVG and PNG), and a README covering the mark's meaning (incident bars, the clock's "now" line, the next bar hidden as an outline), colors, the shared Labs family rules and usage. README shows the logo, switching with the viewer's theme.
+Left / follow-ups: none.
+PR: https://github.com/opsmastery/Incident-Replay-Bench/pull/87
+
 ## 2026-12-01 · IRB-512 · Reproducibility check in CI
 Plan: record a batch (3 scripted-agent runs on the example pack), bundle it as a test fixture, and re-grade it in CI and in pytest with `bench score --verify`; RC1 exit criterion 8.
 Result: `tests/fixtures/example-checkout-latency.bundle.tar.gz` (5 KB; no local paths or names in it), a CI step after the example-pack validation, `tests/test_reproducibility.py`, and a CHECKS.md section on re-recording the fixture when a change to scores or the example pack is intended. Adds a check; loosens none.
