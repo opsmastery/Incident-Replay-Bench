@@ -168,6 +168,13 @@ class CommandAdapter(AgentAdapter):
         env.update({f"IRB_{k.upper()}": v for k, v in values.items()})
         return env
 
+    def _prepare(self, work: Path, values: dict[str, str]) -> None:
+        """Hook for subclasses: write files into the scratch folder before the agent starts
+        (a config file, say) and add values for placeholders. The base adapter needs none."""
+
+    def _argv(self, values: dict[str, str]) -> list[str]:
+        return [arg.format(**values) for arg in self.config.command]
+
     async def investigate(self, task: AgentTask, endpoint: McpEndpoint) -> AgentResult:
         if endpoint.server is None:
             raise ValueError("mcp-command adapter needs an in-process server to expose")
@@ -186,7 +193,8 @@ class CommandAdapter(AgentAdapter):
                     "output_file": str(output),
                     "run_id": task.run_id,
                 }
-                argv = [arg.format(**values) for arg in self.config.command]
+                self._prepare(work, values)
+                argv = self._argv(values)
                 with stdout.open("wb") as out, stderr.open("wb") as err:
                     self._proc = await asyncio.create_subprocess_exec(
                         *argv,
