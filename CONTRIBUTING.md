@@ -67,5 +67,10 @@ Runs against paid model APIs cost money; say so in the pull request, and never c
 ## Reporting a problem
 
 Open an issue with the command you ran, what you expected and what happened. If you find a
-way for an agent to see truth or future telemetry, please report it privately to the
-maintainers first: it invalidates scores.
+way for an agent to see truth or future telemetry, please report it privately as
+[SECURITY.md](SECURITY.md) describes: it invalidates scores. Everyone taking part follows the
+[code of conduct](CODE_OF_CONDUCT.md).
+
+When you change the README quickstart, keep `scripts/quickstart_check.sh` in step: CI runs it
+on a clean machine and fails if it breaks or takes longer than 15 minutes. Notable changes go
+in [CHANGELOG.md](CHANGELOG.md) under Unreleased.

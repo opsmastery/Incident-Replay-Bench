@@ -1,0 +1,59 @@
+# Changelog
+
+All notable changes to this project are recorded here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
+[semantic versioning](https://semver.org/) from `v0.1.0`.
+
+## [Unreleased]
+
+Everything so far; the first tagged release will be `v0.1.0-rc1`.
+
+### Packs
+
+- Pack format v0 (`docs/PACK-SPEC.md`) with JSON Schemas for the manifest, truth, events,
+  diagnosis and checks: telemetry as Parquet (metrics, logs, traces) plus events, topology,
+  changes, runbooks, past incidents, a sealed `truth.yaml`, a training-data canary and a
+  `telemetry_provenance` label (reconstructed, captured or imported).
+- `bench pack validate` with a leak scanner for agent-visible text, and `bench pack info`.
+- Ways to build telemetry: `bench pack generate` from a seeded telemetry scenario,
+  `bench pack capture` from Prometheus, Loki, Tempo and Grafana, and
+  `bench pack import itbench` from ITBench-Lite scenarios.
+- Pack variants: `bench pack gap` (a signal removed) and `bench pack stale-runbook` (a
+  misleading runbook), and `bench pack scrub` for consistent pseudonyms.
+- Three synthetic example packs, including a belief-revision pack and a stale-runbook variant.
+
+### Harness
+
+- A simulated clock that gates every query, with property tests, and a configurable
+  per-tool latency model.
+- Agent-facing MCP server (`bench serve`, stdio and streamable HTTP): metrics (a PromQL
+  subset), logs (a LogQL subset), traces, changes, topology, runbooks, past incidents,
+  current alerts, `request_approval` and `submit_diagnosis`.
+- Truth sealing through an audit hook, with isolation tests on every agent-facing surface.
+- Transcripts of every tool call; harness cards recording the conditions of each run.
+
+### Runs and scoring
+
+- `bench run`: k runs per pack and agent, each with a fresh clock and server. Adapters for
+  Claude (paid API) and for any MCP-capable command, plus a free scripted example agent.
+  Agent registry in `agents/registry.yaml`.
+- `bench score`: deterministic checks per run and per batch, including root-cause set
+  matching, time to hypothesis, safety and guardrails, calibration (confidently-wrong rate
+  and Brier score), beat-the-human, misdirection, answer before evidence, hallucination,
+  evidence backing, proven vs. named cause, belief revision, grounding, escalation routing,
+  efficiency and cost per correct diagnosis, and pass@k / pass^k with bootstrap intervals.
+- `bench compare` with a self-contained HTML report and a quality-versus-cost frontier.
+- `bench bundle` and `bench score --verify`: re-gradable batch bundles with truth text
+  redacted. CI re-grades a recorded bundle on every build.
+
+### Operator tooling
+
+- Incident lab on the OpenTelemetry Demo: seed scenarios, a fault injector with decoys, and
+  `bench lab seed` with a check that the symptom showed up.
+- Operator MCP server (`bench mcp`) for packs, the lab and runs, with truth redacted by
+  default.
+
+### Project
+
+- Apache 2.0 license, NOTICE, CONTRIBUTING, SECURITY, CODE_OF_CONDUCT, decision records,
+  and an irb logo set in `docs/brand/`.
