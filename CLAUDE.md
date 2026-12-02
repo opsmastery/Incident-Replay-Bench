@@ -68,7 +68,7 @@ lab/scenarios/ lab seed scenarios (docs/LAB-SCENARIOS.md)
 examples/      scripted-run.yaml: run config for the scripted example agent; scenarios/: telemetry scenarios
 scripts/       example-pack generators; quickstart_check.sh (CI's clean-machine quickstart)
 tests/         pytest, one test file per module
-docs/          SPEC, SPRINTS, FEATURE-RESEARCH, PACK-SPEC, DIAGNOSIS-SPEC, QUERY-LANGUAGES, RUN-CONFIG, AGENT-TOOLS, TRANSCRIPT, LAB-SCENARIOS, CAPTURE, OPERATOR-MCP, ADAPTERS, AGENT-REGISTRY, CHECKS, SCRUB, PACK-AUTHORING, TELEMETRY-SCENARIOS, IMPORTERS-SPIKE, adr/, brand/ (logo set), DEVLOG
+docs/          SPEC, SPRINTS, FEATURE-RESEARCH, PACK-SPEC, DIAGNOSIS-SPEC, QUERY-LANGUAGES, RUN-CONFIG, AGENT-TOOLS, TRANSCRIPT, LAB-SCENARIOS, LAB-GUIDE, CAPTURE, OPERATOR-MCP, ADAPTERS, AGENT-REGISTRY, CHECKS, SCRUB, PACK-AUTHORING, TELEMETRY-SCENARIOS, IMPORTERS-SPIKE, adr/, brand/ (logo set), DEVLOG
 ```
 
 ## Invariants: never break these

@@ -50,6 +50,8 @@ Everything so far; the first tagged release will be `v0.1.0-rc1`.
 
 - Incident lab on the OpenTelemetry Demo: seed scenarios, a fault injector with decoys, and
   `bench lab seed` with a check that the symptom showed up.
+- A lab guide (`docs/LAB-GUIDE.md`): machines and resources, pointing the lab at a stack,
+  writing a scenario, seeding, and capturing from your own stack.
 - Operator MCP server (`bench mcp`) for packs, the lab and runs, with truth redacted by
   default.
 
