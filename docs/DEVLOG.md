@@ -18,7 +18,7 @@ PR: <link>
 Plan: the release hygiene in RC1 exit criterion 9 that was missing: SECURITY.md, CODE_OF_CONDUCT.md, CHANGELOG.md, and a test that the quickstart works on a clean machine in under 15 minutes.
 Result: SECURITY.md (private reporting through GitHub or security@opsmastery.dev; benchmark-integrity problems such as truth or future-data leaks treated as security issues; what the harness touches, each claim checked against the code), CODE_OF_CONDUCT.md (Contributor Covenant 2.1 by reference, plus a note on discussing graded agents fairly), CHANGELOG.md (Keep a Changelog, everything so far under Unreleased), and `scripts/quickstart_check.sh`, run by a new `quickstart (clean machine)` CI job: fresh uv venv, the README commands, a 15-minute limit. CONTRIBUTING points to all three.
 Left / follow-ups: release checksums once there are releases; a dedicated conduct address if one is wanted.
-PR: (pending)
+PR: https://github.com/opsmastery/Incident-Replay-Bench/pull/88
 
 ## 2026-12-01 · Brand · irb logo set
 Plan: a logo for Incident Replay Bench in the same construction and palette as the tvt logo, so the OpsMastery Labs tools read as one family; a brand README; a LinkedIn share card; the logo on the README.
