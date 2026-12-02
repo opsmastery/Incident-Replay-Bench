@@ -18,7 +18,7 @@ PR: <link>
 Plan: run HolmesGPT's `holmes ask` against the run's MCP server with nothing live reachable; build on the MCP-command adapter; test with a stand-in CLI (no install, no paid model); register it with a pinned version.
 Result: `adapters/holmes.py` (`--agent holmesgpt`): writes a per-run HolmesGPT config naming the run's Streamable HTTP server as the only MCP server and turning off the live toolsets (kubernetes/core, kubernetes/logs, kubernetes/live-metrics, kubernetes/kube-prometheus-stack, bash, internet); runs `holmes ask --no-interactive --bash-always-deny` with a scratch HOME so no kubeconfig or user config is found; maps the JSON output (`result`, `num_llm_calls`, RequestStats tokens and `total_cost`) onto the result and usage. `CommandAdapter` gained `_prepare` / `_argv` hooks. Registry entry pinned to 0.49.0 (Apache 2.0). Flags and fields taken from the 0.49.0 docs and source (holmes/main.py, cli_commons.py, tool_calling_llm.py, llm_usage.py). 9 tests.
 Left / follow-ups: IRB-303b, a first real run (needs a model key and budget) to confirm the toolset names and that the replay tools show up in HolmesGPT.
-PR: (pending)
+PR: https://github.com/opsmastery/Incident-Replay-Bench/pull/89
 
 ## 2026-12-01 · IRB-513 · Release files and quickstart check
 Plan: the release hygiene in RC1 exit criterion 9 that was missing: SECURITY.md, CODE_OF_CONDUCT.md, CHANGELOG.md, and a test that the quickstart works on a clean machine in under 15 minutes.
