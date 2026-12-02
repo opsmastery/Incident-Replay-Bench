@@ -10,7 +10,7 @@ herrings) and `example-belief-revision` (an early herring that later telemetry r
 | Source | Truth comes from | Notes |
 | --- | --- | --- |
 | A public postmortem | the postmortem, field by field | Check the license first (`docs/PACK-CANDIDATES.md`). `source:` is its URL; `review: pending` until a second reviewer approves. |
-| A lab scenario | the scenario file that seeded the fault | `bench lab seed` injects, captures and writes the pack ([LAB-SCENARIOS.md](LAB-SCENARIOS.md)). |
+| A lab scenario | the scenario file that seeded the fault | `bench lab seed` injects, captures and writes the pack ([LAB-GUIDE.md](LAB-GUIDE.md), [LAB-SCENARIOS.md](LAB-SCENARIOS.md)). |
 | Your own estate | your incident record | Private packs live outside the repo (`packs.local/` is ignored). Run `bench pack scrub` before sharing anything ([SCRUB.md](SCRUB.md)). |
 | Invented | the story you wrote | `source: synthetic`. Say so in the title and the manifest comment. |
 

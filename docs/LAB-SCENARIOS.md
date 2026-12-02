@@ -1,5 +1,7 @@
 # Lab seed scenarios
 
+New to the lab? Start with the walkthrough in [LAB-GUIDE.md](LAB-GUIDE.md); this page is the reference.
+
 A seed scenario tells the incident lab (ADR 0005) how to cause one incident in the demo app,
 and what the resulting pack's ground truth is. Because we cause the fault, the truth is
 known **by construction**: `truth.yaml` is generated from the scenario, never written from

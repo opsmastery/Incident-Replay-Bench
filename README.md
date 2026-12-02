@@ -44,6 +44,9 @@ investigation from guessing.
   the run's MCP server ([docs/ADAPTERS.md](docs/ADAPTERS.md)).
 - **The Claude baseline**: `uv pip install -e ".[claude]"`, then `--agent claude` with a
   run config ([docs/RUN-CONFIG.md](docs/RUN-CONFIG.md)). It calls the paid API on every run.
+- **Open-source SRE agents**: `--agent holmesgpt`, `--agent aurora` and `--agent opensre`
+  run HolmesGPT, Aurora and OpenSRE against the replay tools with their live integrations
+  off (install the pinned versions yourself; [docs/ADAPTERS.md](docs/ADAPTERS.md)).
 - **Interactively**: `bench serve --pack example-checkout-latency` serves the agent tools
   over stdio for an MCP client such as Claude Desktop.
 
@@ -53,8 +56,9 @@ What the checks measure: [docs/CHECKS.md](docs/CHECKS.md).
 ### Write a pack
 
 The format is specified in [docs/PACK-SPEC.md](docs/PACK-SPEC.md); the how-to is
-[docs/PACK-AUTHORING.md](docs/PACK-AUTHORING.md). To contribute, see
-[CONTRIBUTING.md](CONTRIBUTING.md).
+[docs/PACK-AUTHORING.md](docs/PACK-AUTHORING.md). To seed incidents on a demo app or your
+own stack and capture them as packs, see the lab guide, [docs/LAB-GUIDE.md](docs/LAB-GUIDE.md).
+To contribute, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Layout
 

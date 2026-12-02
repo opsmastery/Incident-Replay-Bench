@@ -14,6 +14,12 @@ PR: <link>
 
 ---
 
+## 2026-12-01 · IRB-608 · Lab guide
+Plan: one walkthrough that ties the lab reference docs together: machines and resources (Mac mini or any always-on box), the stack (an existing Compose stack or the OpenTelemetry Demo), lab and capture config, writing a scenario, seeding, capturing from your own stack, and what the first live seeding taught.
+Result: `docs/LAB-GUIDE.md`: two-machine setup, memory table, disk, retention and clock notes; options A (existing stack, tested live) and B (OTel Demo, with `grafana/otel-lgtm` for people without a stack; `bench lab up/down` is still IRB-601b); `lab.yaml` / `capture.yaml` examples and the git-ignored places for private material; a six-step scenario recipe (test the check in Grafana first); seeding and undo; capturing a real incident without the lab (truth from the postmortem, `review: pending`); a sharing checklist; troubleshooting from IRB-601a. Linked from README, LAB-SCENARIOS, PACK-AUTHORING and CLAUDE.md. README also lists the three new agent adapters. Docs only.
+Left / follow-ups: update the OTel Demo section once IRB-601b (`bench lab up/down`) and IRB-606 (verified demo scenarios) land.
+PR: https://github.com/opsmastery/Incident-Replay-Bench/pull/92
+
 ## 2026-12-01 · IRB-309 · OpenSRE adapter
 Plan: run OpenSRE's headless `opensre ask` against the run's MCP server with nothing live reachable; configure its generic `mcp` integration for the run's server only; test with a stand-in CLI (no install, no paid model); pin the version.
 Result: `adapters/opensre.py` (`--agent opensre`): `opensre --json ask --ephemeral -i <page> "<instruction>"` with `--allowed-tool mcp__incident__<tool>` for each of the run server's tools (MCP tools without readOnlyHint are approval-gated headless); `MCP_INSTANCES` names the run's server; an empty `OPENSRE_HOME` and scratch `HOME` mean no saved integrations, account or kubeconfig; settings can't override those or `OPENSRE_ALLOW_NETWORK`; never `--dangerously-bypass-approvals`. Parses the headless JSON (`response`; exit 3 = approval denied). No usage or cost (not reported headless). `CommandAdapter` keeps a `stdout_limit` per adapter and the run server's tool names. Registry entry pinned to 0.1.2026.12.2 (Apache 2.0). 6 tests.
