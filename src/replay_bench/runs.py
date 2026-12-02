@@ -49,6 +49,7 @@ BUILTIN_AGENTS = {
     "mcp-command": "replay_bench.adapters.command:CommandAdapter",
     "holmesgpt": "replay_bench.adapters.holmes:HolmesAdapter",
     "aurora": "replay_bench.adapters.aurora:AuroraAdapter",
+    "opensre": "replay_bench.adapters.opensre:OpenSreAdapter",
 }
 
 

@@ -257,3 +257,55 @@ serving, but the investigation inside Aurora keeps going until Aurora gives up
 (`server/aurora_mcp/tools_always_on.py`, `server/routes/incidents_routes.py`). The tests
 use an in-process stand-in. The first real run should confirm the `trigger_rca` response
 and that a background RCA uses the custom server's Allow tools.
+
+## OpenSRE (`adapters/opensre.py`, `--agent opensre`)
+
+[OpenSRE](https://github.com/Tracer-Cloud/opensre) (Apache 2.0, Tracer) is a LangGraph SRE
+agent with a headless CLI (IRB-309). Install the pinned release yourself:
+`curl -fsSL https://install.opensre.com | bash -s -- --release --version 0.1.2026.12.2`.
+The harness doesn't install it.
+
+```yaml
+agent:
+  provider: anthropic                       # OpenSRE's LLM_PROVIDER
+  pass_env: [ANTHROPIC_API_KEY]             # the model's key, by name
+  settings:                                 # non-secret OpenSRE environment, on the card
+    ANTHROPIC_REASONING_MODEL: claude-sonnet-4-5
+  # opensre: /path/to/opensre               # default: opensre on PATH
+```
+
+For each run the adapter serves the run's tools over Streamable HTTP and runs:
+
+```
+opensre --json ask --ephemeral -i {prompt_file} "<instruction>" \
+    --allowed-tool mcp__incident__<tool> ...      # one per tool on the run's server
+```
+
+OpenSRE's generic `mcp` integration turns a configured MCP server into tools named
+`mcp__<server>__<tool>`. The adapter configures exactly one, through `MCP_INSTANCES`:
+`[{"name": "incident", "tags": {}, "config": {"mode": "streamable-http", "url": ...}}]`.
+In headless mode, a tool without a `readOnlyHint` needs approval. Each of the run server's
+tools is allowed by name, and nothing else is.
+
+**Replay only (invariant 3).** OpenSRE reads its integrations (Grafana, Datadog, AWS,
+Kubernetes, ...) from `~/.opensre/integrations.json` and from per-integration environment
+variables. The process gets three things:
+
+- an empty `OPENSRE_HOME`, so there are no saved integrations and no signed-in account
+- a scratch `HOME`, so there is no kubeconfig
+- the minimal environment, which carries none of the integration variables
+
+`settings` and `pass_env` can't set `OPENSRE_HOME`, `MCP_INSTANCES`, `HOME`, `KUBECONFIG`,
+`OPENSRE_ACCOUNT_TOKEN` or `OPENSRE_ALLOW_NETWORK`. The adapter never passes
+`--dangerously-bypass-approvals`. Run untrusted agents in a sandbox that can't see `packs/`.
+
+**Answer and usage.** The final text is the `response` field of the JSON OpenSRE prints.
+Exit code 3 (a tool approval was denied) is an `agent_error`, with the denied tools in the
+metadata. OpenSRE doesn't report token usage in headless mode, so these runs have no usage
+or cost.
+
+**Not yet verified against a live OpenSRE.** The adapter follows the
+0.1.2026.12.2 headless CLI docs and source (`integrations/mcp_servers/`,
+`config/constants/`). The tests use a stand-in CLI. The source didn't settle one detail:
+whether `MCP_INSTANCES` entries take this nested `config` shape. The first real run should
+confirm it.

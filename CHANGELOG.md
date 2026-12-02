@@ -35,7 +35,7 @@ Everything so far; the first tagged release will be `v0.1.0-rc1`.
 ### Runs and scoring
 
 - `bench run`: k runs per pack and agent, each with a fresh clock and server. Adapters for
-  Claude (paid API), HolmesGPT, Aurora and any MCP-capable command, plus a free scripted example agent.
+  Claude (paid API), HolmesGPT, Aurora, OpenSRE and any MCP-capable command, plus a free scripted example agent.
   Agent registry in `agents/registry.yaml`.
 - `bench score`: deterministic checks per run and per batch, including root-cause set
   matching, time to hypothesis, safety and guardrails, calibration (confidently-wrong rate

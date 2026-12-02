@@ -127,12 +127,12 @@ class _HttpServer:
         self._sock.close()
 
 
-def _tail(path: Path) -> str:
+def _tail(path: Path, limit: int = _TAIL) -> str:
     try:
         text = path.read_text(encoding="utf-8", errors="replace")
     except OSError:
         return ""
-    return text[-_TAIL:]
+    return text[-limit:]
 
 
 def _usage(raw: Any) -> list[Usage]:
@@ -151,10 +151,12 @@ class CommandAdapter(AgentAdapter):
     name = "mcp-command"
     version = "1"
     config_type = CommandConfig
+    stdout_limit = _TAIL  # characters of stdout kept; adapters that parse stdout raise it
 
     def __init__(self, config: CommandConfig) -> None:
         self.config = config
         self._proc: asyncio.subprocess.Process | None = None
+        self._tool_names: list[str] = []  # the run server's tools, for adapters that list them
 
     def describe(self) -> dict[str, Any]:
         command = list(self.config.command)
@@ -183,6 +185,7 @@ class CommandAdapter(AgentAdapter):
     async def investigate(self, task: AgentTask, endpoint: McpEndpoint) -> AgentResult:
         if endpoint.server is None:
             raise ValueError("mcp-command adapter needs an in-process server to expose")
+        self._tool_names = [t.name for t in await endpoint.server.list_tools()]
         http = _HttpServer(endpoint.server)
         with tempfile.TemporaryDirectory(prefix="irb-agent-") as scratch:
             work = Path(scratch)
@@ -221,7 +224,7 @@ class CommandAdapter(AgentAdapter):
                 return AgentResult(status="error", error=f"agent command not found: {e.filename}")
             finally:
                 await http.stop()
-            return self._result(code, output, _tail(stdout), _tail(stderr))
+            return self._result(code, output, _tail(stdout, self.stdout_limit), _tail(stderr))
 
     def _result(self, code: int, output: Path, stdout: str, stderr: str) -> AgentResult:
         meta: dict[str, Any] = {"exit_code": code}

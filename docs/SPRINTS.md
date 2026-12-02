@@ -94,7 +94,8 @@ Goal: one command runs several agents, several times, under identical conditions
 - [x] IRB-307 Run artifacts layout: `runs/<run-id>/{transcript.jsonl, diagnosis.json, harness-card.yaml}` (0.5d)
 - [x] IRB-308 Aurora adapter (Arvo AI, Apache 2.0): point its integrations at the agent MCP server; pin version (1d)
 - [ ] IRB-308b First real Aurora run on a dedicated stack (needs a human: model key, budget, the stack); confirm the trigger_rca response and that background RCAs use the custom MCP server
-- [ ] IRB-309 OpenSRE adapter (Tracer, Apache 2.0, LangGraph): configure its tool integrations against the agent MCP server; pin version (1d)
+- [x] IRB-309 OpenSRE adapter (Tracer, Apache 2.0, LangGraph): configure its tool integrations against the agent MCP server; pin version (1d)
+- [ ] IRB-309b First real OpenSRE run on the example pack (needs a human: model key and budget); confirm the MCP_INSTANCES shape and that the bridged tools appear
 - [ ] IRB-310 K8sGPT adapter for Kubernetes-tagged packs only: add an optional pack `k8s/` snapshot (resources, events, pod status) and a clock-gated read-only `get_k8s_state` tool; document in PACK-SPEC (1.5d)
 - [ ] IRB-311 General-purpose baselines through the generic MCP-client adapter (IRB-304): Claude Code and OpenHands, pinned versions and a fixed, published prompt (1d)
 - [x] IRB-312 Agent registry `agents/registry.yaml`: name, version, license, repo, adapter, supported pack tags (e.g. K8sGPT = kubernetes only); harness cards and scorecards read from it; packs an agent doesn't support are reported as "not applicable", never as failures (0.5d)
