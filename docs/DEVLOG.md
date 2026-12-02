@@ -14,6 +14,12 @@ PR: <link>
 
 ---
 
+## 2026-12-01 · IRB-512 · Reproducibility check in CI
+Plan: record a batch (3 scripted-agent runs on the example pack), bundle it as a test fixture, and re-grade it in CI and in pytest with `bench score --verify`; RC1 exit criterion 8.
+Result: `tests/fixtures/example-checkout-latency.bundle.tar.gz` (5 KB; no local paths or names in it), a CI step after the example-pack validation, `tests/test_reproducibility.py`, and a CHECKS.md section on re-recording the fixture when a change to scores or the example pack is intended. Adds a check; loosens none.
+Left / follow-ups: bundle signing (IRB-423) is still open.
+PR: (pending)
+
 ## 2026-12-01 · IRB-501 (partial) · ITBench packs for the lab five
 Plan: record the decision that five public packs come from ITBench-Lite imports instead of lab scenarios, and pick them.
 Result: chose scenarios 35, 16, 91, 34 and 7 for a spread of failure types (JVM memory, deployment config change, network partition, data-store config, feature flag), specific failure modes, unambiguous service attribution and few leak warnings; recorded in PACK-CANDIDATES with the reasons others were left out. IRB-606/607 are no longer on the path to the 10 public packs.

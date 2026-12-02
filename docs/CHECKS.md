@@ -76,6 +76,22 @@ bundle cannot write elsewhere. Bundles are **not signed** yet (`signature: null`
 with Sigstore or minisign waits on choosing a signing identity. Implementation:
 `src/replay_bench/bundle.py`.
 
+## Reproducibility check (IRB-512)
+
+`tests/fixtures/example-checkout-latency.bundle.tar.gz` is a recorded batch: three runs of
+the free scripted agent on the example pack, bundled with `bench bundle`. CI re-grades it
+with `bench score --verify` on every Python version, and `tests/test_reproducibility.py`
+does the same locally, so any change that alters a score, or the example pack's
+agent-visible files or truth, fails the build.
+
+When such a change is intended, re-record the fixture in the same PR and say why:
+
+```bash
+bench run --pack example-checkout-latency --agent mcp-command \
+    --config examples/scripted-run.yaml --runs 3 --out /tmp/repro
+bench bundle /tmp/repro/<batch> --out tests/fixtures/example-checkout-latency.bundle.tar.gz
+```
+
 ## HTML report (IRB-409, IRB-421)
 
 ```bash
