@@ -135,6 +135,43 @@ def _cmd_lab_inject(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_lab_stack(args: argparse.Namespace) -> int:
+    from .lab import stack
+    from .lab.config import LabConfig, LabConfigError
+
+    try:
+        lab = LabConfig.load(args.config)
+        up = args.lab_command == "up"
+        plan = stack.plan_up(lab) if up else stack.plan_down(lab, volumes=args.volumes)
+        problems = lab.stack.problems() if up else []
+    except (LabConfigError, stack.StackConfigError, OSError) as e:
+        print(f"FAIL  {e}")
+        return 1
+    for p in problems:
+        print(f"FAIL  {p}")
+    if problems:
+        return 1
+    for path in plan.files:
+        print(f"WRITE {path}")
+    for cmd in plan.commands:
+        print(f"RUN   {' '.join(cmd)}")
+    if not args.execute:
+        print("NOTE  dry run: nothing was changed; add --execute to act on the lab")
+        return 0
+    sys.stdout.flush()  # compose writes to the same terminal
+    code = stack.execute(plan)
+    if code != 0:
+        print(f"FAIL  compose exited {code}")
+        return 1
+    if up:
+        for name, url in lab.stack.urls().items():
+            print(f"OK    {name:11}{url}")
+        print("OK    the demo's telemetry reaches the backend a minute or two after start")
+    else:
+        print("OK    stopped" + (" and removed volumes" if args.volumes else ""))
+    return 0
+
+
 def _cmd_lab_undo(args: argparse.Namespace) -> int:
     from .lab.config import LabConfigError
     from .lab.injector import LabError
@@ -945,6 +982,29 @@ def build_parser() -> argparse.ArgumentParser:
     ls_.add_argument("--poll-seconds", type=float, default=30, help="symptom check interval")
     ls_.add_argument("--keep", action="store_true", help="leave the fault in after capture")
     ls_.set_defaults(func=_cmd_lab_seed)
+    for name, help_, desc in (
+        (
+            "up",
+            "start the OpenTelemetry Demo and its Grafana stack (lab config `stack:`)",
+            (
+                "Plans by default; --execute writes the collector extras, Compose overlay and env "
+                "file to the runtime folder and runs compose up. The demo checkout is not edited."
+            ),
+        ),
+        (
+            "down",
+            "stop the demo and its bundled stack",
+            "Plans by default; --execute runs compose down for the lab's project only.",
+        ),
+    ):
+        lp = lab_sub.add_parser(name, help=help_, description=desc)
+        lp.add_argument("--config", required=True, help="lab config YAML with a stack section")
+        lp.add_argument("--execute", action="store_true", help="act on the lab (default: plan)")
+        if name == "down":
+            lp.add_argument(
+                "--volumes", action="store_true", help="also delete the bundled stack's data"
+            )
+        lp.set_defaults(func=_cmd_lab_stack)
     lu = lab_sub.add_parser("undo", help="undo the completed actions in a run record")
     lu.add_argument("--config", required=True)
     lu.add_argument("--from-record", required=True, help="run record to undo")
