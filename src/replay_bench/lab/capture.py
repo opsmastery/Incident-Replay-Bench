@@ -50,8 +50,11 @@ CHANGE_TYPES = ("deploy", "config", "flag", "infra")
 _CONFIG_KEYS = {
     "prometheus_url", "loki_url", "tempo_url", "grafana_url", "service_labels",
     "metrics", "logs", "traces", "step_seconds", "max_log_lines", "max_traces",
-    "compose_file", "dependency_metrics",
+    "compose_file", "dependency_metrics", "headers",
 }  # fmt: skip
+BACKENDS = ("prometheus", "loki", "tempo", "grafana")
+# Headers that carry credentials or tenancy: environment variables only (auth_headers).
+_RESERVED_HEADERS = frozenset({"authorization", "x-scope-orgid", "cookie", "proxy-authorization"})
 
 Get = Callable[[str, dict[str, Any], dict[str, str]], Any]
 
@@ -82,6 +85,9 @@ class CaptureConfig:
     max_traces: int = 500
     compose_file: Path | None = None  # depends_on edges for topology.json
     dependency_metrics: tuple[dict[str, Any], ...] = ()  # client/server label edges
+    # Extra, non-secret request headers per backend, e.g. a query tag that marks the
+    # lab's checks and captures as not usage (IRB-609). Credentials stay in env vars.
+    headers: dict[str, dict[str, str]] = field(default_factory=dict)
 
     @classmethod
     def from_mapping(cls, data: dict[str, Any], base: Path | None = None) -> CaptureConfig:
@@ -129,6 +135,7 @@ class CaptureConfig:
             )
         if deps and not urls["prometheus_url"]:
             raise CaptureError("dependency_metrics need prometheus_url")
+        headers = _parse_headers(data.get("headers"))
         compose = data.get("compose_file")
         if compose is not None:
             compose = Path(str(compose))
@@ -143,6 +150,7 @@ class CaptureConfig:
             max_traces=int(data.get("max_traces", 500)),
             compose_file=compose,
             dependency_metrics=tuple(deps),
+            headers=headers,
         )
 
     @classmethod
@@ -150,6 +158,29 @@ class CaptureConfig:
         path = Path(path)
         data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
         return cls.from_mapping(data, base=path.parent)
+
+
+def _parse_headers(value: Any) -> dict[str, dict[str, str]]:
+    if value is None:
+        return {}
+    if not isinstance(value, dict) or set(value) - set(BACKENDS):
+        raise CaptureError(f"headers must map a backend ({', '.join(BACKENDS)}) to headers")
+    out = {}
+    for backend, hdrs in sorted(value.items()):
+        if not isinstance(hdrs, dict) or not all(
+            isinstance(k, str) and isinstance(v, str) for k, v in hdrs.items()
+        ):
+            raise CaptureError(f"headers.{backend} must map header names to strings")
+        for name in hdrs:
+            lowered = name.lower()
+            if lowered in _RESERVED_HEADERS or any(
+                w in lowered for w in ("token", "password", "secret", "key")
+            ):
+                raise CaptureError(
+                    f"headers.{backend}: {name} carries credentials; use environment variables"
+                )
+        out[backend] = dict(hdrs)
+    return out
 
 
 def auth_headers(backend: str, env: dict[str, str] | None = None) -> dict[str, str]:
@@ -256,7 +287,8 @@ class Capturer:
 
     def _call(self, backend: str, url: str, params: dict[str, Any]) -> Any:
         try:
-            return self.get(url, params, auth_headers(backend, self.env))
+            headers = {**self.config.headers.get(backend, {}), **auth_headers(backend, self.env)}
+            return self.get(url, params, headers)
         except CaptureError:
             raise
         except (

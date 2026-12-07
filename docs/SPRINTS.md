@@ -54,6 +54,7 @@ Goal: packs carry real telemetry, and queries only ever return what the clock al
 Lab track (ADR 0005), runs alongside this sprint:
 
 - [x] IRB-601a Lab on an existing Compose stack: Podman support (`container_cli`, `compose_command`), optional annotations, private scenarios/packs dirs, first live seeding and capture on the Mac mini lab (1d)
+- [x] IRB-609 Capture config `headers`: non-secret request headers per backend (e.g. a query tag), sent with every capture and manifestation-check query, so a lab's usage logs can skip them; credential headers rejected (0.25d)
 - [ ] IRB-601b Lab compose: OpenTelemetry Demo wired to an existing Grafana stack via env (OTLP endpoint, Prometheus/Loki/Tempo/Grafana URLs), or a bundled `grafana/otel-lgtm` for contributors without one; `bench lab up/down`; docs list RAM needs (1d)
 - [x] IRB-602 Seed scenario format: YAML + JSON Schema for fault, timing, decoy changes, expected symptom and truth fields; generates `truth.yaml`, `changes.json` and `alert.json`; generated titles come from the symptom, never the fault (test); PACK-SPEC gains `source: lab` and `telemetry_provenance` (1d)
 

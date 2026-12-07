@@ -8,6 +8,7 @@ import json
 from datetime import datetime, timedelta, timezone
 from itertools import pairwise
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import pytest
 import yaml
@@ -549,3 +550,48 @@ def test_cli_reports_failures(tmp_path, capsys):
     cfg.write_text(yaml.safe_dump({"prometheus_url": "nope"}))
     assert main(["pack", "capture", str(_pack(tmp_path)), "--config", str(cfg)]) == 1
     assert "must be an http" in capsys.readouterr().out
+
+
+def test_extra_headers_go_to_their_backend_only(tmp_path):
+    """IRB-609: a non-secret query tag (e.g. so a lab's usage logs skip capture queries)."""
+    config = {**CONFIG, "headers": {"prometheus": {"X-Query-Tags": "Source=tvt"}}}
+    env = {"PROMETHEUS_TOKEN": "p-tok"}
+    _, stack = _capture(_pack(tmp_path), config=config, env=env)
+    prom = [c for c in stack.calls if urlsplit(c[0]).hostname == "prom.test"]
+    others = [c for c in stack.calls if urlsplit(c[0]).hostname != "prom.test"]
+    assert prom and all(c[2]["X-Query-Tags"] == "Source=tvt" for c in prom)
+    assert all(c[2]["Authorization"] == "Bearer p-tok" for c in prom)  # env still wins
+    assert others and all("X-Query-Tags" not in c[2] for c in others)
+
+
+def test_manifestation_check_sends_the_extra_headers():
+    from replay_bench.lab.seed import prometheus_query
+
+    calls = []
+
+    def get(url, params, headers):
+        calls.append(headers)
+        return {"status": "success", "data": {"result": [{"value": [0, "5"]}]}}
+
+    config = CaptureConfig.from_mapping(
+        {"prometheus_url": "http://prom.test", "headers": {"prometheus": {"X-Query-Tags": "a=b"}}}
+    )
+    query = prometheus_query(Capturer(config, get=get, env={}))
+    assert query("up", datetime(2026, 1, 1, tzinfo=timezone.utc)) == 5.0
+    assert calls == [{"X-Query-Tags": "a=b"}]
+
+
+@pytest.mark.parametrize(
+    ("headers", "message"),
+    [
+        ({"prom": {"X-A": "b"}}, "must map a backend"),
+        ({"loki": ["X-A"]}, "header names to strings"),
+        ({"loki": {"X-A": 1}}, "header names to strings"),
+        ({"prometheus": {"Authorization": "Bearer x"}}, "carries credentials"),
+        ({"loki": {"X-Scope-OrgID": "t"}}, "carries credentials"),
+        ({"tempo": {"X-Api-Key": "k"}}, "carries credentials"),
+    ],
+)
+def test_bad_extra_headers(headers, message):
+    with pytest.raises(CaptureError, match=message):
+        CaptureConfig.from_mapping({"headers": headers})
