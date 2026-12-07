@@ -14,6 +14,12 @@ PR: <link>
 
 ---
 
+## 2026-12-06 · IRB-609 · Capture config headers
+Plan: let the capture config add non-secret request headers per backend, sent with every capture and manifestation-check query; reject credential headers (they stay in env vars); tests; CAPTURE.md.
+Result: `headers:` in `CaptureConfig` (`prometheus`, `loki`, `tempo`, `grafana`), merged under `auth_headers()` in `Capturer._call`, so `bench lab seed`'s check gets them too. `Authorization`, `X-Scope-OrgID`, `Cookie` and names with token, password, secret or key are rejected. Why: the shop lab is also tvt's test bed, and tvt reads Prometheus's query log as usage evidence; a seeding's check (every 30 s for up to 45 minutes) and its capture would otherwise look like real reads. tvt skips queries tagged `X-Query-Tags: Source=tvt`. 9 tests.
+Left / follow-ups: Loki has no equivalent tag, so a capture's log queries still show in Loki's query log for about 2 hours.
+PR: (to open)
+
 ## 2026-12-06 · IRB-408 · LLM judge
 Plan: an opt-in judge that maps each named root cause to truth (component, failure mode, trigger) with a pinned model, effort and versioned prompt; every live call saved to `judge/<run>.json`; a replay mode from those records so tests and CI never call the API; wire into `bench score --judge live|replay` and `checks.json` without changing any deterministic check; keep it out of the agent-facing process.
 Result: `judge.py`: `claude-opus-5-5`, effort `high`, prompt `judge-rc-1` (hash over system prompt and output schema), structured JSON output re-checked in code (one entry per named cause, real truth indexes), refusal fallbacks off so every verdict is the pinned model's. `AnthropicJudge` (live, sync client) and `RecordedJudge` (refuses records whose model, prompt or input hash changed). Diagnosis text fenced as untrusted data in the prompt. `checks.json` gains an optional top-level `judge` section and `runs[].judge`; schema updated; `correct` and `match` unchanged. `replay_bench.judge` added to the separation test's forbidden list. docs/JUDGE.md. 18 tests with a fake client; no network.

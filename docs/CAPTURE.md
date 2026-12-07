@@ -38,6 +38,8 @@ traces:
 max_log_lines: 200000                      # capture stops here; see the note below
 max_traces: 500
 compose_file: ../otel-demo/docker-compose.yml   # optional: depends_on -> topology (relative to this file)
+headers:                                   # optional, non-secret, per backend (IRB-609)
+  prometheus: {X-Query-Tags: Source=lab}
 dependency_metrics:                        # optional: client/server series -> topology
   - query: 'sum by (client, server) (increase(traces_service_graph_request_total[2h]))'
     client_label: client
@@ -45,7 +47,12 @@ dependency_metrics:                        # optional: client/server series -> t
 ```
 
 Credentials come from environment variables only, and a config key that looks like a
-credential is rejected:
+credential is rejected. `headers` (IRB-609) adds non-secret request headers per backend
+(`prometheus`, `loki`, `tempo`, `grafana`), for example a query tag so a stack's own usage
+logs can tell the lab's checks and captures from real reads. Every capture and
+manifestation-check query to that backend carries them. Header names that carry
+credentials (`Authorization`, `X-Scope-OrgID`, anything with token, password, secret or key)
+are rejected:
 
 | Variable | Sent as |
 | --- | --- |
