@@ -275,7 +275,79 @@
           },
           "evidence_backing": {
             "type": "object"
+          },
+          "judge": {
+            "type": "object",
+            "required": [
+              "status",
+              "verdict"
+            ],
+            "properties": {
+              "status": {
+                "enum": [
+                  "judged",
+                  "error",
+                  "no_diagnosis",
+                  "no_causes"
+                ]
+              }
+            },
+            "description": "Present only with bench score --judge"
           }
+        }
+      }
+    },
+    "judge": {
+      "type": "object",
+      "description": "Present only with bench score --judge (IRB-408): the pinned judge and verdict counts. Per-run verdicts are in runs[].judge; full records in judge/<run>.json.",
+      "required": [
+        "model",
+        "effort",
+        "prompt_version",
+        "prompt_sha256",
+        "fallbacks",
+        "mode",
+        "summary",
+        "note"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "model": {
+          "type": "string",
+          "minLength": 1
+        },
+        "effort": {
+          "type": "string"
+        },
+        "prompt_version": {
+          "type": "string",
+          "minLength": 1
+        },
+        "prompt_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "fallbacks": {
+          "type": "null"
+        },
+        "mode": {
+          "enum": [
+            "live",
+            "replay"
+          ]
+        },
+        "summary": {
+          "type": "object",
+          "required": [
+            "judged",
+            "errors",
+            "not_judged",
+            "top_cause_matches",
+            "top_cause_component_only"
+          ]
+        },
+        "note": {
+          "type": "string"
         }
       }
     }

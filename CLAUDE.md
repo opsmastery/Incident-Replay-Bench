@@ -58,6 +58,7 @@ src/replay_bench/
   scoring.py   rubric weights, root-cause set matching, pass@k / pass^k, reliability (seeded bootstrap)
   checks.py    deterministic run checks over a transcript + truth (facts, not points); harness-side
   scorecard.py `bench score`: all checks for a batch into checks.json; harness-side
+  judge.py     opt-in LLM judge (`bench score --judge live|replay`): pinned model and prompt, records in judge/; harness-side
   scripted_agent.py  free naive example agent for the quickstart (run as a subprocess; never imported by the harness)
   bundle.py    `bench bundle` / `bench score --verify`: re-gradable batch bundles (truth text redacted)
   report.py    `bench compare --html`: self-contained HTML report and cost frontier (aggregates only)
@@ -68,7 +69,7 @@ lab/scenarios/ lab seed scenarios (docs/LAB-SCENARIOS.md)
 examples/      scripted-run.yaml: run config for the scripted example agent; scenarios/: telemetry scenarios
 scripts/       example-pack generators; quickstart_check.sh (CI's clean-machine quickstart)
 tests/         pytest, one test file per module
-docs/          SPEC, SPRINTS, FEATURE-RESEARCH, PACK-SPEC, DIAGNOSIS-SPEC, QUERY-LANGUAGES, RUN-CONFIG, AGENT-TOOLS, TRANSCRIPT, LAB-SCENARIOS, LAB-GUIDE, CAPTURE, OPERATOR-MCP, ADAPTERS, AGENT-REGISTRY, CHECKS, SCRUB, PACK-AUTHORING, TELEMETRY-SCENARIOS, IMPORTERS-SPIKE, adr/, brand/ (logo set), DEVLOG
+docs/          SPEC, SPRINTS, FEATURE-RESEARCH, PACK-SPEC, DIAGNOSIS-SPEC, QUERY-LANGUAGES, RUN-CONFIG, AGENT-TOOLS, TRANSCRIPT, LAB-SCENARIOS, LAB-GUIDE, CAPTURE, OPERATOR-MCP, ADAPTERS, AGENT-REGISTRY, CHECKS, JUDGE, SCRUB, PACK-AUTHORING, TELEMETRY-SCENARIOS, IMPORTERS-SPIKE, adr/, brand/ (logo set), DEVLOG
 ```
 
 ## Invariants: never break these

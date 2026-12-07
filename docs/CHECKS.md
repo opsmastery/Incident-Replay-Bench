@@ -113,7 +113,8 @@ A named root cause is **component-correct** when its `component` equals, ignorin
 surrounding space, the `component` of a root cause in `truth.yaml`. This is the
 deterministic floor. It can't tell a right component with the wrong failure mode from a
 fully right answer; the LLM judge (IRB-401, IRB-408) refines it. Until then every result
-carries `"match": "component"`.
+carries `"match": "component"`. The judge itself is in (opt-in, `bench score --judge`; see
+[JUDGE.md](JUDGE.md)): it adds verdicts next to these checks but does not change them.
 
 ## Time to correct hypothesis (IRB-403)
 

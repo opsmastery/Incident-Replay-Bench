@@ -14,6 +14,12 @@ PR: <link>
 
 ---
 
+## 2026-12-06 · IRB-408 · LLM judge
+Plan: an opt-in judge that maps each named root cause to truth (component, failure mode, trigger) with a pinned model, effort and versioned prompt; every live call saved to `judge/<run>.json`; a replay mode from those records so tests and CI never call the API; wire into `bench score --judge live|replay` and `checks.json` without changing any deterministic check; keep it out of the agent-facing process.
+Result: `judge.py`: `claude-opus-5-5`, effort `high`, prompt `judge-rc-1` (hash over system prompt and output schema), structured JSON output re-checked in code (one entry per named cause, real truth indexes), refusal fallbacks off so every verdict is the pinned model's. `AnthropicJudge` (live, sync client) and `RecordedJudge` (refuses records whose model, prompt or input hash changed). Diagnosis text fenced as untrusted data in the prompt. `checks.json` gains an optional top-level `judge` section and `runs[].judge`; schema updated; `correct` and `match` unchanged. `replay_bench.judge` added to the separation test's forbidden list. docs/JUDGE.md. 18 tests with a fake client; no network.
+Left / follow-ups: IRB-408b first live run (needs an API key and budget). IRB-401 decides how verdicts feed correctness and partial credit (scoring semantics: human). Judge records are not in bundles yet (IRB-423). Verdicts are uncalibrated until IRB-503.
+PR: https://github.com/opsmastery/Incident-Replay-Bench/pull/93
+
 ## 2026-12-01 · IRB-608 · Lab guide
 Plan: one walkthrough that ties the lab reference docs together: machines and resources (Mac mini or any always-on box), the stack (an existing Compose stack or the OpenTelemetry Demo), lab and capture config, writing a scenario, seeding, capturing from your own stack, and what the first live seeding taught.
 Result: `docs/LAB-GUIDE.md`: two-machine setup, memory table, disk, retention and clock notes; options A (existing stack, tested live) and B (OTel Demo, with `grafana/otel-lgtm` for people without a stack; `bench lab up/down` is still IRB-601b); `lab.yaml` / `capture.yaml` examples and the git-ignored places for private material; a six-step scenario recipe (test the check in Grafana first); seeding and undo; capturing a real incident without the lab (truth from the postmortem, `review: pending`); a sharing checklist; troubleshooting from IRB-601a. Linked from README, LAB-SCENARIOS, PACK-AUTHORING and CLAUDE.md. README also lists the three new agent adapters. Docs only.

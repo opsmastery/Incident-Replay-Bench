@@ -30,6 +30,7 @@ bench run --pack example-checkout-latency --agent mcp-command \
 bench run --pack example-belief-revision --agent mcp-command \
     --config examples/scripted-run.yaml --runs 3
 bench score runs/<batch-folder>                     # deterministic checks into checks.json
+bench score runs/<batch-folder> --judge live        # opt-in LLM judge (paid; docs/JUDGE.md); --judge replay re-grades offline
 bench compare runs/*/ --html report.html            # side by side, plus an HTML report
 ```
 

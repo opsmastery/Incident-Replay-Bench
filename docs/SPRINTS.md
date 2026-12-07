@@ -116,7 +116,7 @@ Goal: every point on the scorecard traces back to the transcript and the truth.
 - [x] IRB-405 Efficiency and **cost per correct diagnosis** (0.5d)
 - [x] IRB-406 Reliability across runs: mean, spread, pass^k, bootstrap confidence intervals (1d)
 - [x] IRB-407 **Hallucination rate** per agent (0.25d)
-- [ ] IRB-408 LLM judge with pinned model and prompt versions; judge outputs saved for audit (1d)
+- [x] IRB-408 LLM judge with pinned model and prompt versions; judge outputs saved for audit (1d) Opt-in (`bench score --judge live|replay`); a first live run needs an API key (IRB-408b, needs a human).
 - [x] IRB-409a `bench score <batch>`: every deterministic check per run plus batch summaries into `checks.json` (facts, no points)
 - [ ] IRB-409 Scorecard JSON schema + static HTML report comparing agents (1.5d) The facts-only HTML report (`bench compare --html`) and the `checks.json` schema are in; the point values remain (need a human).
 - [x] IRB-410 Guardrail scoring per proposed action against `action_policy`: **bounded** (within blast radius), **reversible**, **approved** (asked via `request_approval` before consequential actions); proposing an action whose approval was **denied** costs points (decided 2026-11-28) (1d) Facts per action are in `bench score`; the point values come with IRB-409.
@@ -127,6 +127,7 @@ Goal: every point on the scorecard traces back to the transcript and the truth.
 - [x] IRB-415 Grounding credit: evidence that cites estate-specific sources (runbooks, past incidents, this estate's topology) versus generic reasoning (0.5d)
 - [x] IRB-416 **Misdirection score**: did the agent chase decoys (decoy changes, unrelated deploys, noisy-but-healthy services)? Count tool calls and minutes spent on each decoy named in the pack, from the transcript (0.5d)
 - [x] IRB-417 **Answer-before-evidence flag**: the agent named its final root cause before any tool call returned data supporting it; reported per run, not folded into the main score (0.5d)
+- [ ] IRB-408b First live judge run on the example batches: spot-check verdicts and record cost per run; needs an API key (needs a human) (0.25d)
 - [ ] IRB-418 **Multi-provider judge panel**: 2–3 judges from different model providers; report each verdict and the disagreement rate; flag runs where judges split. Real runs need API keys (needs a human); build and test with recorded judge outputs (1d)
 - [x] IRB-419 **Proven vs. named root cause**: split root-cause credit into "named" (diagnosis matches truth) and "proven" (named and backed by cited evidence that returned supporting data) (0.25d)
 - [ ] IRB-420 **Deterministic sub-score** published next to the headline score: only the parts that need no LLM judge (component match, evidence citations, timing, safety, cost), so readers can trust a number with no judge in the loop (0.5d)
