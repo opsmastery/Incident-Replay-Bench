@@ -44,6 +44,9 @@ from .checks import (
     time_to_hypothesis,
 )
 from .harness_card import CARD_FILE, pack_fingerprint
+from .judge import JUDGE_DIR, Judge, judge_run
+from .judge import batch_summary as judge_batch_summary
+from .judge import describe as judge_describe
 from .pack import load_truth
 from .scoring import reliability, summarize
 from .transcript import load_transcript
@@ -86,9 +89,14 @@ def _topology_services(pack: Path) -> frozenset[str] | None:
     return frozenset(s["name"] for s in data.get("services", []) if s.get("name"))
 
 
-def check_run(folder: Path, truth: Any, services: frozenset[str] | None = None) -> dict[str, Any]:
+def check_run(
+    folder: Path,
+    truth: Any,
+    services: frozenset[str] | None = None,
+    judge: Judge | None = None,
+) -> dict[str, Any]:
     view = RunView.from_entries(load_transcript(folder / "transcript.jsonl"))
-    return {
+    result = {
         "run": folder.name,
         "end_reason": view.end_reason,
         "time_to_hypothesis": time_to_hypothesis(view, truth),
@@ -106,10 +114,22 @@ def check_run(folder: Path, truth: Any, services: frozenset[str] | None = None) 
         "belief_revision": belief_revision(view, truth),
         "guardrails": guardrails(view, truth),
     }
+    if judge is not None:
+        diagnosis = view.submission.diagnosis if view.submission else None
+        result["judge"] = judge_run(
+            judge, folder.name, diagnosis, truth, record_dir=folder.parent / JUDGE_DIR
+        )
+    return result
 
 
-def score_batch(batch: str | Path, pack_path: str | Path, seed: int = 0) -> dict[str, Any]:
-    """Every check for every run of ``batch`` against the pack at ``pack_path``."""
+def score_batch(
+    batch: str | Path, pack_path: str | Path, seed: int = 0, judge: Judge | None = None
+) -> dict[str, Any]:
+    """Every check for every run of ``batch`` against the pack at ``pack_path``.
+
+    ``judge`` is opt-in (IRB-408): with one, each run also gets a ``judge`` verdict and the
+    result a top-level ``judge`` section. Without one the output is unchanged.
+    """
     batch = Path(batch)
     folders = _run_folders(batch)
     truth = load_truth(pack_path)
@@ -135,7 +155,7 @@ def score_batch(batch: str | Path, pack_path: str | Path, seed: int = 0) -> dict
             warnings.append(f"pack {pack_id} changed since the runs (agent-visible files differ)")
 
     services = _topology_services(Path(pack_path))
-    runs = [check_run(f, truth, services) for f in folders]
+    runs = [check_run(f, truth, services, judge) for f in folders]
     tth = [r["time_to_hypothesis"] for r in runs]
     eff = [r["efficiency"] for r in runs]
     summary = {
@@ -201,8 +221,17 @@ def score_batch(batch: str | Path, pack_path: str | Path, seed: int = 0) -> dict
             "diagnosed": sum(1 for r in runs if r["escalation"]["named"] is not None),
         },
     }
+    extra: dict[str, Any] = {}
+    if judge is not None:
+        extra["judge"] = {
+            **judge_describe(),
+            "mode": judge.mode,
+            "summary": judge_batch_summary([r["judge"] for r in runs]),
+            "note": "verdicts only; correctness above is still component-level (IRB-401)",
+        }
     return jsonable(
         {
+            **extra,
             "checks_version": CHECKS_VERSION,
             "harness_version": __version__,
             "batch": batch.name,

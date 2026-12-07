@@ -32,6 +32,7 @@ FORBIDDEN = (
     "replay_bench.scenario",
     "replay_bench.leaks",
     "replay_bench.scoring",
+    "replay_bench.judge",
 )
 
 

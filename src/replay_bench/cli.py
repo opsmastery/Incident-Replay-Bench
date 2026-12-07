@@ -600,6 +600,17 @@ def _cmd_bundle(args: argparse.Namespace) -> int:
     return 0
 
 
+def _judge_for(args: argparse.Namespace):
+    """The opt-in LLM judge (IRB-408): None unless --judge is given."""
+    if not args.judge:
+        return None
+    from .judge import JUDGE_DIR, AnthropicJudge, RecordedJudge
+
+    if args.judge == "replay":
+        return RecordedJudge(Path(args.batch) / JUDGE_DIR)
+    return AnthropicJudge()
+
+
 def _cmd_score(args: argparse.Namespace) -> int:
     from .scorecard import ScoreError, pack_for_batch, score_batch, write_checks
 
@@ -615,7 +626,8 @@ def _cmd_score(args: argparse.Namespace) -> int:
         ref = args.pack or pack_for_batch(args.batch)
         if ref is None:
             raise ScoreError("no harness card names the pack; pass --pack")
-        result = score_batch(args.batch, resolve_pack(ref), seed=args.seed)
+        judge = _judge_for(args)
+        result = score_batch(args.batch, resolve_pack(ref), seed=args.seed, judge=judge)
         path = write_checks(args.batch, result)
     except (ScoreError, PackError, ValueError, OSError) as e:
         print(f"FAIL  {e}")
@@ -669,6 +681,14 @@ def _cmd_score(args: argparse.Namespace) -> int:
     esc = s["escalation"]
     if esc["applicable"]:
         print(f"named the owning team {esc['named']}/{esc['diagnosed']} diagnosed")
+    if "judge" in result:
+        j = result["judge"]
+        js = j["summary"]
+        print(
+            f"judge ({j['model']}, {j['prompt_version']}, {j['mode']}): judged {js['judged']}, "
+            f"top cause matches {js['top_cause_matches']}, right component only "
+            f"{js['top_cause_component_only']}, errors {js['errors']}"
+        )
     print(f"OK    wrote {path} (component-level correctness until the judge lands)")
     return 0
 
@@ -1011,6 +1031,13 @@ def build_parser() -> argparse.ArgumentParser:
         "--verify",
         metavar="BUNDLE",
         help="re-grade a bundle from bench bundle offline and check it reproduces",
+    )
+    sc.add_argument(
+        "--judge",
+        choices=("live", "replay"),
+        help="opt in to the LLM judge: 'live' calls the pinned model (needs the claude extra "
+        "and API credentials; paid) and saves each call to <batch>/judge/; 'replay' re-uses "
+        "those saved outputs offline. Off by default; see docs/JUDGE.md",
     )
     sc.set_defaults(func=_cmd_score)
 
