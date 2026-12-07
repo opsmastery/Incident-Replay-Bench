@@ -98,6 +98,11 @@ annotations: true                  # false if the Grafana token can't write anno
 # GRAFANA_TOKEN=...  (environment variable: a Grafana service account token, Editor role)
 ```
 
+**Started by `bench lab up`.** A `stack:` section (an OpenTelemetry Demo checkout and a
+bundled or external Grafana stack) replaces `compose_files`: the config then derives
+`compose_files`, the env files in `compose_command`, `flagd_file` and, for the bundled
+stack, `grafana_url`. See [LAB-GUIDE.md](LAB-GUIDE.md), option B.
+
 **Using a lab stack you already run.** The lab doesn't have to be the OpenTelemetry Demo:
 any Compose project with an instrumented app works, under Docker or Podman. Point
 `compose_project` and `compose_files` at it. Variables its Compose file needs (for

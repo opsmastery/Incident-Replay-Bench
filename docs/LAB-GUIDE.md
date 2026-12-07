@@ -34,8 +34,15 @@ The lab uses two machines. One can play both roles.
 | Part | Memory | Notes |
 | --- | --- | --- |
 | Grafana stack (Prometheus, Loki, Tempo, Grafana) | about 2–4 GB | depends on retention and how much the app logs |
-| OpenTelemetry Demo | 6 GB or more | the demo's own docs give its current needs; it runs a dozen services plus Kafka and a load generator |
+| Bundled `grafana/otel-lgtm` (option B) | about 1 GB in use, 2 GB limit | measured with the core demo after a few minutes; grows with retention |
+| OpenTelemetry Demo, core (`compose.yaml`) | about 1.5 GB in use, 4.2 GB of limits | 20 containers, including the load generator (up to 1.5 GB) |
+| OpenTelemetry Demo, full (adds `compose.full.yaml`) | about 1 GB more | Kafka, accounting and fraud-detection; needed for the Kafka flags |
 | Your own small app instead | whatever it uses | the first live seeding used an existing app on a machine without room for the demo |
+
+Measured on an Apple M5 laptop under Docker Desktop: the core demo plus the bundled stack
+used 2.5 GB across 21 containers. Give Docker's VM at least 6 GB for core plus bundled, and
+8 GB for the full demo. The sum of the containers' limits is what the VM must be able to hold
+at worst.
 
 - **Disk:** a seeding keeps the stack busy for about 80 minutes. A captured pack is
   usually tens of MB, but the stack's own storage grows faster. If the lab machine has a
@@ -50,17 +57,80 @@ The lab uses two machines. One can play both roles.
 ## 2. The stack
 
 **Option A: a stack you already run.** Any Compose project with an instrumented app works,
-under Docker or Podman. This is the path tested live so far (IRB-601a).
+under Docker or Podman. The first live seeding (IRB-601a) used this path.
 
-**Option B: the OpenTelemetry Demo.** Clone the
-[OpenTelemetry Demo](https://github.com/open-telemetry/opentelemetry-demo) and start it
-with its own Compose file. Its fault flags (`paymentFailure`, `kafkaQueueProblems`,
-`productCatalogLockContention`, ...) are the lab's `flag` faults. If you don't run a Grafana
-stack yet, the all-in-one `grafana/otel-lgtm` image gives you Prometheus, Loki, Tempo and
-Grafana in one container: point the demo's OTLP exporter at it.
+**Option B: the OpenTelemetry Demo, started by `bench lab up`.** The
+[OpenTelemetry Demo](https://github.com/open-telemetry/opentelemetry-demo) is a shop of a
+dozen services with a load generator. Its fault flags (`paymentFailure`,
+`kafkaQueueProblems`, `productCatalogLockContention`, ...) are the lab's `flag` faults.
+`bench lab up` starts it and sends its traces, metrics and logs to a Grafana stack:
 
-A `bench lab up/down` command that wires the demo to a stack for you is planned (IRB-601b),
-but it isn't built yet, so for now start the stack yourself.
+- **bundled** (the default): `grafana/otel-lgtm`, one container with Prometheus, Loki,
+  Tempo and Grafana, started in the same Compose project. Its ports are on 127.0.0.1 only:
+  Grafana 3000, Prometheus 9090, Loki 3100, Tempo 3200.
+- **external**: a stack you already run. The demo's collector sends OTLP/HTTP to the
+  `otlp_endpoint` you give, and your capture config points at your stack's URLs. Everything
+  the demo emits lands in that stack, so don't point it at a stack whose contents matter to
+  something else.
+
+```bash
+git clone --branch 3.1.0 https://github.com/open-telemetry/opentelemetry-demo ../opentelemetry-demo
+```
+
+```yaml
+# lab.yaml
+compose_project: otel-demo
+annotations: false                   # true needs a Grafana service account token (Editor)
+stack:
+  demo_dir: ../opentelemetry-demo    # relative to this file
+  demo_version: "3.1.0"              # image tag; default is the checkout's .env (latest)
+  backend: bundled                   # or external, with otlp_endpoint
+  # demo_files: [compose.yaml, compose.full.yaml]   # Kafka, accounting, fraud-detection
+  # otlp_endpoint: http://lab-machine.local:4318      # external: reachable from the containers
+```
+
+```bash
+bench lab up --config lab.yaml               # the plan: files it writes, the compose command
+bench lab up --config lab.yaml --execute     # first run pulls about 20 images
+bench lab down --config lab.yaml --execute   # stop; add --volumes to delete the stack's data
+```
+
+The demo checkout is never edited. `up` writes three files into `.lab-runtime/` (git-ignored,
+next to `lab.yaml`):
+
+- the collector's extras layer (the demo's own seam for this), adding one OTLP/HTTP exporter
+  to its traces, metrics and logs pipelines;
+- a Compose overlay that mounts it and, for the bundled backend, adds the `lgtm` service;
+- an env file with the pinned image tag, read after the demo's `.env` and `.env.override`.
+
+With a `stack` section the lab config works out `compose_files`, the env files in
+`compose_command`, `flagd_file` and (bundled) `grafana_url` itself, so `bench lab inject`,
+`seed` and `undo` act on exactly what `up` started. Leave `compose_files` out of the config.
+Only the demo's `compose.yaml` and `compose.full.yaml` are accepted: its observability file
+(Jaeger, OpenSearch, its own Prometheus and Grafana) would replace the exporters the lab adds.
+
+In the bundled stack, Prometheus has the collector's span metrics
+(`traces_span_metrics_calls_total` and the duration histogram, by `service_name`) and each
+service's own metrics; Loki labels streams by `service_name`; Tempo holds the traces. A
+capture config for it:
+
+```yaml
+prometheus_url: http://127.0.0.1:9090
+loki_url: http://127.0.0.1:3100
+tempo_url: http://127.0.0.1:3200
+grafana_url: http://127.0.0.1:3000
+metrics:
+  - query: '{__name__=~"traces_span_metrics_.*", service_name!=""}'
+logs:
+  - query: '{service_name=~".+"}'
+traces:
+  - query: '{ status = error }'
+```
+
+Tested on the M5 laptop with demo 3.1.0 (core) and `grafana/otel-lgtm` 0.42.0: all three
+signals arrived within two minutes of start, and `paymentFailure` at 50% pushed the example
+scenario's check (checkout's error ratio) from no data to 5.8% within three minutes. The demo
+reports `service.version` 3.0.0 at that tag; the images are 3.1.0.
 
 Before going on, check three things:
 

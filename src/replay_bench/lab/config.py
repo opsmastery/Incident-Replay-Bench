@@ -11,6 +11,9 @@ Read from a YAML file (no secrets) plus environment variables for credentials::
     compose_command: [docker, compose]  # or [podman, compose]
     annotations: true                   # false: don't write changes to Grafana (read-only
                                         # token); the pack's changes.json comes from the scenario
+    stack: {demo_dir: ../opentelemetry-demo}   # optional: bench lab up/down (lab/stack.py);
+                                        # compose_files, flagd_file and grafana_url then come
+                                        # from it
 
     GRAFANA_TOKEN=...   # service account token, env only (never in a file or a pack)
 """
@@ -24,6 +27,8 @@ from typing import Any
 
 import yaml
 
+from .stack import StackConfig, StackConfigError
+
 _KEYS = {
     "compose_project",
     "compose_files",
@@ -32,6 +37,7 @@ _KEYS = {
     "container_cli",
     "compose_command",
     "annotations",
+    "stack",
 }
 CLIS = ("docker", "podman")
 TOKEN_ENV = "GRAFANA_TOKEN"
@@ -51,9 +57,16 @@ class LabConfig:
     container_cli: str = "docker"
     compose_command: tuple[str, ...] = ("docker", "compose")
     annotations: bool = True
+    stack: StackConfig | None = None
 
     @classmethod
-    def from_mapping(cls, data: dict[str, Any], env: dict[str, str] | None = None) -> LabConfig:
+    def from_mapping(
+        cls,
+        data: dict[str, Any],
+        env: dict[str, str] | None = None,
+        base_dir: str | Path | None = None,
+    ) -> LabConfig:
+        """``base_dir`` resolves relative paths in ``stack`` (default: the working folder)."""
         env = os.environ if env is None else env
         if not isinstance(data, dict):
             raise LabConfigError("lab config must be a mapping")
@@ -89,6 +102,21 @@ class LabConfig:
         annotations = data.get("annotations", True)
         if not isinstance(annotations, bool):
             raise LabConfigError("annotations must be true or false")
+        stack = None
+        if data.get("stack") is not None:
+            if files:
+                raise LabConfigError(
+                    "compose_files comes from the stack section; leave it out of the lab config"
+                )
+            try:
+                stack = StackConfig.from_mapping(data["stack"], Path(base_dir or "."))
+            except StackConfigError as e:
+                raise LabConfigError(str(e)) from None
+            files = list(stack.compose_files())
+            compose = list(stack.compose_command(compose))
+            flagd = flagd or str(stack.flagd_file)
+            if url is None and stack.backend == "bundled":
+                url = stack.urls()["grafana"]
         return cls(
             compose_project=project.strip(),
             compose_files=tuple(files),
@@ -98,9 +126,10 @@ class LabConfig:
             container_cli=cli,
             compose_command=tuple(compose),
             annotations=annotations,
+            stack=stack,
         )
 
     @classmethod
     def load(cls, path: str | Path, env: dict[str, str] | None = None) -> LabConfig:
         data = yaml.safe_load(Path(path).read_text(encoding="utf-8")) or {}
-        return cls.from_mapping(data, env)
+        return cls.from_mapping(data, env, base_dir=Path(path).resolve().parent)
