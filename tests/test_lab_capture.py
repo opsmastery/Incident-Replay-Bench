@@ -8,6 +8,7 @@ import json
 from datetime import datetime, timedelta, timezone
 from itertools import pairwise
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import pytest
 import yaml
@@ -556,8 +557,8 @@ def test_extra_headers_go_to_their_backend_only(tmp_path):
     config = {**CONFIG, "headers": {"prometheus": {"X-Query-Tags": "Source=tvt"}}}
     env = {"PROMETHEUS_TOKEN": "p-tok"}
     _, stack = _capture(_pack(tmp_path), config=config, env=env)
-    prom = [c for c in stack.calls if c[0].startswith("http://prom.test")]
-    others = [c for c in stack.calls if not c[0].startswith("http://prom.test")]
+    prom = [c for c in stack.calls if urlsplit(c[0]).hostname == "prom.test"]
+    others = [c for c in stack.calls if urlsplit(c[0]).hostname != "prom.test"]
     assert prom and all(c[2]["X-Query-Tags"] == "Source=tvt" for c in prom)
     assert all(c[2]["Authorization"] == "Bearer p-tok" for c in prom)  # env still wins
     assert others and all("X-Query-Tags" not in c[2] for c in others)
