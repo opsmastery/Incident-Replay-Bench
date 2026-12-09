@@ -325,8 +325,8 @@ def _cmd_pack_import(args: argparse.Namespace) -> int:
     if args.hide_fault_objects:
         print(f"OK    fault-injector events hidden: {report.hidden_events}")
         print(f"OK    fault-injector objects hidden: {report.hidden_objects}")
-    if report.dropped_secrets:
-        print(f"OK    Kubernetes Secrets dropped: {report.dropped_secrets}")
+    if report.withheld_objects:
+        print(f"OK    Kubernetes objects withheld (kind Secret): {report.withheld_objects}")
     for note in report.review:
         print(f"NOTE  {note}")
     problems = validate_pack(args.out)

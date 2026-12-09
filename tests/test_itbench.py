@@ -621,7 +621,7 @@ def test_k8s_objects_are_imported(scenario, tmp_path):
     assert lines[4]["namespace"] is None
     text = (pack / "k8s" / "objects.jsonl").read_text()
     assert "Secret" not in text and "aHVudGVy" not in text and "last-applied" not in text
-    assert report.dropped_secrets == 1 and report.hidden_objects == 0
+    assert report.withheld_objects == 1 and report.hidden_objects == 0
     assert validate_pack(pack) == []
     assert "k8s/objects.jsonl" in (pack / "README.md").read_text()
 

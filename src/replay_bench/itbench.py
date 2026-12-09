@@ -85,7 +85,7 @@ class ImportReport:
     rows: dict[str, int] = field(default_factory=dict)
     hidden_events: int = 0
     hidden_objects: int = 0
-    dropped_secrets: int = 0
+    withheld_objects: int = 0
     review: list[str] = field(default_factory=list)
 
 
@@ -503,7 +503,7 @@ def k8s_events(
 class K8sImport:
     objects: list[k8s.K8sObject]
     hidden: int = 0
-    secrets: int = 0
+    withheld: int = 0  # objects never imported (kind Secret)
 
 
 def _object_rows(path: Path) -> Iterator[tuple[datetime, str, dict[str, Any]]]:
@@ -547,7 +547,7 @@ def k8s_objects(
     before: dict[str, k8s.K8sObject] = {}
     inside: list[k8s.K8sObject] = []
     api_of: dict[str, str] = {}
-    secrets: set[str] = set()
+    withheld: set[str] = set()
     for ts, watch, raw in _object_rows(path):
         kind = str(raw.get("kind") or "")
         meta = raw.get("metadata") if isinstance(raw.get("metadata"), dict) else {}
@@ -559,7 +559,7 @@ def k8s_objects(
             continue
         clean = k8s.sanitize(raw)
         if clean is None:
-            secrets.add(uid)
+            withheld.add(uid)
             continue
         ns = meta.get("namespace")
         version = k8s.K8sObject(
@@ -592,7 +592,7 @@ def k8s_objects(
         result.hidden = len({v.uid for v in kept}) - len({v.uid for v in visible})
         kept = visible
     result.objects = sorted(kept, key=k8s.K8sObject.sort_key)
-    result.secrets = len(secrets)
+    result.withheld = len(withheld)
     return result
 
 
@@ -801,7 +801,7 @@ def import_scenario(
         t0=t0,
         hidden_events=hidden,
         hidden_objects=objects.hidden,
-        dropped_secrets=objects.secrets,
+        withheld_objects=objects.withheld,
         review=review,
     )
     report.rows["metrics"] = len(metrics)
