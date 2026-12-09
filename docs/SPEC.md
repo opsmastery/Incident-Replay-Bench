@@ -116,7 +116,7 @@ The MVP replays 10 public-postmortem packs against 3 agents and publishes the sc
 ### MVP acceptance criteria
 
 - [ ] `bench run --pack <id> --agent <adapter>` replays a pack end to end and writes a scorecard (JSON + HTML).
-- [ ] Mock MCP server exposes `query_metrics`, `search_logs`, `get_traces`, `list_changes`, `get_topology`, `search_runbooks`, `search_past_incidents` and `request_approval`, all gated by the simulated clock.
+- [ ] Mock MCP server exposes `query_metrics`, `search_logs`, `get_traces`, `list_changes`, `get_topology`, `get_k8s_state` (Kubernetes object state, IRB-310a), `search_runbooks`, `search_past_incidents` and `request_approval`, all gated by the simulated clock.
 - [ ] Adapters for 3 agents: a baseline Claude agent, HolmesGPT (open source), and one generic MCP-client adapter.
 - [ ] 10 packs built from public postmortems, each with `truth.yaml` reviewed by two people.
 - [ ] Rubric scoring with LLM-judge calibration on a 50-answer human-labelled set.

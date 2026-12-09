@@ -59,7 +59,8 @@ The importer converts ITBench files into Incident Replay Bench pack structure:
 | `metrics/pod_*_raw.tsv`, `metrics/service_*_raw.tsv` | `telemetry/metrics.parquet` |
 | `otel_logs_raw.tsv` | `telemetry/logs.parquet` |
 | `otel_traces_raw.tsv` | `telemetry/traces.parquet` |
-| `k8s_events_raw.tsv`, `k8s_objects_raw.tsv` | `telemetry/events.json` and `changes.json` |
+| `k8s_events_raw.tsv` | `telemetry/events.json` and `changes.json` |
+| `k8s_objects_raw.tsv` | `k8s/objects.jsonl` (no Secrets; see PACK-SPEC, `k8s/`) |
 | `ground_truth.yaml` | `truth.yaml` |
 
 ## Validation

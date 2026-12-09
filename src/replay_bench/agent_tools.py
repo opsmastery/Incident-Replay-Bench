@@ -33,6 +33,8 @@ from .approvals import ApprovalScript, Decision
 from .clock import SimulatedClock
 from .diagnosis import Diagnosis, DiagnosisError, parse_diagnosis
 from .history import load_history
+from .k8s import DEFAULT_LIMIT as K8S_DEFAULT_LIMIT
+from .k8s import K8sState, load_objects
 from .latency import LatencyModel
 from .pack import Pack, parse_ts
 from .store import TelemetryStore
@@ -175,6 +177,7 @@ class IncidentWorld:
         self.store = TelemetryStore(self.pack, self.clock)
         self._runbooks = _load_runbooks(Path(self.pack.path) / "runbooks")
         self._history = load_history(self.pack.path)
+        self._k8s = K8sState(load_objects(self.pack.path))
         self._alarms_seen: set[str] = set()
         self._calls = 0
         self._ok_call_ids: set[str] = set()
@@ -447,6 +450,23 @@ class IncidentWorld:
 
         return self._run("get_topology", args, run)
 
+    def get_k8s_state(
+        self,
+        kind: str | None = None,
+        namespace: str | None = None,
+        name: str | None = None,
+        limit: int = K8S_DEFAULT_LIMIT,
+    ) -> dict[str, Any]:
+        """Kubernetes objects as they are now: per object, the latest version observed by
+        now (deleted objects are gone). Without ``kind`` or ``name``, counts per kind and
+        namespace. Registered for every pack; a pack without ``k8s/`` says it has no state."""
+        args: dict[str, Any] = {"kind": kind, "namespace": namespace, "name": name, "limit": limit}
+
+        def run(now: datetime) -> Any:
+            return self._k8s.query(self.store.upper_bound(), kind, namespace, name, limit)
+
+        return self._run("get_k8s_state", args, run)
+
     def get_current_alerts(self) -> dict[str, Any]:
         """The page that started the incident and every alarm that has fired or resolved by
         now, oldest first. Alarms this agent has not been shown before are marked ``new``."""
@@ -692,6 +712,7 @@ TOOL_NAMES = (
     "get_traces",
     "list_changes",
     "get_topology",
+    "get_k8s_state",
     "search_runbooks",
     "search_past_incidents",
     "get_current_alerts",

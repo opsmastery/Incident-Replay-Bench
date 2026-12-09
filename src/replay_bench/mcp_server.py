@@ -150,6 +150,18 @@ def build_server(world: IncidentWorld) -> MCPServer:
         only its neighbours."""
         return call(world.get_topology, service=service)
 
+    def get_k8s_state(
+        kind: str | None = None,
+        namespace: str | None = None,
+        name: str | None = None,
+        limit: int = 50,
+    ) -> dict[str, Any]:
+        """Read-only Kubernetes cluster state as it is now. Without `kind` or `name`, counts
+        objects per kind and namespace. Give `kind` (e.g. pods, Deployment, resourcequotas),
+        optionally `namespace` and `name`, to get each object's manifest and status (up to
+        `limit`, at most 200)."""
+        return call(world.get_k8s_state, kind=kind, namespace=namespace, name=name, limit=limit)
+
     def search_runbooks(query: str) -> dict[str, Any]:
         """Search the team's runbooks by keywords. Returns the best matches with their
         content."""
@@ -207,6 +219,7 @@ def build_server(world: IncidentWorld) -> MCPServer:
         get_traces,
         list_changes,
         get_topology,
+        get_k8s_state,
         search_runbooks,
         get_current_alerts,
         search_past_incidents,

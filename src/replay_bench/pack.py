@@ -17,8 +17,9 @@ import yaml
 
 from .canary import canary_guid
 from .history import history_problems
+from .k8s import k8s_problems
 from .schema import schema_problems
-from .telemetry_layout import validate_telemetry
+from .telemetry_layout import telemetry_window, validate_telemetry
 
 TRUTH = "truth.yaml"
 REQUIRED_FILES = ("manifest.yaml", "alert.json", "changes.json", "topology.json", "truth.yaml")
@@ -221,6 +222,8 @@ def validate_pack(path: str | Path, include_truth: bool = True) -> list[str]:
 
     if isinstance(manifest, dict):
         problems += validate_telemetry(root, manifest)
+        window = telemetry_window(manifest)
+        problems += k8s_problems(root, window[1] if window else None)
 
     if isinstance(manifest, dict):
         _check_canary(problems, "manifest.yaml", manifest)
