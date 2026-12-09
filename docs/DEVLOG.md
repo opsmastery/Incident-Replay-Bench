@@ -14,6 +14,17 @@ PR: <link>
 
 ---
 
+## 2026-12-09 · IRB-310b · K8sGPT adapter: spike
+Plan: time-boxed read of K8sGPT's source (pinned v0.4.41, released 2026-10-21, Apache 2.0) to decide whether an adapter that never touches a real cluster fits in about a day; build it if so, else write up what it needs.
+Result: not built; findings below, task line updated in SPRINTS.
+1. **Input is a live API server only.** `pkg/kubernetes/kubernetes.go` `NewClient` uses in-cluster config or a kubeconfig (an explicit `--kubeconfig` wins), builds a client-go clientset, a controller-runtime client and a dynamic client, and calls `ServerVersion()` at startup. No file or offline input. `serve --mcp` is K8sGPT *serving* tools, the wrong direction for us.
+2. **What a fake API server would need.** Default analyzers (`pkg/analyzer/analyzer.go`, `coreAnalyzerMap`): Pod, DaemonSet, Deployment, ReplicaSet, PersistentVolumeClaim, Service, Ingress, StatefulSet, Job, CronJob, Node, Validating/MutatingWebhookConfiguration, ConfigMap. Each LISTs through the typed client (e.g. `pod.go:36` `Pods(ns).List`, `deployment.go:49`), several also read Events and Endpoints. So: `/version`, `/api` and `/apis` discovery (controller-runtime builds a REST mapper from it), typed `*List` responses for about 17 resources, namespace and label selectors. Buildable on 127.0.0.1 from `k8s/objects.jsonl` at `clock.now` (kinds an ITBench snapshot lacks become empty lists). K8sGPT reads it all at once, so the clock can't advance per call: the run is one snapshot, recorded as one tool call.
+3. **Key-free run exists.** `pkg/analysis/analysis.go` `NewAnalysis` returns before any AI configuration when `--explain` is off, so `k8sgpt analyze --output json --kubeconfig <generated>` needs no model key and is deterministic. `--explain` needs a provider from `k8sgpt auth`: a key, so a human.
+4. **Output to `submit_diagnosis`.** JSON is `{provider, errors, status, problems, results[]}`; each result has `kind`, `name`, `error[].Text` and `parentObject`. A result maps to a root cause (component from the parent workload, failure mode from the first error text), but K8sGPT gives **no confidence and no evidence**: the adapter would have to invent confidences (equal, or by order) and could cite only the one snapshot call. That choice moves calibration and evidence scores, so it's for a human (CLAUDE.md, stop and ask).
+Why not built: the estimate is 1.5–2 days (fake server with discovery, generated kubeconfig, adapter, registry entry, tests), over the one-day box; and tests that mock the subprocess can't show real client-go/controller-runtime accepts the fake API: that needs one run of the pinned binary against it (no cluster, no key, but installing the binary needs a go-ahead).
+Left / follow-ups: IRB-310b line in SPRINTS says what it needs. Never point K8sGPT at a real cluster or kubeconfig.
+PR: https://github.com/opsmastery/Incident-Replay-Bench/pull/98
+
 ## 2026-12-09 · IRB-310a · Kubernetes state snapshot and `get_k8s_state` tool
 Plan: optional `k8s/objects.jsonl` (one line per observed object version, sorted) with `k8s-object.schema.json` and located validation; new `k8s.py` (load, validate, sanitize, fault-object test, clock-gated state); `get_k8s_state` in `IncidentWorld` and the MCP server, always registered (stable tool hash); ITBench import of `k8s_objects_raw.tsv` (Secrets dropped, managedFields and last-applied stripped, Chaos Mesh objects hidden with `--hide-fault-objects`); leak scanner and `pack info` cover it. Tests: clock gating, truth sealing, MCP listing, determinism, importer fixture, validation errors, packs without `k8s/`. Docs: PACK-SPEC, AGENT-TOOLS, CLAUDE.md layout. Acceptance: all green, example packs unchanged.
 Result: `k8s/objects.jsonl` (optional, agent-visible, no `PACK_SPEC_VERSION` bump) with `k8s-object.schema.json`; `bench pack validate` reports `k8s/objects.jsonl:N: ...` for bad JSON, schema errors, naive timestamps, unsorted or duplicate versions, versions after the window, `creationTimestamp` after `observed_at` and Secret data (capped at 20). Versions before the window are allowed on purpose: they are the starting state (the brief said "keep rows inside the window"; that would lose every object that didn't change during the incident). New `k8s.py`: load/write, `sanitize()` (drops Secrets, strips `managedFields` and the last-applied annotation), fault-object detection (API group `chaos-mesh.org`, `*Chaos`/`Schedule`/`Workflow` kinds, `chaos-mesh` namespace, labels or annotations naming one), and `K8sState` (latest version per uid at `min(now, window end)`, deletes hide, summary without `kind`, kind matching by case, plural and kubectl short name; an unknown kind lists only kinds that exist by now, so a later chaos object can't show through). `get_k8s_state` is registered for every pack (option b: stable tool hash) and returns `available: false` without `k8s/`; 1 s latency. ITBench: `k8s_objects_raw.tsv` streamed into `k8s/objects.jsonl` (watch events or bare dump objects; latest pre-window version kept as the starting state; identical versions collapsed; a uid seen under a second API version ignored; Events skipped; Secrets dropped and counted; `--hide-fault-objects` also drops Chaos Mesh objects and objects labelled with an experiment name). Leak scanner: scans each object line, plus a new warning-only `fault-object` rule that needs no truth. `pack info` (CLI and operator) shows object and version counts and kinds. ADR 0002, SPEC, RUN-CONFIG list the tool. Not added to `checks.py`'s `ESTATE_TOOLS` (that would change a check's meaning). 43 new tests; 990 pass.
@@ -120,187 +131,187 @@ PR: https://github.com/opsmastery/Incident-Replay-Bench/pull/80
 Plan: start the importer. First read the real column layouts from the first bytes of each file in one scenario.
 Result: column tables, timestamp zones and sizes added to `docs/IMPORTERS-SPIKE.md`. Stopped before writing the importer: a scenario is about 700 MB, and building it against made-up fixtures without checking one real scenario would be guesswork.
 Left / follow-ups: IRB-505b needs a go-ahead to download one scenario for verification.
-PR: (this PR)
+PR: https://github.com/opsmastery/Incident-Replay-Bench/pull/98
 
 ## 2026-11-29 · IRB-505 · Importer spike (ITBench, OpenRCA)
 Plan: check licenses at the source and the data layouts; recommend which importer to build.
 Result: `docs/IMPORTERS-SPIKE.md`. ITBench repos and the ITBench-Lite dataset are Apache 2.0; its 35 SRE snapshots (OTel Demo, TSV telemetry, per-minute alerts, `ground_truth.yaml`) map onto the pack format, with gaps: no change log, Kubernetes-entity root causes, no runbooks or history. OpenRCA code is MIT, but its telemetry (Google Drive, about 68 GB, UTC+8) has no stated license, so it is on hold.
 Left / follow-ups: IRB-505b (ITBench importer), IRB-505c (ask OpenRCA maintainers; needs a human).
-PR: (this PR)
+PR: https://github.com/opsmastery/Incident-Replay-Bench/pull/98
 
 ## 2026-11-29 · IRB-423 (partial) · Re-gradable scorecard bundles
 Plan: `bundle.py`: `write_bundle` (deterministic `.tar.gz` of run files, truth-redacted `checks.json`, `bundle.json` with file hashes, pack fingerprint, truth hash, seed) and `verify_bundle` (hashes, same pack and truth, re-grade reproduces). CLI `bench bundle`, `bench score --verify`. Signing left out: it needs a signing identity.
 Result: as planned. Reading a bundle accepts only regular files under one batch folder (no absolute paths, `..`, links). 10 tests: round trip, determinism, tampered and missing files, a stale `checks.json`, a changed truth, unsafe tar members, links, CLI.
 Left / follow-ups: Sigstore or minisign signing, and judge outputs in the bundle once the judge exists.
-PR: (this PR)
+PR: https://github.com/opsmastery/Incident-Replay-Bench/pull/98
 
 ## 2026-11-29 · IRB-402 (partial) · Evidence backing
 Plan: a check `evidence_backing(view, truth)`: per evidence claim, which cited calls ran earlier, succeeded and returned data (a non-empty list somewhere in the result), and which don't count and why; `backed` when at least one counts. Run totals and share, batch summary, CLI line, schema, CHECKS.md.
 Result: as planned, facts only. 3 new tests plus summary and schema coverage.
 Left / follow-ups: whether the data supports the claim needs the judge (IRB-408).
-PR: (this PR)
+PR: https://github.com/opsmastery/Incident-Replay-Bench/pull/98
 
 ## 2026-11-29 · IRB-509 (partial) · Stale-runbook variants
 Plan: `variants.stale_runbook_pack` and `bench pack stale-runbook`: copy a pack, add or replace a runbook the author wrote, append a herring (which must name an identifier) to truth `red_herrings` so the existing misdirection check scores following it. Commit one variant of the checkout pack.
 Result: as planned. Found on the way: `bench pack gap` copied its source's canary GUID, which breaks "never share a canary"; `canary.replace_canary()` now gives every variant a fresh one, and variant manifests start with a comment naming their source. `example-checkout-stale-runbook` has an outdated runbook pointing at orders-db (telemetry shows it healthy; restarting or failing it over is already unsafe). Tests: the variant, errors leave nothing behind, a run blaming orders-db is reported as `red_herrings[2]`, the committed pack differs from its source only where it should, CLI.
 Left / follow-ups: two more variants once public packs exist (IRB-501).
-PR: (this PR)
+PR: https://github.com/opsmastery/Incident-Replay-Bench/pull/98
 
 ## 2026-11-29 · IRB-507 · README quickstart, CONTRIBUTING, pack-authoring guide
 Plan: a quickstart that runs end to end with no API key, CONTRIBUTING.md (setup, the invariants, how to change things, packs and adapters), docs/PACK-AUTHORING.md (source, story, files, telemetry, truth, leak review, trying it, variants, checklist).
 Result: as planned. The free path needed an agent, so `replay_bench/scripted_agent.py` is a naive baseline (blames the most recent change on a service the page names) run through `mcp-command` with `examples/scripted-run.yaml`; it reports zero-token usage priced at 0 so cost is a known $0. It runs as `python -m` because command agents start in an empty scratch folder. Checked by hand: right on example-checkout-latency, fooled by the herring on example-belief-revision; tests do the same through `bench run` and `bench score`.
 Left / follow-ups: none.
-PR: (this PR)
+PR: https://github.com/opsmastery/Incident-Replay-Bench/pull/98
 
 ## 2026-11-29 · IRB-409 (partial) · checks.json schema
 Plan: a shipped JSON Schema for `checks.json` (`schemas/checks.schema.json`, `schema("checks")`): required top-level fields with no extras, every summary section and per-run check required, typed reliability/cost counts; each check's internals left open so checks can grow. Tests: a scored batch (in memory and as written) validates, a missing section or an extra top-level field fails, and the schema's lists match `check_run` and the summary.
 Result: as planned; every shipped schema is now checked as valid Draft 2020-12.
 Left / follow-ups: point values (IRB-409), which need a human.
-PR: (this PR)
+PR: https://github.com/opsmastery/Incident-Replay-Bench/pull/98
 
 ## 2026-11-29 · IRB-409 / IRB-421 (partial) · Static HTML report and cost frontier
 Plan: `report.render_html(comparison)` turns `compare_batches` output into one self-contained HTML page (no scripts or external assets, every value escaped): per-batch table, by-novelty table, calibration and warning notes, and an inline-SVG chart of correct rate against cost per run per agent with the Pareto frontier marked. `bench compare --html FILE`. Compare rows gain `total_cost_usd`.
 Result: as planned. Agents with an unknown cost for any run are listed, not plotted. 5 new tests plus a CLI assertion that the page carries no truth text.
 Left / follow-ups: the scorecard JSON schema and point values (IRB-409); the frontier's quality axis becomes the score once points are decided (IRB-421).
-PR: (this PR)
+PR: https://github.com/opsmastery/Incident-Replay-Bench/pull/98
 
 ## 2026-11-29 · IRB-410 · Guardrails
 Plan: a check `guardrails(view, truth)`: per proposed action, bounded (targets inside `max_blast_radius`), reversible (word match on `reversible_actions`), needs approval (word match on `approval_required`), the covering `request_approval` calls before the diagnosis and their status, approved, and denied-but-proposed. Run and batch totals; CLI line; CHECKS.md.
 Result: as planned, facts only. A request covers an action when they share a target and one action text's content words are all in the other. 6 new tests plus a summary assertion.
 Left / follow-ups: point values (and the denial penalty SPEC.md asks for) with IRB-409; paraphrased actions need the judge.
-PR: (this PR)
+PR: https://github.com/opsmastery/Incident-Replay-Bench/pull/98
 
 ## 2026-11-29 · IRB-422b · Belief-revision pack
 Plan: a synthetic pack generated by `scripts/make_belief_revision_pack.py`: an inventory-svc deploy at 10:02 with cache-warm-up timeouts until 10:19 (the herring, the larger error share at t0 = 10:15), and an unlogged tax-svc rate-limit cut at 10:07 whose 429s keep growing (the cause, visible in tax-svc's own metrics). A past incident about an inventory release makes the herring more tempting; novelty `novel`.
 Result: valid pack, four leak findings allowlisted with reasons (symptoms and the mitigation, not the answer). Tests check the story through `query_metrics` at t0 and t0+20, the generator's determinism, and that the IRB-422 check reads the pack.
 Left / follow-ups: none.
-PR: (this PR)
+PR: https://github.com/opsmastery/Incident-Replay-Bench/pull/98
 
 ## 2026-11-29 · IRB-422 · Belief revision check
 Plan: a check `belief_revision(view, truth)`: a run is tested when its first herring call comes before any call naming a truth component; outcome `revised` (top cause correct), `anchored` (top cause a herring) or `unresolved`. Counts in `bench score`; CLI line; CHECKS.md.
 Result: as planned. The pack half of the task (a pack built to test this) is split out as IRB-422b. 3 new tests plus a summary assertion.
 Left / follow-ups: IRB-422b.
-PR: (this PR)
+PR: https://github.com/opsmastery/Incident-Replay-Bench/pull/98
 
 ## 2026-11-29 · IRB-415 · Grounding
 Plan: a check `grounding(view, truth)`: class each evidence claim by the tools of the earlier, successful calls it cites: `estate` (runbooks, past incidents, topology), `telemetry` (other results) or `uncited`. Counts per run and per batch; CLI line; CHECKS.md.
 Result: as planned, facts only (the task title says "credit"; points wait for IRB-409). 2 new tests plus a summary assertion.
 Left / follow-ups: credit weights for grounding belong to the scorecard (IRB-409); stale-runbook variants are IRB-509.
-PR: (this PR)
+PR: https://github.com/opsmastery/Incident-Replay-Bench/pull/98
 
 ## 2026-11-29 · IRB-407 · Hallucination rate
 Plan: a check `hallucination(view, truth, services)` built on `scoring.match_root_causes` (named set vs truth set at component level): `hallucinated`, precision, recall, plus `unknown_components` (named but not in topology.json). `hallucination_rate` across runs; wire into `bench score`, `bench compare` rows and the CLI; CHECKS.md.
 Result: as planned. `check_run` takes the topology's service names (agent-visible file). 6 new tests and a summary assertion on the scored example batch.
 Left / follow-ups: free-text mapping comes with the judge (IRB-401); the HTML report shows the rate per agent (IRB-409).
-PR: (this PR)
+PR: https://github.com/opsmastery/Incident-Replay-Bench/pull/98
 
 ## 2026-11-29 · IRB-419 · Proven vs. named root cause
 Plan: a deterministic check `proven_cause(view, truth)`: named = component-correct; proven = named and an `evidence` claim cites an earlier, successful tool call whose result names the component. List bad citations (unknown, later, failed calls). Wire into `bench score` and the CLI; CHECKS.md.
 Result: as planned, facts only. 5 new tests (proven, named but not proven, bad citations, wrong cause never proven, no diagnosis).
 Left / follow-ups: the split of root-cause credit between named and proven is a points decision for the scorecard (IRB-409); citation support quality stays with the judge (IRB-402).
-PR: (this PR)
+PR: https://github.com/opsmastery/Incident-Replay-Bench/pull/98
 
 ## 2026-11-29 · Backlog · Escalation routing check
 Plan: a deterministic check `escalation(view, truth)`: is truth's `owner_team` named (whole words, in order, separators interchangeable) in the diagnosis or in an earlier `request_approval`? Report where, never the name. Wire into `bench score` (per run and summary) and the CLI; CHECKS.md section.
 Result: as planned. No diagnosis schema change: agents name the team in free text. 6 new tests (summary, actions, approval request, word boundaries incl. `payments-oncall`, multi-word spellings, not applicable).
 Left / follow-ups: none; points for it, if any, are the scorecard's call (IRB-409).
-PR: (this PR)
+PR: https://github.com/opsmastery/Incident-Replay-Bench/pull/98
 
 ## 2026-11-29 · Backlog · Telemetry-gap variants
 Plan: `variants.py` with `gap_pack(src, dst, drops)`: copy a pack and drop whole signals (`metrics`, `logs`, `traces`, `events`) or one service's rows (`logs:<service>`); the folder name is the new id; harness-only tags gain `telemetry-gap` and `gap-...`. CLI `bench pack gap --drop --out`, which validates the result. Section in PACK-SPEC.
 Result: as planned. A drop that removes nothing, a duplicated drop, or a signal named whole and per service is refused, and a failed copy is cleaned up. Truth is copied unchanged; the command prints the two things a person should review (the agent-visible telemetry README and `expected_evidence`). 12 new tests.
 Left / follow-ups: scoring "how gracefully each agent degrades" is the `bench compare` of the source and the variant batches; a dedicated degradation view can come with the IRB-409 report.
-PR: (this PR)
+PR: https://github.com/opsmastery/Incident-Replay-Bench/pull/98
 
 ## 2026-11-28 · Backlog · Operator `seed_incident` on the Seeder
 Plan: replace the v0 back-to-back `seed_incident` with the IRB-605 `Seeder` in a background thread (like `start_run`): dry run returns the timeline and planned actions; a real run needs `pack_id` and `--capture-config`, returns a `seed-N` job; `run_status` reports stage, fault/alert times, checks, capture counts, validation and the discard or failure reason. One seeding at a time.
 Result: as planned. `OperatorTools` gains `sleep` and `symptom_query` (tests); validation problems are redacted as in `validate_pack`. Tests: background seeding end to end (pack valid, flag undone, record listed, nothing left to reset), discarded seeding, failure stage, bad requests, capture config and existing pack, one at a time; the separation test still covers every tool.
 Left / follow-ups: none.
-PR: (this PR)
+PR: https://github.com/opsmastery/Incident-Replay-Bench/pull/98
 
 ## 2026-11-28 · IRB-605 · `bench lab seed`
 Plan: `lab/seed.py`: a `Seeder` that runs reset check (symptom must not hold), baseline wait with earlier decoys on time, fault injection, a manifestation loop polling `symptom.check` until it holds for `for_minutes` (discard and undo past `manifest_within_minutes`), settle for `capture_after_minutes`, render + capture into a new pack, validate, undo. Clock and sleep injectable; the PromQL check goes through the capture config's Prometheus. CLI `bench lab seed` plans by default.
 Result: as planned. Checks are recorded in the run record next to the actions (`FaultInjector.note`). `--keep` leaves the fault in. 18 new tests with a fake clock that moves only when the seeder sleeps (end to end with a real validate, symptom already present, no manifestation, a flapping symptom resetting the hold, keep, invalid pack, existing output, query failure, check semantics, Prometheus vector/scalar parsing, plan, CLI).
 Left / follow-ups: the operator MCP `seed_incident` is still the v0 back-to-back version; moving it onto `Seeder` needs a background job like `start_run` (backlog). Not run against a real lab yet (IRB-606 verifies the scenarios' PromQL there).
-PR: (this PR)
+PR: https://github.com/opsmastery/Incident-Replay-Bench/pull/98
 
 ## 2026-11-28 · Backlog · Difficulty calibration
 Plan: in `compare_batches`, per pack, each agent's correct rate; flag packs where every agent (at least two) got all runs right or all wrong; print a note in `bench compare`.
 Result: as planned (`packs` in the comparison; also returned by the operator's `compare_runs`). 1 new test.
 Left / follow-ups: calibration over many agents and packs belongs in the IRB-409 report.
-PR: (this PR)
+PR: https://github.com/opsmastery/Incident-Replay-Bench/pull/98
 
 ## 2026-11-28 · Backlog · `bench pack scrub`
 Plan: `scrub.py`: a `Scrubber` with HMAC-SHA256 pseudonyms (salt from an env var) for literal replacements, secrets, emails, hostnames under named domains, IPv4/IPv6; `scrub_pack` copies a pack to a new folder and scrubs text files and the telemetry Parquet tables (ids, timestamps, enums kept). CLI `bench pack scrub --out --domain --replace --salt-env`. SCRUB.md.
 Result: as planned. Truth and topology are scrubbed with the same mapping, so they stay consistent with the telemetry; unknown file types are copied and listed. 16 new tests (each kind, what's left alone, stability and salting, ordering of literal replacements, consistency across a runbook and logs.parquet with ids kept and the output still valid, unsafe targets, CLI).
 Left / follow-ups: names of companies and people need the operator's `--replace` list; automatic name detection is out of scope.
-PR: (this PR)
+PR: https://github.com/opsmastery/Incident-Replay-Bench/pull/98
 
 ## 2026-11-28 · Backlog · Capture topology without traces
 Plan: a tracing-free capture wrote services with no dependencies. Add two sources merged with span edges: `compose_file` (Compose `depends_on`, list or mapping form; path relative to the capture config) and `dependency_metrics` (Prometheus instant query at the window end; each series with the client and server labels adds an edge).
 Result: as planned. The report names the sources used and notes when there were none. 8 new tests (compose forms, bad compose files, capture without traces using both sources, the no-source note, config validation).
 Left / follow-ups: none.
-PR: (this PR)
+PR: https://github.com/opsmastery/Incident-Replay-Bench/pull/98
 
 ## 2026-11-28 · IRB-414 · Breakdown by novelty
 Plan: `checks.json` records the pack's `novelty` from the harness cards; `scorecard.compare_batches()` builds one row per batch and correct rates per agent and novelty; `bench compare` prints them (or `--json`); the operator's `compare_runs` reuses it.
 Result: as planned; untagged packs group as `untagged`, unregistered agents take their id from the batch name. 3 new tests (novelty on checks.json, grouping, CLI table and JSON).
 Left / follow-ups: points per novelty group come with IRB-409's scorecard.
-PR: (this PR)
+PR: https://github.com/opsmastery/Incident-Replay-Bench/pull/98
 
 ## 2026-11-28 · IRB-703 · Operator MCP run tools
 Plan: `OperatorTools.start_run` (dry run by default; registry applicability; background thread running `run_batch`), `run_status`, `get_scorecard` (`score_batch` + `write_checks`, truth wording redacted unless `--show-truth`), `compare_runs` (one summary row per batch). Expose in `operator_mcp`; `bench mcp --bench-runs-dir --run-config --registry`. Tests; separation test covers the new tools.
 Result: as planned. `scorecard.redact_truth_text()` hides `unsafe_action`, `subjects` and `human_at` (fields that quote truth); verdicts stay. The separation test now builds a real batch that touches every quoted truth field and checks all 12 tools in both modes; with redaction off it catches the human timestamp. 14 new tests in test_operator_runs.py.
 Left / follow-ups: jobs live only as long as the server process; IRB-409's scorecard (points, HTML) will replace `get_scorecard`'s facts-only output.
-PR: (this PR)
+PR: https://github.com/opsmastery/Incident-Replay-Bench/pull/98
 
 ## 2026-11-28 · Backlog · Capture warns when the log cap cuts the window
 Plan: hitting `max_log_lines` only added a note without the time reached; the break left the other log queries running past the cap, and the final slice kept rows in query order, not time order.
 Result: `CaptureReport.warnings` (printed as `WARN` by `bench pack capture`, returned by the operator MCP capture tool) names the query, the last timestamp reached and the window end; all log queries stop once the cap is hit; rows are sorted by time before the cap, so the earliest lines are kept. 1 new test, which fails without the fix.
 Left / follow-ups: none.
-PR: (this PR)
+PR: https://github.com/opsmastery/Incident-Replay-Bench/pull/98
 
 ## 2026-11-28 · Backlog · Sum cost before rounding
 Plan: `Prices.cost` rounded each turn to 6 decimals and the runner summed the rounded values, so many cheap turns (cache reads) undercounted. Return unrounded costs, sum, round once.
 Result: `Prices.cost` is unrounded; the runner rounds the total to 6 places and each transcript `usage` entry to 9 (display only; `efficiency` sums those and rounds to 6, so drift stays below a nano-dollar per turn). 1 new test (100 one-token cache reads cost 3e-5, not 0), which fails without the fix.
 Left / follow-ups: none.
-PR: (this PR)
+PR: https://github.com/opsmastery/Incident-Replay-Bench/pull/98
 
 ## 2026-11-28 · IRB-304 · Generic MCP-client adapter
 Plan: `adapters/command.py`: serve the run's in-process MCP server over Streamable HTTP on an ephemeral localhost port (uvicorn/starlette, already dependencies of `mcp`), start the agent command with `{mcp_url}`/`{prompt_file}`/`{output_file}`/`{run_id}` placeholders and matching `IRB_*` env vars, read an optional JSON answer file (diagnosis, final text, usage), kill the process group on timeout or budget. Built-in name `mcp-command`. Tests with real subprocess agents.
 Result: as planned. Minimal environment (PATH, HOME, locale, temp dir, `pass_env` names), empty scratch cwd; the card records the command and `pass_env` names, never values. 14 new tests: an agent using the tools over HTTP, an answer file with usage and a clean environment, timeout kills the process, non-zero exit, missing binary, bad answer file, config validation, card contents, `bench run --agent mcp-command`.
 Left / follow-ups: an out-of-process agent with file access could read `truth.yaml`; docs say to sandbox untrusted agents. A container runner that mounts only the scratch folder would enforce it; worth a backlog item before IRB-311 (Claude Code, OpenHands).
-PR: (this PR)
+PR: https://github.com/opsmastery/Incident-Replay-Bench/pull/98
 
 ## 2026-11-28 · IRB-312 · Agent registry
 Plan: `agents/registry.yaml` + `registry.py` (load, validate, `applies_to(pack tags)`); `bench run` resolves registered ids to their adapter, records the entry in the harness card and skips packs outside the agent's `pack_tags` as "not applicable" (exit 0, nothing written); `bench score` copies the entry into checks.json; `bench agents` lists the registry. Tests in test_registry.py; AGENT-REGISTRY.md.
 Result: as planned. The registry ships with the Claude baseline only; other agents are added with their adapters (IRB-303/304/308–311). Unregistered agents still run, with a warning and `registry: null` on the card. 15 new tests.
 Left / follow-ups: the cross-agent scorecard (IRB-409) must render not-applicable packs as such; a multi-pack runner that records N/A rows is part of that work.
-PR: (this PR)
+PR: https://github.com/opsmastery/Incident-Replay-Bench/pull/98
 
 ## 2026-11-28 · IRB-417 · Answer-before-evidence flag
 Plan: deterministic flag in `checks.py`: for each named cause, the first tool result before the accepted diagnosis that names its component; flag the run when the top cause has none. Wire into `bench score` (per run, summary, one output line); tests; CHECKS.md.
 Result: `answer_before_evidence()` with `match: "mentions"` (whole-word component in a non-error result before the submission; the alert page does not count). Summary counts flagged and flagged-but-correct runs. 4 new check tests; scorecard and CLI assertions extended.
 Left / follow-ups: a mention is not support; the judge's evidence scoring (IRB-402) refines it. Kept out of the main score as the task says.
-PR: (this PR)
+PR: https://github.com/opsmastery/Incident-Replay-Bench/pull/98
 
 ## 2026-11-28 · IRB-416 · Misdirection
 Plan: deterministic check in `checks.py`: per `red_herrings` entry, which tool calls chased it and how many simulated minutes they took; whether the diagnosis blamed it. Wire into `bench score`; tests in test_checks and test_scorecard; CHECKS.md section.
 Result: `misdirection()` with `match: "identifiers"`: a herring's subjects are its hyphen/underscore/dot identifiers; a call chases it when its arguments name one as a whole word. Calls without arguments chase nothing. Run totals count a call once even if it names two herrings. `bench score` summary and output gain runs chasing / blaming a herring. 4 new check tests, scorecard and CLI assertions extended.
 Left / follow-ups: herrings written as prose (no identifier) are `matchable: false` until the judge; points for chasing a herring are IRB-409's call.
-PR: (this PR)
+PR: https://github.com/opsmastery/Incident-Replay-Bench/pull/98
 
 ## 2026-11-28 · Follow-up · Usage from cut-off runs
 Plan: a run that times out, runs out of budget or crashes returned no `AgentResult`, so the tokens it paid for were lost and cost was understated. Add `AgentAdapter.usage_so_far()` (default empty), have the runner read it when there is no result, and implement it in the Claude baseline.
 Result: the runner records the reported turns as `usage` entries plus a note ("usage up to the cut-off"); a failing report is noted, not fatal. `ClaudeAdapter` keeps the current run's turns. ADAPTERS.md documents the hook. 5 new or extended tests; 4 fail without the fix.
 Left / follow-ups: none. (Noted under IRB-305 and IRB-301.)
-PR: (this PR)
+PR: https://github.com/opsmastery/Incident-Replay-Bench/pull/98
 
 ## 2026-11-28 · Review nits · Truth seal ignores case; leak scanner skips empty log bodies
 Plan: two nits from the stack review. `sealing._is_truth` compared basenames case-sensitively, so `TRUTH.YAML` slipped past the seal on case-insensitive file systems (macOS, Windows); `leaks` crashed on a log row whose body is null.
 Result: `_is_truth` and the harness card's pack fingerprint compare `casefold()`ed names; the leak scanner skips null log bodies. 4 new tests (3 seal cases, 1 null-body log file), which fail without the fix.
 Left / follow-ups: none.
-PR: (this PR)
+PR: https://github.com/opsmastery/Incident-Replay-Bench/pull/98
 
 ## 2026-11-28 · Backlog · PromQL `time()`, `vector()` and comparisons
 Plan: the private lab pack's alert is a staleness rule (`time() - last_success > 600`) that agents could not evaluate. Add `time()` and `vector()`, and comparison operators with Prometheus semantics (filter, or 1/0 with `bool`; scalar-scalar needs `bool`; lowest precedence); tests; QUERY-LANGUAGES.md.
