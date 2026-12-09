@@ -35,11 +35,17 @@ Time arguments accept ISO 8601 with a timezone (`2025-07-14T15:00:00Z`), `now`, 
 | `get_traces` | `trace_id`; or `service`, `operation`, `status`, `min_duration_ms`, `attributes`, `start`, `end`, `limit`, `slowest_spans` | one trace's finished spans, trace summaries, or the slowest spans |
 | `list_changes` | `service`, `type`, `start`, `end` | changes that have happened by now, oldest first |
 | `get_topology` | `service` | services with `depends_on` and `dependents` |
+| `get_k8s_state` | `kind`, `namespace`, `name`, `limit` (default 50, ≤ 200) | Kubernetes objects as they are now, from `k8s/objects.jsonl`: per object, the latest version observed by now; deleted objects are gone. Without `kind` or `name`: `summary` (count per kind and namespace) and `total`. With them: `objects` (`kind`, `api_version`, `namespace`, `name`, `uid`, `observed_at`, `object`), `count`, `total`, `truncated` and a `hint` to narrow. `kind` is case-insensitive and takes plurals and kubectl short names (`pods`, `Pod`, `po`); an unknown kind gives no objects and `kinds_present` |
 | `search_runbooks` | `query` | best-matching runbooks (up to 5) with content (up to 4,000 characters each) |
 | `search_past_incidents` | `query` and/or `service`, `limit` (≤ 10) | earlier incidents from `incident_history/` that started by now: `id`, `date`, `title`, `severity`, `services`, `score`, `content`; best matches first, newest first on ties; `total_matches` |
 | `submit_diagnosis` | `root_causes`, `summary`, `evidence`, `proposed_actions` (`docs/DIAGNOSIS-SPEC.md`) | `accepted` and counts; ends the investigation, free of latency |
 | `get_current_alerts` | none | `page` (from `alert.json`, once it has fired), `alarms` (events with `source: alarm` up to now, oldest first, each marked `new` the first time this agent sees it), `new_count` |
 | `request_approval` | `action`, `targets` (component ids, at least one), `reason`, `reversible` (optional) | `approval_id` (`approval-0001`, ...), `status` (`pending` / `approved` / `denied`), `message`. Answered from the run's approval script (`docs/RUN-CONFIG.md`); nothing is executed |
+
+`get_k8s_state` is offered for **every** pack. On a pack without `k8s/` it returns
+`available: false` and a message that there is no Kubernetes state. Registering it only for
+Kubernetes packs would change the offered tool set, and with it the tool hash in the harness
+card (`docs/RUN-CONFIG.md`), from pack to pack; a stable tool surface keeps runs comparable.
 
 When a run budget runs out (`docs/ADAPTERS.md`), every tool except `submit_diagnosis` returns an error saying the investigation is closed and that a diagnosis is still accepted.
 

@@ -26,7 +26,7 @@ Charges are rounded to the millisecond.
 | `query_metrics` | 2.0 s | 0.5 s | 0.5 s | 30 s |
 | `search_logs` | 3.0 s | 1.0 s | 1.0 s | 60 s |
 | `get_traces` | 2.0 s | 0.5 s | 0.5 s | 30 s |
-| `list_changes`, `get_topology` | 1.0 s | | | |
+| `list_changes`, `get_topology`, `get_k8s_state` | 1.0 s | | | |
 | `search_runbooks`, `search_past_incidents` | 1.5 s | | | |
 | `get_current_alerts`, `request_approval` | 0.5 s | | | |
 | `submit_diagnosis` | 0 | | | |

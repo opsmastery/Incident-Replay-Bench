@@ -10,7 +10,7 @@ Goal 1 in the spec: any agent must run against a pack **with no code changes on 
 ## Decision
 
 - The harness exposes the incident world as an **MCP server** (Python SDK, `mcp` extra), over stdio and streamable HTTP (`bench serve`).
-- Tools: `query_metrics`, `search_logs`, `get_traces`, `list_changes`, `get_topology`, `search_runbooks`, `search_past_incidents`, `get_current_alerts`, `request_approval` and `submit_diagnosis`. Their names and arguments look like ordinary observability tools, not benchmark tools.
+- Tools: `query_metrics`, `search_logs`, `get_traces`, `list_changes`, `get_topology`, `get_k8s_state`, `search_runbooks`, `search_past_incidents`, `get_current_alerts`, `request_approval` and `submit_diagnosis`. Their names and arguments look like ordinary observability tools, not benchmark tools.
 - Agents that can't use MCP get a thin adapter (IRB-301 interface). The baseline Claude agent and HolmesGPT use adapters. The generic MCP-client adapter covers the rest.
 - The final answer arrives through `submit_diagnosis`, using the diagnosis schema (`docs/DIAGNOSIS-SPEC.md`).
 

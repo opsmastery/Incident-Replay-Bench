@@ -327,7 +327,91 @@ def make_scenario(root: Path) -> Path:
         k8s_cols,
         [["2025-12-15 10:00:30.1", "2025-12-15 10:00:30", "", "", e, ""] for e in ev],
     )
+    _tsv(
+        sc / "k8s_objects_raw.tsv",
+        k8s_cols,
+        [[when, when[:19], "", "", body, name] for when, body, name in K8S_OBJECT_ROWS],
+    )
     return sc
+
+
+def _k8s(kind: str, name: str, uid: str, ns: str | None = "otel-demo", api: str = "v1", **rest):
+    meta = {"name": name, "uid": uid, **rest.pop("meta", {})}
+    if ns:
+        meta["namespace"] = ns
+    return {"apiVersion": api, "kind": kind, "metadata": meta, **rest}
+
+
+def _watch(kind: str, obj: dict) -> str:
+    return json.dumps({"type": kind, "object": obj})
+
+
+_DEPLOY = _k8s(
+    "Deployment",
+    "ad",
+    "dep-ad",
+    api="apps/v1",
+    meta={
+        "managedFields": [{"manager": "helm"}],
+        "annotations": {
+            "kubectl.kubernetes.io/last-applied-configuration": "{...}",
+            "deployment.kubernetes.io/revision": "1",
+        },
+    },
+    spec={"replicas": 1},
+)
+_POD = _k8s("Pod", "ad-554b849958-fcl25", "pod-ad", status={"phase": "Running"})
+_CHAOS = _k8s(
+    "JVMChaos",
+    "demo-ad-jvm-chaos",
+    "chaos-1",
+    ns="chaos-mesh",
+    api="chaos-mesh.org/v1alpha1",
+    spec={"action": "stress", "selector": {"labelSelectors": {"app": "ad"}}},
+)
+# (row Timestamp, Body, EventName). The pack window is 10:00:00 to 10:05:00.
+K8S_OBJECT_ROWS = [
+    # before the window: two versions; only the later one is the starting state
+    ("2025-12-15 09:40:00", _watch("ADDED", {**_DEPLOY, "spec": {"replicas": 2}}), ""),
+    ("2025-12-15 09:50:00", _watch("MODIFIED", _DEPLOY), ""),
+    # the same uid under another API version: ignored
+    ("2025-12-15 09:51:00", _watch("MODIFIED", {**_DEPLOY, "apiVersion": "extensions/v1"}), ""),
+    # deleted before the window: not in the pack
+    ("2025-12-15 09:55:00", _watch("DELETED", _k8s("Pod", "old-pod", "pod-old")), ""),
+    ("2025-12-15 10:00:30", _watch("ADDED", _POD), ""),
+    ("2025-12-15 10:01:00", _watch("MODIFIED", _POD), ""),  # identical: collapsed
+    (
+        "2025-12-15 10:02:30",
+        _watch("MODIFIED", {**_POD, "status": {"phase": "Running", "restartCount": 3}}),
+        "",
+    ),
+    # a periodic dump: a bare object, the type in EventName or nowhere
+    (
+        "2025-12-15 10:01:00",
+        json.dumps(_k8s("ResourceQuota", "otel-demo-quota", "rq-1", spec={"hard": {"pods": "30"}})),
+        "",
+    ),
+    ("2025-12-15 10:01:00", json.dumps(_k8s("Namespace", "otel-demo", "ns-1", ns=None)), "ADDED"),
+    (
+        "2025-12-15 10:01:00",
+        _watch("ADDED", _k8s("Secret", "db", "sec-1", data={"pw": "aHVudGVy"})),
+        "",
+    ),
+    ("2025-12-15 10:01:00", _watch("ADDED", _k8s("Event", "ad.1", "ev-1")), ""),
+    ("2025-12-15 10:00:20", _watch("ADDED", _CHAOS), ""),
+    (
+        "2025-12-15 10:00:25",
+        _watch(
+            "ADDED",
+            _k8s(
+                "Pod", "chaos-daemon-x", "pod-cd", meta={"labels": {"chaos": "demo-ad-jvm-chaos"}}
+            ),
+        ),
+        "",
+    ),
+    ("2025-12-15 10:03:00", _watch("DELETED", _POD), ""),
+    ("2025-12-15 10:10:00", _watch("ADDED", _k8s("Pod", "late", "pod-late")), ""),  # after it
+]
 
 
 @pytest.fixture
@@ -426,7 +510,14 @@ def test_import_writes_a_valid_pack(scenario, tmp_path):
     assert alert["name"] == "RequestLatency" and alert["service"] == "frontend"
     truth = load_truth(pack)
     assert truth.root_causes[0].component == "ad"
-    assert report.rows == {"metrics": 10, "logs": 1, "traces": 2, "events": 6, "changes": 1}
+    assert report.rows == {
+        "metrics": 10,
+        "logs": 1,
+        "traces": 2,
+        "events": 6,
+        "changes": 1,
+        "k8s_objects": 8,
+    }
 
 
 def test_review_notes_stay_out_of_agent_visible_files(scenario, tmp_path):
@@ -502,6 +593,74 @@ def test_hide_fault_objects_drops_chaos_events(scenario, tmp_path):
     assert report.hidden_events == 1
     manifest = yaml.safe_load((report.pack / "manifest.yaml").read_text())
     assert "fault-objects-hidden" in manifest["tags"]
+
+
+def _objects(pack: Path) -> list[dict]:
+    return [json.loads(line) for line in (pack / "k8s" / "objects.jsonl").read_text().splitlines()]
+
+
+def test_k8s_objects_are_imported(scenario, tmp_path):
+    report = _import(scenario, tmp_path)
+    pack = report.pack
+    lines = _objects(pack)
+    got = [(o["observed_at"], o["kind"], o["name"], o["deleted"]) for o in lines]
+    assert got == [
+        ("2025-12-15T09:50:00Z", "Deployment", "ad", False),
+        ("2025-12-15T10:00:20Z", "JVMChaos", "demo-ad-jvm-chaos", False),
+        ("2025-12-15T10:00:25Z", "Pod", "chaos-daemon-x", False),
+        ("2025-12-15T10:00:30Z", "Pod", "ad-554b849958-fcl25", False),
+        ("2025-12-15T10:01:00Z", "Namespace", "otel-demo", False),
+        ("2025-12-15T10:01:00Z", "ResourceQuota", "otel-demo-quota", False),
+        ("2025-12-15T10:02:30Z", "Pod", "ad-554b849958-fcl25", False),
+        ("2025-12-15T10:03:00Z", "Pod", "ad-554b849958-fcl25", True),
+    ]
+    deploy = lines[0]
+    assert deploy["api_version"] == "apps/v1" and deploy["object"]["spec"] == {"replicas": 1}
+    assert "managedFields" not in deploy["object"]["metadata"]
+    assert deploy["object"]["metadata"]["annotations"] == {"deployment.kubernetes.io/revision": "1"}
+    assert lines[4]["namespace"] is None
+    text = (pack / "k8s" / "objects.jsonl").read_text()
+    assert "Secret" not in text and "aHVudGVy" not in text and "last-applied" not in text
+    assert report.withheld_objects == 1 and report.hidden_objects == 0
+    assert validate_pack(pack) == []
+    assert "k8s/objects.jsonl" in (pack / "README.md").read_text()
+
+
+def test_fault_objects_are_flagged_or_hidden(scenario, tmp_path):
+    from replay_bench.leaks import scan_pack
+
+    shown = _import(scenario, tmp_path, "pack-shown").pack
+    flagged = [w for w in scan_pack(shown).warnings if w.rule == "fault-object"]
+    assert [w.location for w in flagged] == ["k8s/objects.jsonl:2", "k8s/objects.jsonl:3"]
+
+    report = _import(scenario, tmp_path, "pack-hidden", hide_fault_objects=True)
+    names = {o["name"] for o in _objects(report.pack)}
+    assert names == {"ad", "ad-554b849958-fcl25", "otel-demo", "otel-demo-quota"}
+    assert report.hidden_objects == 2
+    assert not [w for w in scan_pack(report.pack).warnings if w.rule == "fault-object"]
+
+
+def test_agent_sees_imported_state_through_the_clock(scenario, tmp_path):
+    pytest.importorskip("duckdb")
+    from replay_bench.agent_tools import IncidentWorld
+    from replay_bench.latency import LatencyModel
+
+    pack = load_pack_for_agent(_import(scenario, tmp_path).pack)
+    with IncidentWorld.open(pack, latency=LatencyModel.off()) as world:
+        pods = world.get_k8s_state(kind="pods", name="ad-554b849958-fcl25")["objects"]
+        assert [p["object"]["status"] for p in pods] == [{"phase": "Running"}]  # at t0 10:02
+        world.clock.advance(30)
+        pods = world.get_k8s_state(kind="pods", name="ad-554b849958-fcl25")["objects"]
+        assert pods[0]["object"]["status"]["restartCount"] == 3
+        world.clock.advance(30)
+        assert world.get_k8s_state(kind="pods", name="ad-554b849958-fcl25")["objects"] == []
+
+
+def test_a_scenario_without_k8s_objects_imports_without_k8s(scenario, tmp_path):
+    (scenario / "k8s_objects_raw.tsv").unlink()
+    report = _import(scenario, tmp_path)
+    assert not (report.pack / "k8s").exists() and "k8s_objects" not in report.rows
+    assert validate_pack(report.pack) == []
 
 
 def test_import_is_deterministic(scenario, tmp_path):

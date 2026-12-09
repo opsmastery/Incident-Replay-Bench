@@ -142,7 +142,7 @@ def write_table(table: str, rows: list[dict[str, Any]], path: str | Path) -> Pat
     return out
 
 
-def _window(manifest: dict[str, Any]) -> tuple[datetime, datetime] | None:
+def telemetry_window(manifest: dict[str, Any]) -> tuple[datetime, datetime] | None:
     from .pack import parse_aware_ts
 
     try:
@@ -160,7 +160,7 @@ def validate_telemetry(pack: str | Path, manifest: dict[str, Any]) -> list[str]:
     problems: list[str] = []
     if not folder.is_dir():
         return problems
-    window = _window(manifest)
+    window = telemetry_window(manifest)
 
     events_path = folder / "events.json"
     if events_path.is_file():

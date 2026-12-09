@@ -137,6 +137,7 @@ ALL_TOOL_CALLS = [
     ("get_traces", {"slowest_spans": True}),
     ("list_changes", {}),
     ("get_topology", {"service": "checkout-api"}),
+    ("get_k8s_state", {}),
     ("search_runbooks", {"query": "checkout latency"}),
     ("search_past_incidents", {"query": "timeouts"}),
     (

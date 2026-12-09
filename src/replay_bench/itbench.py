@@ -17,13 +17,13 @@ ITBench file                    pack file
                                 ``topology.json``
 ``k8s_events_raw.tsv``          ``telemetry/events.json`` (one per event uid);
                                 deployment scaling becomes ``changes.json``
+``k8s_objects_raw.tsv``         ``k8s/objects.jsonl`` (see :func:`k8s_objects`)
 ``ground_truth.yaml``           ``truth.yaml`` (see :func:`truth_from_ground_truth`)
 ==============================  =================================================
 
 Mechanical only: every truth field is copied or derived from ``ground_truth.yaml``, never
 written by hand (invariant 7). The pack is ``review: pending`` until a second reviewer
-checks the mapping. ``k8s_objects_raw.tsv`` is not imported yet (a Kubernetes snapshot is
-IRB-310).
+checks the mapping.
 
 TSV timestamps carry no zone; ITBench alert times are UTC (``Z``) and the TSVs line up
 with them, so TSV times are read as UTC. Dict-shaped columns are Python literals, parsed
@@ -47,6 +47,7 @@ from typing import Any
 
 import yaml
 
+from . import k8s
 from .canary import make_canary
 from .telemetry_layout import write_table
 
@@ -64,8 +65,9 @@ SPAN_KIND = {
 SPAN_STATUS = {"error": "error", "ok": "ok", "unset": "unset"}
 COUNTER_SUFFIXES = ("_total", "_count", "_sum", "_bucket")
 # Kubernetes kinds that belong to the fault injector, hidden by ``hide_fault_objects``.
-FAULT_KIND = re.compile(r"Chaos$|^Schedule$|^Workflow")
-FAULT_NAMESPACES = frozenset({"chaos-mesh"})
+FAULT_KIND = k8s.FAULT_KIND
+FAULT_NAMESPACES = k8s.FAULT_NAMESPACES
+WATCH_TYPES = frozenset({"ADDED", "MODIFIED", "DELETED"})
 _POD = re.compile(r"^(?P<svc>.+?)-[a-z0-9]{6,10}-[a-z0-9]{5}$")
 _STATEFUL = re.compile(r"^(?P<svc>.+)-\d+$")
 _SNAPSHOT_TIME = re.compile(r"alerts_at_(\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d)")
@@ -82,6 +84,8 @@ class ImportReport:
     t0: datetime
     rows: dict[str, int] = field(default_factory=dict)
     hidden_events: int = 0
+    hidden_objects: int = 0
+    withheld_objects: int = 0
     review: list[str] = field(default_factory=list)
 
 
@@ -492,6 +496,106 @@ def k8s_events(
     return events, changes, hidden
 
 
+# ---------------------------------------------------------------- kubernetes objects
+
+
+@dataclass
+class K8sImport:
+    objects: list[k8s.K8sObject]
+    hidden: int = 0
+    withheld: int = 0  # objects never imported (kind Secret)
+
+
+def _object_rows(path: Path) -> Iterator[tuple[datetime, str, dict[str, Any]]]:
+    """``(observed_at, watch type, object)`` per row. A row's ``Body`` is a watch event
+    (``{"type": "MODIFIED", "object": {...}}``) or a bare object from a periodic dump, whose
+    type may sit in ``EventName``; with neither, it is a ``SNAPSHOT``."""
+    for r in read_tsv(path):
+        try:
+            body = json.loads(r.get("Body") or "")
+            ts = parse_ts(r["Timestamp"])
+        except (ValueError, KeyError):
+            continue
+        if not isinstance(body, dict):
+            continue
+        if isinstance(body.get("object"), dict):
+            obj, kind = body["object"], str(body.get("type") or "")
+        else:
+            obj, kind = body, ""
+        kind = (kind or r.get("EventName") or "").upper()
+        yield ts, kind if kind in WATCH_TYPES else "SNAPSHOT", obj
+
+
+def k8s_objects(
+    scenario: Path, window: tuple[datetime, datetime], hide_fault_objects: bool
+) -> K8sImport:
+    """Object versions from ``k8s_objects_raw.tsv``, streamed.
+
+    Kept: every version observed inside ``window``, plus, per uid, the latest version
+    before it (the state the incident starts from; dropped if it was a delete). A delete is
+    a ``deleted: true`` version; a version identical to the previous one of the same uid is
+    dropped; when a uid shows up under two API versions, the first one seen is kept.
+    Events are skipped (they go to ``events.json``). Secrets are dropped whole;
+    ``managedFields`` and the last-applied annotation are stripped (:func:`k8s.sanitize`).
+    With ``hide_fault_objects``, Chaos Mesh objects, and objects whose labels or annotations
+    name Chaos Mesh or one of its experiments, are dropped too.
+    """
+    path = scenario / "k8s_objects_raw.tsv"
+    result = K8sImport([])
+    if not path.is_file():
+        return result
+    before: dict[str, k8s.K8sObject] = {}
+    inside: list[k8s.K8sObject] = []
+    api_of: dict[str, str] = {}
+    withheld: set[str] = set()
+    for ts, watch, raw in _object_rows(path):
+        kind = str(raw.get("kind") or "")
+        meta = raw.get("metadata") if isinstance(raw.get("metadata"), dict) else {}
+        uid, name = str(meta.get("uid") or ""), str(meta.get("name") or "")
+        if not kind or not uid or not name or kind == "Event" or ts > window[1]:
+            continue
+        api = str(raw.get("apiVersion") or "")
+        if api_of.setdefault(uid, api) != api:
+            continue
+        clean = k8s.sanitize(raw)
+        if clean is None:
+            withheld.add(uid)
+            continue
+        ns = meta.get("namespace")
+        version = k8s.K8sObject(
+            ts, kind, api, str(ns) if ns else None, name, uid, watch == "DELETED", clean
+        )
+        if ts >= window[0]:
+            inside.append(version)
+        elif uid not in before or ts >= before[uid].observed_at:
+            before[uid] = version
+    candidates = [v for v in before.values() if not v.deleted] + inside
+    # file order breaks ties at the same instant: the last row seen wins
+    by_uid: dict[str, list[k8s.K8sObject]] = {}
+    for v in sorted(candidates, key=lambda v: v.observed_at):
+        versions = by_uid.setdefault(v.uid, [])
+        if versions and versions[-1].observed_at == v.observed_at:
+            versions[-1] = v
+        else:
+            versions.append(v)
+    kept: list[k8s.K8sObject] = []
+    for versions in by_uid.values():
+        last: tuple[bool, str] | None = None
+        for v in versions:
+            fingerprint = (v.deleted, json.dumps(v.object, sort_keys=True))
+            if fingerprint != last:
+                kept.append(v)
+            last = fingerprint
+    if hide_fault_objects:
+        names = k8s.fault_names(kept)
+        visible = [v for v in kept if not k8s.is_fault_object(v, names)]
+        result.hidden = len({v.uid for v in kept}) - len({v.uid for v in visible})
+        kept = visible
+    result.objects = sorted(kept, key=k8s.K8sObject.sort_key)
+    result.withheld = len(withheld)
+    return result
+
+
 # ---------------------------------------------------------------- truth
 
 
@@ -638,6 +742,7 @@ def import_scenario(
     before, after = _window_minutes(start, t0), _window_minutes(t0, end)
     window = (t0 - timedelta(minutes=before), t0 + timedelta(minutes=after))
     events, changes, hidden = k8s_events(scenario, window, hide_fault_objects, app_namespaces(gt))
+    objects = k8s_objects(scenario, window, hide_fault_objects)
     for a in alerts:
         events.append(
             {
@@ -691,12 +796,21 @@ def import_scenario(
 
     out.mkdir(parents=True)
     tel = out / "telemetry"
-    report = ImportReport(pack=out, t0=t0, hidden_events=hidden, review=review)
+    report = ImportReport(
+        pack=out,
+        t0=t0,
+        hidden_events=hidden,
+        hidden_objects=objects.hidden,
+        withheld_objects=objects.withheld,
+        review=review,
+    )
     report.rows["metrics"] = len(metrics)
     report.rows["logs"] = len(logs)
     report.rows["traces"] = len(spans)
     report.rows["events"] = len(events)
     report.rows["changes"] = len(changes)
+    if objects.objects:
+        report.rows["k8s_objects"] = k8s.write_objects(out / k8s.OBJECTS_FILE, objects.objects)
     write_table("metrics", metrics, tel / "metrics.parquet")
     write_table("logs", logs, tel / "logs.parquet")
     write_table("traces", spans, tel / "traces.parquet")
@@ -718,7 +832,7 @@ def import_scenario(
         ),
         encoding="utf-8",
     )
-    (out / "README.md").write_text(_readme(name, snapshot), encoding="utf-8")
+    (out / "README.md").write_text(_readme(name, snapshot, bool(objects.objects)), encoding="utf-8")
     if not changes:
         report.review.append("no deployment changes in the window: changes.json is empty")
     return report
@@ -729,7 +843,7 @@ def _write_json(path: Path, data: Any) -> None:
     path.write_text(json.dumps(data, indent=2, sort_keys=False) + "\n", encoding="utf-8")
 
 
-def _readme(name: str, snapshot: str) -> str:
+def _readme(name: str, snapshot: str, has_k8s: bool = False) -> str:
     """Attribution and import facts. Agent-visible like every pack file but truth.yaml,
     so it never mentions the cause (review notes about the mapping go in truth.yaml)."""
     lines = [
@@ -742,8 +856,13 @@ def _readme(name: str, snapshot: str) -> str:
         "",
         "The pack stays `review: pending` until a second reviewer checks it.",
         "",
-        "Not imported: runbooks, incident history, owner team, human timeline and",
-        "`k8s_objects_raw.tsv` (Kubernetes object snapshots).",
+        "Not imported: runbooks, incident history, owner team and human timeline.",
         "",
     ]
+    if has_k8s:
+        lines[-1:-1] = [
+            "Kubernetes object state from `k8s_objects_raw.tsv` is in `k8s/objects.jsonl`,",
+            "without Secrets, `managedFields` or last-applied annotations.",
+            "",
+        ]
     return "\n".join(lines)

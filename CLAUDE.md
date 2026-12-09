@@ -26,7 +26,7 @@ src/replay_bench/
   pack.py      pack loading/validation; load_truth() is for the scorer ONLY;
                agent-facing code uses load_pack_for_agent() (never opens truth.yaml)
   schema.py    loads the shipped JSON Schemas; schema_problems() for located errors
-  schemas/     JSON Schemas: manifest, truth, diagnosis, events, scenario, checks (shipped in the wheel)
+  schemas/     JSON Schemas: manifest, truth, diagnosis, events, k8s-object, scenario, checks (shipped in the wheel)
   diagnosis.py the agent's structured final answer (parse/validate)
   telemetry_layout.py  Parquet schemas for metrics/logs/traces, write_table(), validation
   store.py     TelemetryStore: every read clock-gated via _where(); filters are bound params
@@ -41,6 +41,7 @@ src/replay_bench/
   canary.py       training-data canary in manifest/truth; find_canaries() for agent output
   approvals.py    ApprovalScript: scripted replies for request_approval (from run config)
   history.py      incident_history/ entries (front matter + Markdown) for search_past_incidents
+  k8s.py          optional k8s/objects.jsonl: validation, sanitize (no Secrets), fault objects, clock-gated state for get_k8s_state
   leaks.py        leak scanner for `bench pack validate` (reads truth: harness-side only)
   scrub.py        `bench pack scrub`: salted, stable pseudonyms for hosts, IPs, emails, secrets (operator-side)
   variants.py     `bench pack gap` / `stale-runbook`: pack variants (telemetry dropped, or a runbook that points the wrong way); fresh canary each

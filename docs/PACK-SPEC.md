@@ -25,6 +25,8 @@ Where this document and the validator disagree, this document is the intent, and
     logs.parquet
     traces.parquet
     events.json
+  k8s/                 optional  Kubernetes object state (IRB-310a)
+    objects.jsonl
   runbooks/            optional  Markdown docs the agent may search
   incident_history/    optional  prior incidents in the same estate (IRB-210)
 ```
@@ -40,7 +42,7 @@ Visibility is one of the two rules that protect results. The other is the simula
 | `truth.yaml` | **Scorer only.** No agent-facing surface (MCP tools, tool results, `bench pack info`, logs shown to the agent) may read or echo it. Code loads it only through `load_truth()`. The agent-facing server never opens it: it loads packs with `load_pack_for_agent()` and seals the file (IRB-206). |
 | `manifest.yaml`: `id`, `title`, `severity`, `t0` | Agent (listed in `AGENT_VISIBLE_MANIFEST_FIELDS`) |
 | `manifest.yaml`: every other field | **Harness only.** `difficulty`, `novelty`, `tags`, `source`, `review` and the timing knobs can hint at the cause or at how the pack is scored. Use `agent_visible_manifest()` before showing manifest data to an agent. |
-| `alert.json`, `changes.json`, `topology.json`, `telemetry/`, `runbooks/`, `incident_history/` | Agent, through tools, **filtered by the simulated clock**: nothing stamped after the current simulated time is returned. |
+| `alert.json`, `changes.json`, `topology.json`, `telemetry/`, `k8s/`, `runbooks/`, `incident_history/` | Agent, through tools, **filtered by the simulated clock**: nothing stamped after the current simulated time is returned. |
 
 ## Simulated clock
 
@@ -179,6 +181,44 @@ Events with `source: alarm` are also what `get_current_alerts` delivers: they ar
 
 Each pack must record where its telemetry came from: `reconstructed` (from a postmortem, ADR 0004; generated with `bench pack generate`, see [TELEMETRY-SCENARIOS.md](TELEMETRY-SCENARIOS.md)), `captured` (from a live stack, including the lab, ADR 0005) or `imported` (from another dataset). The manifest's `telemetry_provenance` field records it. It's required for `lab` packs (always `captured`) and packs from real incidents, and optional for `synthetic` ones. Scorecards show it.
 
+## `k8s/`: Kubernetes object state (optional)
+
+For packs from a Kubernetes estate (tag them `kubernetes`). `k8s/objects.jsonl` holds one
+JSON object per line, one line per **observed version** of a Kubernetes object, validated
+by [`k8s-object.schema.json`](../src/replay_bench/schemas/k8s-object.schema.json):
+
+| Field | Required | Meaning |
+| --- | --- | --- |
+| `observed_at` | yes | When this version was observed, ISO 8601 with a timezone. **Clock column** |
+| `kind` | yes | e.g. `Pod`, `Deployment`, `ResourceQuota` |
+| `api_version` | yes | e.g. `v1`, `apps/v1` |
+| `namespace` | yes | The namespace, or `null` for cluster-scoped objects |
+| `name` | yes | Object name |
+| `uid` | yes | `metadata.uid`; versions of one object share it |
+| `deleted` | no | `true`: the object was deleted at `observed_at` (default `false`) |
+| `object` | yes | The object as the Kubernetes API returned it |
+
+```json
+{"observed_at": "2025-12-15T10:02:30Z", "kind": "Pod", "api_version": "v1", "namespace": "otel-demo", "name": "ad-554b849958-fcl25", "uid": "4f0c...", "deleted": false, "object": {"apiVersion": "v1", "kind": "Pod", "metadata": {...}, "spec": {...}, "status": {...}}}
+```
+
+Rules (`bench pack validate`, with the file and line in each problem):
+
+- Lines are sorted by `observed_at`, `kind`, `namespace`, `name`, `uid`; one uid has at
+  most one version per instant. Blank lines are ignored.
+- No version after the end of the telemetry window. Versions **before** its start are
+  allowed: they are the state the incident starts from (a Deployment created last week).
+- `metadata.creationTimestamp`, when present, is not after `observed_at`.
+- Never Secret data: a `Secret` with `data` or `stringData` is an error. Importers drop
+  Secrets whole.
+
+The agent reads it through `get_k8s_state` ([AGENT-TOOLS.md](AGENT-TOOLS.md)): per object,
+the latest version observed at or before the current simulated time; an object whose
+latest visible version is a delete is gone. It is state, not history: earlier versions are
+never returned. Kubernetes **events** stay in `telemetry/events.json` (`source: kubernetes`);
+don't copy them into `k8s/`. The file is optional, so packs without it stay valid (no
+`PACK_SPEC_VERSION` bump), and JSON Lines keeps it readable with the core install.
+
 ## `runbooks/` and `incident_history/`
 
 - `runbooks/*.md`: documentation the agent can search. A pack may deliberately include a **stale** runbook that contradicts current telemetry, to test whether the agent notices (IRB-509; `bench pack stale-runbook`, below).
@@ -278,12 +318,13 @@ The agent must never get the answer from the packaging.
 
 After a pack passes validation, `bench pack validate` scans its agent-visible text for anything that may give away the answer. It reads `truth.yaml`, so it runs only in the harness, never in the agent-facing server. Findings are **warnings**: changes and telemetry are supposed to contain evidence, and only a human can tell evidence from a giveaway. The exit code is unaffected.
 
-Scanned: the title, `alert.json`, `changes.json`, `runbooks/*.md`, `incident_history/*.md`, `telemetry/events.json` messages and distinct log bodies (log bodies that differ only in numbers count once; scanning logs needs the `telemetry` extra). Each line of a Markdown file, and each alert, change, event or log body with its `service` fields, is one unit.
+Scanned: the title, `alert.json`, `changes.json`, `runbooks/*.md`, `incident_history/*.md`, `telemetry/events.json` messages, distinct log bodies (log bodies that differ only in numbers count once; scanning logs needs the `telemetry` extra) and `k8s/objects.jsonl`. Each line of a Markdown file, each alert, change, event or log body with its `service` fields, and each object version (its strings, with its kind, namespace and name) is one unit.
 
 | Rule | Fires when a unit ... |
 | --- | --- |
 | `quotes-truth` | contains a root cause's `failure_mode` or an `accepted_phrasing` word for word, or 8 consecutive words of other truth text (triggers, contributing factors, expected evidence, timeline events) |
 | `names-cause` | names a root-cause component together with a cause keyword (a content word from that root cause's failure mode or accepted phrasings) |
+| `fault-object` | is a `k8s/` object that belongs to a fault injector (API group `chaos-mesh.org`, a `*Chaos`, `Schedule` or `Workflow` kind, or the `chaos-mesh` namespace), or whose labels or annotations name Chaos Mesh or one of those objects. Such an object names the experiment outright |
 
 Fix the text, or accept the finding in `manifest.yaml`:
 
@@ -389,13 +430,25 @@ What it does:
   cluster or recording tooling and is left out. ITBench injects faults with Chaos Mesh,
   whose events name the experiment outright; `--hide-fault-objects` drops them (tag
   `fault-objects-hidden`). Without it the leak scanner flags them.
+- **Kubernetes objects** (`k8s_objects_raw.tsv`) become `k8s/objects.jsonl`. A row's
+  `Body` is a watch event (`{"type": "MODIFIED", "object": {...}}`) or a bare object from a
+  periodic dump (its type in `EventName`, if anywhere). Kept: every version observed in the
+  window, plus each object's latest version before it (its starting state; dropped if that
+  was a delete). A `DELETED` row becomes `deleted: true`; a version identical to the one
+  before it is dropped; a uid seen under two API versions keeps the first. Events are
+  skipped (they come from `k8s_events_raw.tsv`). **Secrets are dropped whole**;
+  `metadata.managedFields` and the `kubectl.kubernetes.io/last-applied-configuration`
+  annotation (a copy of the spec that can carry fault details) are stripped.
+  `--hide-fault-objects` also drops Chaos Mesh objects and objects whose labels or
+  annotations name Chaos Mesh or an experiment; without it the scanner's `fault-object`
+  rule flags them.
 - **Truth**: from `ground_truth.yaml` only. A root cause that is not a service (a
   `JVMChaos` object) is attributed to the first service its `propagations` reach, and a
   `# review:` comment in `truth.yaml` says so. `failure_mode` is the fault mechanism;
   `accepted_phrasings` adds the condition; `expected_evidence` lists the propagation
   effects. No red herrings, unsafe actions or human timeline: the source has none.
 - **Manifest**: `source` is the scenario's dataset URL, `review: pending`,
-  `telemetry_provenance: imported`, tags `imported`, `itbench`, the fault category. A
+  `telemetry_provenance: imported`, tags `imported`, `itbench`, `kubernetes`, the fault category. A
   pack-level `README.md` carries the Apache 2.0 attribution; it is agent-visible, so it
   never mentions the cause.
 
@@ -406,7 +459,7 @@ since the file may be written long after); groups named by `name` with no `filte
 attached to an alias of the root-cause group. A `custom(...)` fault mechanism names the
 injection tool, not the failure, so the condition text becomes the failure mode.
 
-Not imported: `k8s_objects_raw.tsv` (a Kubernetes snapshot, IRB-310), runbooks, history.
+Not imported: runbooks, history.
 
 ## Example
 

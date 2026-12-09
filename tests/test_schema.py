@@ -25,7 +25,9 @@ def _edit(path, old, new):
     path.write_text(text.replace(old, new))
 
 
-@pytest.mark.parametrize("name", ["manifest", "truth", "diagnosis", "events", "scenario", "checks"])
+@pytest.mark.parametrize(
+    "name", ["manifest", "truth", "diagnosis", "events", "scenario", "checks", "k8s-object"]
+)
 def test_schemas_are_valid_draft_2020_12(name):
     Draft202012Validator.check_schema(schema(name))
 

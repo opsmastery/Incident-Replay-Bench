@@ -26,6 +26,8 @@ from typing import Any
 import yaml
 
 from .history import load_history
+from .k8s import load_objects
+from .k8s import summary as k8s_summary
 from .lab.capture import CaptureConfig, CaptureError, Capturer, capture_pack
 from .lab.config import LabConfig
 from .lab.injector import Action, FaultInjector, LabError
@@ -247,6 +249,7 @@ class OperatorTools:
             else [],
             "runbooks": sorted(p.name for p in (path / "runbooks").glob("*.md")),
             "past_incidents": len(load_history(path)),
+            "k8s": k8s_summary(load_objects(path)),
             "has_truth": (path / "truth.yaml").is_file(),
         }
         if self.show_truth:

@@ -1,3 +1,4 @@
+.DS_Store
 __pycache__/
 *.pyc
 .venv/
@@ -13,3 +14,4 @@ lab.yaml
 lab/scenarios.local/
 capture.yaml
 packs.local/
+agent-briefs/

@@ -52,6 +52,7 @@ DEFAULT_TOOLS: dict[str, ToolLatency] = {
     "get_topology": ToolLatency(1.0),
     "search_runbooks": ToolLatency(1.5),
     "search_past_incidents": ToolLatency(1.5),
+    "get_k8s_state": ToolLatency(1.0),
     "get_current_alerts": ToolLatency(0.5),
     "request_approval": ToolLatency(0.5),  # the scripted reply's own delay is set by the script
     "submit_diagnosis": ToolLatency(0.0),

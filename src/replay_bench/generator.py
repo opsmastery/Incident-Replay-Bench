@@ -525,9 +525,9 @@ def generate(
 
 def window_mismatch(sc_t0: datetime, start: datetime, end: datetime, manifest: dict) -> str | None:
     """Compare the generated window with a pack manifest's; a message if they differ."""
-    from .telemetry_layout import _window
+    from .telemetry_layout import telemetry_window
 
-    win = _window(manifest)
+    win = telemetry_window(manifest)
     if win is None:
         return None
     if win != (start, end):

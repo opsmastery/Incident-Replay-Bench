@@ -13,10 +13,14 @@ event or distinct log body together with its service fields):
   contributing factors, expected evidence, timeline events).
 - ``names-cause``: the unit names a root-cause component together with a cause keyword
   (a content word from that root cause's failure mode or accepted phrasings).
+- ``fault-object``: a ``k8s/objects.jsonl`` object belongs to a fault injector (a Chaos
+  Mesh experiment), or its labels or annotations name one. Needs no truth: such an object
+  names the experiment outright.
 
 Scanned: the manifest title, ``alert.json``, ``changes.json``, ``runbooks/*.md``,
-``incident_history/*.md``, ``telemetry/events.json`` messages and distinct log bodies
-(``logs.parquet``, needs pyarrow). Log bodies that differ only in numbers count once.
+``incident_history/*.md``, ``telemetry/events.json`` messages, distinct log bodies
+(``logs.parquet``, needs pyarrow; bodies that differ only in numbers count once) and each
+line of ``k8s/objects.jsonl`` (the object's strings, with kind, namespace and name).
 """
 
 from __future__ import annotations
@@ -30,6 +34,7 @@ from typing import Any
 
 import yaml
 
+from . import k8s
 from .pack import Truth, load_truth
 
 SHINGLE = 8
@@ -49,12 +54,13 @@ class Unit:
     text: str  # what is matched and shown
     context: str = ""  # extra fields (service, object) for component matching only
     count: int = 1
+    fault: bool = False  # a fault injector's object (fault-object rule)
 
 
 @dataclass(frozen=True)
 class LeakWarning:
     location: str
-    rule: str  # quotes-truth | names-cause
+    rule: str  # quotes-truth | names-cause | fault-object
     detail: str
     snippet: str
     count: int = 1
@@ -191,6 +197,8 @@ def _units(root: Path, skipped: list[str]) -> Iterator[Unit]:
                 ctx = " ".join(str(ev.get(k, "")) for k in ("service", "object", "name"))
                 yield Unit(f"telemetry/events.json[{i}]", ev["message"], ctx)
 
+    yield from _k8s_units(root)
+
     logs = root / "telemetry" / "logs.parquet"
     if logs.is_file():
         try:
@@ -216,6 +224,26 @@ def _units(root: Path, skipped: list[str]) -> Iterator[Unit]:
             )
 
 
+def _k8s_units(root: Path) -> Iterator[Unit]:
+    path = k8s.objects_path(root)
+    if not path.is_file():
+        return
+    lines = [
+        (n, json.loads(line))
+        for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1)
+        if line.strip()
+    ]
+    objects = [(n, k8s.from_line(d)) for n, d in lines]
+    names = k8s.fault_names(o for _, o in objects)
+    for n, o in objects:
+        yield Unit(
+            f"{k8s.OBJECTS_FILE}:{n}",
+            " | ".join(_strings(o.object)),
+            f"{o.kind} {o.namespace or ''} {o.name}",
+            fault=k8s.is_fault_object(o, names),
+        )
+
+
 # -- the scan ----------------------------------------------------------------------------
 
 
@@ -224,6 +252,9 @@ def _check(unit: Unit, causes: list[_Cause], shingles: dict) -> list[LeakWarning
     all_words = words + _words(unit.context)
     snip = _snippet(unit.text)
     found = []
+    if unit.fault:
+        detail = "a fault injector's object, or one labelled by it: it names the experiment"
+        found.append(LeakWarning(unit.location, "fault-object", detail, snip, unit.count))
     for c in causes:
         quoted = next((orig for orig, pw in c.phrases if _contains(words, list(pw))), None)
         if quoted:

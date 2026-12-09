@@ -9,6 +9,8 @@ from pathlib import Path
 
 from . import PACK_SPEC_VERSION, __version__
 from .canary import CanaryError, add_canary
+from .k8s import load_objects
+from .k8s import summary as k8s_summary
 from .pack import PackError, load_pack, load_pack_for_agent, validate_pack
 from .telemetry_layout import parquet_checks_available
 
@@ -53,6 +55,10 @@ def _cmd_pack_info(args: argparse.Namespace) -> int:
     print(f"severity:  {m['severity']}   difficulty: {m.get('difficulty', '-')}")
     print(f"t0:        {pack.t0.isoformat()}")
     print(f"changes:   {len(pack.changes)}   services: {len(pack.topology.get('services', []))}")
+    k8s = k8s_summary(load_objects(pack.path))
+    if k8s["versions"]:
+        kinds = ", ".join(k8s["kinds"])
+        print(f"k8s:       {k8s['objects']} objects, {k8s['versions']} versions ({kinds})")
     return 0
 
 
@@ -318,6 +324,9 @@ def _cmd_pack_import(args: argparse.Namespace) -> int:
         print(f"OK    {table}: {n}")
     if args.hide_fault_objects:
         print(f"OK    fault-injector events hidden: {report.hidden_events}")
+        print(f"OK    fault-injector objects hidden: {report.hidden_objects}")
+    if report.withheld_objects:
+        print(f"OK    Kubernetes objects withheld (kind Secret): {report.withheld_objects}")
     for note in report.review:
         print(f"NOTE  {note}")
     problems = validate_pack(args.out)

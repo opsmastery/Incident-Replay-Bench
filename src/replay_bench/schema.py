@@ -19,12 +19,12 @@ SCHEMA_NAMES = (
     "scenario",
     "checks",
     "telemetry-scenario",
+    "k8s-object",
 )
 
 
 def schema(name: str) -> dict[str, Any]:
-    """Return a shipped JSON Schema by name: manifest, truth, diagnosis, events, scenario or
-    checks."""
+    """Return a shipped JSON Schema by name (see :data:`SCHEMA_NAMES`)."""
     if name not in SCHEMA_NAMES:
         raise ValueError(f"unknown schema {name!r}; expected one of {SCHEMA_NAMES}")
     path = resources.files("replay_bench").joinpath("schemas", f"{name}.schema.json")

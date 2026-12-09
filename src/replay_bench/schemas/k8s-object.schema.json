@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/opsmastery/Incident-Replay-Bench/schemas/k8s-object.schema.json",
+  "title": "One line of k8s/objects.jsonl (pack spec v0)",
+  "description": "One observed version of a Kubernetes object. See docs/PACK-SPEC.md, k8s/.",
+  "type": "object",
+  "required": ["observed_at", "kind", "api_version", "namespace", "name", "uid", "object"],
+  "properties": {
+    "observed_at": { "type": "string", "description": "When this version was observed (ISO 8601 with a timezone). Clock column" },
+    "kind": { "type": "string", "minLength": 1, "description": "e.g. Pod, Deployment, ResourceQuota" },
+    "api_version": { "type": "string", "description": "e.g. v1, apps/v1" },
+    "namespace": { "type": ["string", "null"], "description": "null for cluster-scoped objects" },
+    "name": { "type": "string", "minLength": 1 },
+    "uid": { "type": "string", "minLength": 1 },
+    "deleted": { "type": "boolean", "description": "true: the object was deleted at observed_at" },
+    "object": { "type": "object", "description": "The Kubernetes object as the API returned it" }
+  },
+  "additionalProperties": false
+}

@@ -131,6 +131,7 @@ def test_pack_info_never_shows_truth(tmp_path):
     info = tools.pack_info("example-checkout-latency")
     assert info["has_truth"] and "truth_summary" not in info
     assert "checkout-api" in info["services"] and info["past_incidents"] == 2
+    assert info["k8s"] == {"versions": 0, "objects": 0, "kinds": []}  # no k8s/ in the example
     assert "canary" not in info["manifest"] and "leak_allowlist" not in info["manifest"]
     _no_truth(info)
 
