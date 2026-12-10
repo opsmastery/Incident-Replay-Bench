@@ -102,8 +102,8 @@ Goal: one command runs several agents, several times, under identical conditions
 - [ ] IRB-311 General-purpose baselines through the generic MCP-client adapter (IRB-304): Claude Code and OpenHands, pinned versions and a fixed, published prompt (1d)
   - [x] IRB-311a Claude Code baseline: `--agent claude-code` (built-in tools off, `--strict-mcp-config`, `dontAsk` with only `mcp__incident` allowed, scratch HOME), fixed published prompt `claude-code-baseline-1` with its hash on the card, usage from the JSON result, registry entry pinned to 2.1.337 (0.5d)
   - [x] IRB-311b OpenHands baseline: `--agent openhands`, an OpenHands SDK runner (route chosen by Jason) with no terminal, file editor or browser, only `finish` and the run server's tools, checked before the first model call; scratch HOME and OpenHands dir, tracing variables refused; same published prompt as `openhands-baseline-1`; per-run `max_budget_usd` (the SDK's `max_budget_per_run`, refused for models LiteLLM can't price); registry entry pinned to openhands-sdk 1.68.0 (1d)
-  - [ ] IRB-311d First real OpenHands run on the example pack (needs a human: API key and budget); confirm the agent submits through `submit_diagnosis` and that the SDK reports cost for the model
-  - [ ] IRB-311c First real Claude Code run on the example pack (needs a human: API key and budget); confirm `--allowedTools mcp__incident` allows the server's tools (no `permission_denials`) and the `modelUsage` field names
+  - [x] IRB-311d First real OpenHands run on the example pack: submitted through `submit_diagnosis`, SDK reported cost ($0.068, 7 tool calls, correct)
+  - [x] IRB-311c First real Claude Code run on the example pack: 0 `permission_denials`, `modelUsage` fields as expected ($0.029, 5 tool calls, correct)
 - [x] IRB-312 Agent registry `agents/registry.yaml`: name, version, license, repo, adapter, supported pack tags (e.g. K8sGPT = kubernetes only); harness cards and scorecards read from it; packs an agent doesn't support are reported as "not applicable", never as failures (0.5d)
 
 Lab track:
