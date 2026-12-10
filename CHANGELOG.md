@@ -34,6 +34,11 @@ Everything so far; the first tagged release will be `v0.1.0-rc1`.
   current alerts, `request_approval` and `submit_diagnosis`.
 - Truth sealing through an audit hook, with isolation tests on every agent-facing surface.
 - Transcripts of every tool call; harness cards recording the conditions of each run.
+- Fixed: `rate()` and `increase()` crashed with a division by zero when a series repeated a
+  sample at the same timestamp (found in the ITBench imports). Repeated samples now count
+  once, as in Prometheus.
+- Fixed: a tool that failed with an unexpected error left no transcript entry. The call is
+  now recorded, and the agent gets a plain error naming only the exception type.
 
 ### Runs and scoring
 

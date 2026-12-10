@@ -427,3 +427,23 @@ def test_submit_diagnosis_is_free_and_reported():
         assert w.clock.now == T0
     assert calls[0].tool == "submit_diagnosis"
     assert calls[0].arguments["summary"] == "A short summary."
+
+
+def test_an_unexpected_error_is_recorded_and_returned_as_a_tool_error(world, monkeypatch):
+    """A harness bug inside a tool still leaves a transcript entry, and the agent gets a
+    plain error with the exception type only."""
+    calls = []
+    world.listeners.append(calls.append)
+
+    def boom(*args, **kwargs):
+        raise ZeroDivisionError("secret detail from the pack")
+
+    monkeypatch.setattr(agent_tools_module.promql, "instant_query", boom)
+    with pytest.raises(
+        ToolError, match=r"internal error in query_metrics \(ZeroDivisionError\)"
+    ) as e:
+        world.query_metrics("db_pool_wait_seconds")
+    assert "secret detail" not in str(e.value)
+    assert [c.tool for c in calls] == ["query_metrics"]
+    assert calls[0].error.startswith("internal error in query_metrics") and calls[0].result is None
+    assert world.list_changes()["call_id"] == "call-0002"  # the world keeps working

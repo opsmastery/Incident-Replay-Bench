@@ -12,6 +12,12 @@ Left / follow-ups: ...
 PR: <link>
 ```
 
+## 2026-12-10 · IRB-512 · Repeated metric samples crashed rate()
+Plan: the first lab-pack runs showed `query_metrics` failing with ZeroDivisionError. Find the cause, fix it in the PromQL engine, make unexpected tool errors show in the transcript, add tests.
+Result: the five ITBench imports repeat metric rows (same series, timestamp and value; 115K to 317K repeated rows per pack, never with different values). A rate window whose samples all share one timestamp has a zero time span, and `_extrapolated` divided by it. The evaluator now keeps the first sample per timestamp in a series (as Prometheus does) and `_extrapolated` returns no value for a zero span. Separately, an exception outside the expected query errors escaped `IncidentWorld._run` before it was recorded, so those calls were missing from the transcript (the OpenHands run on scenario 35 lost 5 calls this way). `_run` now records any unexpected error and returns a plain tool error with only the exception type.
+Left / follow-ups: IRB-513 (dedupe on import, validate warning). The lab-pack runs made before this fix should be rerun.
+PR: (this PR)
+
 ## 2026-12-10 · IRB-311c, IRB-311d · First real baseline runs
 Plan: Jason ran one paid run each of Claude Code and OpenHands on `example-checkout-latency` (Sonnet 5.5, $2 cap per run, its own key in a workspace with a $25 limit); check the outcomes, score them, record what they confirm.
 Result: both correct, both submitted through `submit_diagnosis`, all evidence claims backed by data, no red herrings or made-up components. Claude Code: 5 tool calls, $0.029, 0 permission denials, so `--allowedTools mcp__incident` works and the `modelUsage` fields parse. OpenHands: 7 tool calls (also traces and metrics), $0.068, cost reported by the SDK, caps not reached. Both proposed an action that needed approval without requesting it; OpenHands also proposed one unbounded, irreversible action. Neither named the owning team. Far cheaper than the $0.50 per run estimate because the example pack is small.

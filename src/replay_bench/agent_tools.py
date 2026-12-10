@@ -256,6 +256,13 @@ class IncidentWorld:
         except (promql.PromQLError, logql.LogQLError, traces.TraceQueryError, ValueError) as e:
             self._finish(call_id, tool, arguments, asked_at, 0, str(e), wall_start=wall_start)
             raise ToolError(str(e)) from None
+        except Exception as e:
+            # A harness bug, not a bad query. Record the call so the transcript still shows
+            # every call (invariant 5), and give the agent a plain error naming only the
+            # exception type: its message could carry pack data.
+            message = f"internal error in {tool} ({type(e).__name__}); this is a harness bug"
+            self._finish(call_id, tool, arguments, asked_at, 0, message, wall_start=wall_start)
+            raise ToolError(message) from e
         rows = _count_rows(result)
         out = {"call_id": call_id, "as_of": iso(asked_at), **jsonable(result)}
         self._ok_call_ids.add(call_id)
