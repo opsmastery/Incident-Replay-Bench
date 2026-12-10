@@ -309,3 +309,74 @@ or cost.
 `config/constants/`). The tests use a stand-in CLI. The source didn't settle one detail:
 whether `MCP_INSTANCES` entries take this nested `config` shape. The first real run should
 confirm it.
+
+## Claude Code baseline (`adapters/claude_code.py`, `--agent claude-code`)
+
+Claude Code is a general-purpose coding agent, not an SRE product, so it runs as a
+**baseline**: what a capable general agent does with the same tools and the same page
+(IRB-311). Its license is proprietary (Anthropic's commercial terms); the benchmark only
+runs it. Install the pinned release yourself
+(`npm install -g @anthropic-ai/claude-code@2.1.337`); the harness doesn't install it.
+
+```yaml
+agent:
+  model: claude-sonnet-5-5          # a Claude model id or alias
+  pass_env: [ANTHROPIC_API_KEY]     # the default; nothing else crosses
+  max_budget_usd: 2.0               # claude --max-budget-usd, per run (optional)
+  # claude: /path/to/claude         # default: claude on PATH
+  # extra_args: [...]               # appended to the command
+```
+
+`examples/claude-code-run.yaml` is a complete run config. The adapter serves the run's
+tools over Streamable HTTP, writes an MCP config naming that server, and runs one
+print-mode session:
+
+```
+claude -p "<page>" --tools "" --append-system-prompt "<baseline prompt>" \
+    --output-format json --model <model> --strict-mcp-config --permission-mode dontAsk \
+    --allowedTools mcp__incident --bare --no-session-persistence [--max-budget-usd <n>] \
+    --mcp-config mcp.json
+```
+
+The MCP config file, in the run's scratch folder:
+
+```json
+{"mcpServers": {"incident": {"type": "http", "url": "http://127.0.0.1:<port>/mcp"}}}
+```
+
+**The published prompt.** The user turn is the page (`AgentTask.message()`), passed
+inline because the file tools are off. This text is appended to Claude Code's own system
+prompt, unchanged for every run (`claude-code-baseline-1`; its SHA-256 is on the harness
+card as `prompt_sha256`):
+
+> You are on call for this incident. The tools from the 'incident' MCP server are your only source of data: metrics, logs, traces, changes, topology, runbooks and past incidents, as they were at the time of the page. Investigate until you can name the root cause, cite the call_id of the results you rely on, and end by calling submit_diagnosis. Do not ask questions; nobody will answer.
+
+**Sealed and replay only (invariants 1 and 3).** Claude Code's built-in tools can run
+shell commands, read and write files and fetch web pages, and any of them could reach
+`truth.yaml` or a live system. Several layers keep them away:
+
+- `--tools ""` removes every built-in tool, so the run server's tools are the only ones left.
+- `--strict-mcp-config` ignores every MCP server except the one in `--mcp-config`.
+- `--bare` skips hooks, plugins and CLAUDE.md discovery, and takes the key only from
+  `ANTHROPIC_API_KEY` (no keychain, no signed-in account).
+- `--permission-mode dontAsk` denies every call that isn't allowed, and only
+  `mcp__incident` is allowed.
+- The process gets a scratch `HOME`, so it reads no `~/.claude` settings.
+
+The card records `built_in_tools: none` and the server name. Organization-managed
+settings on the machine still apply, so run baselines on a machine or in a sandbox you
+control, one that can't see `packs/`.
+
+**Answer and usage.** Claude Code is told to call `submit_diagnosis`. Its final text is
+the `result` field of the JSON it prints. Usage comes from `modelUsage`, one entry per
+model (sorted by model id) with Claude Code's own `costUSD`, or else from `usage` and
+`total_cost_usd`. `is_error: true` (for example the budget ran out) is an `agent_error`.
+`subtype`, `num_turns` and the number of `permission_denials` go in the outcome's metadata;
+`session_id` is left out because it differs between identical runs.
+
+**Not yet verified against a live Claude Code.** The flags come from the 2.1.337 CLI's own
+`--help` and the CLI reference; the tests use a stand-in CLI. The first real run, which
+needs a model key and a budget (IRB-311c), should confirm two things the docs don't settle:
+that `--allowedTools mcp__incident` allows every tool on that server (a wrong rule shows up
+as `permission_denials` and no diagnosis, never as extra access), and the `modelUsage`
+field names.

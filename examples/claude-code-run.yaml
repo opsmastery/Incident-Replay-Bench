@@ -1,0 +1,14 @@
+# Run config for the Claude Code baseline (docs/ADAPTERS.md, IRB-311).
+# Costs money: every run calls the Anthropic API with your key. Install the pinned CLI
+# first (npm install -g @anthropic-ai/claude-code@2.1.337) and export ANTHROPIC_API_KEY.
+#   bench run --pack example-checkout-latency --agent claude-code \
+#       --config examples/claude-code-run.yaml --runs 3
+seed: 0
+limits:
+  wall_seconds: 900
+  max_tool_calls: 60
+  max_sim_minutes: 120
+agent:
+  model: claude-sonnet-5-5
+  pass_env: [ANTHROPIC_API_KEY]
+  max_budget_usd: 2.0             # claude --max-budget-usd, per run

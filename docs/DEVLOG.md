@@ -12,6 +12,12 @@ Left / follow-ups: ...
 PR: <link>
 ```
 
+## 2026-12-10 · IRB-311a · Claude Code baseline
+Plan: a thin adapter on the MCP-command adapter (like HolmesGPT): MCP config file naming only the run server, the page inline as the `-p` prompt, a fixed appended system prompt, built-in tools off, JSON result parsed for text, usage and cost; registry entry; stand-in CLI tests; ADAPTERS section with the prompt published.
+Result: `adapters/claude_code.py` and `--agent claude-code`. Flags checked against the installed 2.1.337 CLI's `--help` and the CLI reference (fetched 2026-12-10). The card carries the model, `prompt_id`, `prompt_sha256`, `built_in_tools: none` and the budget. OpenHands split out: its CLI is marked unmaintained, so the route needs a human decision.
+Left / follow-ups: IRB-311b (OpenHands route), IRB-311c (first paid run; confirm the MCP allow rule and `modelUsage` names).
+PR: (this PR)
+
 ## 2026-12-10 · IRB-510a · Novelty tag checked against incident history
 Plan: define the tags mechanism first (Jason's call, 2026-12-10); add optional `failure_mode` to history front matter; `novelty.py` compares truth with history and suggests a tag with its evidence; `bench pack novelty`; NOTE/WARN in `bench pack validate`; tests; PACK-SPEC section.
 Result: `bench pack novelty` and the validate hooks are in. Two shared cause keywords count as the same mechanism; an entry without `failure_mode` is compared on services only. All three example tags agree with their history. `failure_mode` is not returned by `search_past_incidents`; the leak scanner still reads it, so the example entries describe the mechanism without quoting truth. The reproducibility fixture was re-recorded (agent-visible history changed); checks.json is identical apart from the batch name.
