@@ -170,6 +170,21 @@ Goal: enough real content and rigor to launch credibly.
 
 ---
 
+## S6: Incident rules (Mar – Apr 2027, after MVP)
+
+Turn a past incident into a code review rule that AI reviewers enforce, and prove the rule would have caught the incident before it merges. See SPEC.md, "Incident rules". Open-source scope only: one repository at a time.
+
+**Done when:** rules drafted from 10 public postmortems each catch their causing diff when backtested, with under 5% false alarms on a sample of recent PRs on the same paths.
+
+- [ ] IRB-801 Rule file format: `id`, `source` (incident ids), `owner`, `paths`, `kind` (`check` or `question`), `rule`, `out_of_scope`, `review_by`, `backtest` results. JSON Schema in `schemas/`, `bench rules validate`
+- [ ] IRB-802 Pack field `causing_change`: the diff that caused the incident, sealed with `truth.yaml` (never visible to an agent during a replay). Optional; validate when present
+- [ ] IRB-803 `bench rules draft`: read a postmortem (Markdown first; incident.io, Rootly, PagerDuty, FireHydrant and Jira exports next) plus the causing change, find the files and pattern where the cause was visible, and draft a rule. When no diff could show the cause, draft a `question` rule for the author instead
+- [ ] IRB-804 `bench rules test` (backtest): run a reviewer with the rule loaded over the causing diff (must flag the right lines and cite the rule), then over N recent merged PRs on the same paths (count false alarms). Reviewer adapters: a local model via the existing adapters first, then Claude Code; record cost per backtest
+- [ ] IRB-805 Writers: render one rule file as CodeRabbit `path_instructions`, `.greptile/rules`, `.cursor/rules`, an `AGENTS.md`/`CLAUDE.md` section scoped to the paths, and a Semgrep rule when the cause is a fixed code shape. Golden-file tests per writer
+- [ ] IRB-806 `bench rules lint`: every rule has an owner, a source incident and a future `review_by`; no rule's paths match nothing; flag pairs of rules on overlapping paths whose instructions contradict (model-assisted, reported, never auto-fixed)
+- [ ] IRB-807 `bench rules write --pr`: write the rule next to the code it guards and open a PR whose description carries the backtest result. Never merges
+- [ ] IRB-808 Public demo set: 10 rules from public postmortems in `docs/POSTMORTEM-CANDIDATES.md` (licence check first, as for packs), each with its backtest, in `examples/rules/`
+
 ## Backlog (after MVP)
 
 Ranked; see `FEATURE-RESEARCH.md` for the evidence behind each.

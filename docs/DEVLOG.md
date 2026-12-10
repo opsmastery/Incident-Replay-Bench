@@ -61,6 +61,10 @@ Result: `judge.py`: `claude-opus-5-5`, effort `high`, prompt `judge-rc-1` (hash 
 Left / follow-ups: IRB-408b first live run (needs an API key and budget). IRB-401 decides how verdicts feed correctness and partial credit (scoring semantics: human). Judge records are not in bundles yet (IRB-423). Verdicts are uncalibrated until IRB-503.
 PR: https://github.com/opsmastery/Incident-Replay-Bench/pull/93
 
+## 2026-12-03 · S6 planning · Incident rules added to the plan
+
+Added S6 (IRB-801 to IRB-808) to SPRINTS.md: incidents become code review rules for AI reviewers, and each rule is backtested against the diff that caused its incident before it merges. Teams already hand-roll the drafting step; nothing tests the rule or keeps rules from going stale. Reuses the sealed pack, the replay harness and the scorer. New optional pack field `causing_change`. Scheduled after the MVP, so it does not touch S1 to S5.
+
 ## 2026-12-01 · IRB-608 · Lab guide
 Plan: one walkthrough that ties the lab reference docs together: machines and resources (Mac mini or any always-on box), the stack (an existing Compose stack or the OpenTelemetry Demo), lab and capture config, writing a scenario, seeding, capturing from your own stack, and what the first live seeding taught.
 Result: `docs/LAB-GUIDE.md`: two-machine setup, memory table, disk, retention and clock notes; options A (existing stack, tested live) and B (OTel Demo, with `grafana/otel-lgtm` for people without a stack; `bench lab up/down` is still IRB-601b); `lab.yaml` / `capture.yaml` examples and the git-ignored places for private material; a six-step scenario recipe (test the check in Grafana first); seeding and undo; capturing a real incident without the lab (truth from the postmortem, `review: pending`); a sharing checklist; troubleshooting from IRB-601a. Linked from README, LAB-SCENARIOS, PACK-AUTHORING and CLAUDE.md. README also lists the three new agent adapters. Docs only.
