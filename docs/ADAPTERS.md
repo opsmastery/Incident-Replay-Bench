@@ -405,6 +405,7 @@ bench run --pack example-checkout-latency --agent openhands \
 | `pass_env` | `[]` | variables passed through, such as the model key. `HOME`, `OH_PERSISTENCE_DIR` and the SDK's tracing variables are refused |
 | `api_key_env` | none | which passed variable to hand the SDK as the key; without it LiteLLM reads its provider variables |
 | `max_iterations` | `40` | the SDK's `max_iteration_per_run` |
+| `max_budget_usd` | none | the SDK's `max_budget_per_run`: the run stops once spend reaches it |
 | `version` | `1.68.0` | the SDK release recorded on the card |
 
 How it stays sealed and replay only:
@@ -423,6 +424,12 @@ How it stays sealed and replay only:
   `OTEL_*ENDPOINT` variable is set; the adapter refuses to pass those through.
 - Run it in a sandbox that can't see `packs/` all the same, as for every adapter.
 
+**Spend cap.** `max_budget_usd` is checked by the SDK between steps, so a run can pass it
+by one model call. It counts the cost LiteLLM can price, so with a cap set the runner
+refuses to start (exit code 3) if LiteLLM has no price for the model. A run that hits the
+cap ends with the SDK status `error` and `stop_code: MaxBudgetReached` in `meta`. For a
+hard limit, also give the key its own workspace with a spend limit at the provider.
+
 **Prompt.** The page is the user message. The same baseline instructions as the Claude
 Code baseline are appended to the system prompt (`agent_context.system_message_suffix`),
 recorded as `openhands-baseline-1` with their SHA-256. The SDK's own system prompt comes
@@ -434,7 +441,8 @@ path on your machine), plus `built_in_tools: [finish]`.
 **Usage and cost.** From the SDK's `conversation_stats`: one entry per LLM, sorted, with
 cached tokens moved out of input. Cost is the SDK's (LiteLLM's) figure; zero is recorded
 as no cost. `meta` holds the SDK's final status (`finished`, `error`, `stuck`) and the
-tool count.
+tool count, and `stop_code`, the SDK's code for why it stopped early (`MaxBudgetReached`,
+`MaxIterationsReached`), if it did.
 
 **Answer.** The agent should call `submit_diagnosis`. Its final text is the `finish`
 message, else its last plain message.

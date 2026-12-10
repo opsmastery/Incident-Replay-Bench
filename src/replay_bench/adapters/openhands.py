@@ -28,6 +28,7 @@ Run config::
       model: anthropic/claude-sonnet-5-5           # a LiteLLM model string
       pass_env: [ANTHROPIC_API_KEY]
       max_iterations: 40
+      max_budget_usd: 2.0                          # the SDK stops the run once spend reaches it
 """
 
 from __future__ import annotations
@@ -72,6 +73,7 @@ class OpenHandsConfig:
     pass_env: tuple[str, ...] = ()
     api_key_env: str = ""  # passed to the SDK as the key; else LiteLLM reads provider vars
     max_iterations: int = 40
+    max_budget_usd: float | None = None  # the SDK's max_budget_per_run
     version: str = OPENHANDS_SDK_VERSION
     stop_grace_seconds: float = 5.0
     describe: dict[str, Any] = field(default_factory=dict)
@@ -87,6 +89,12 @@ class OpenHandsConfig:
             or self.max_iterations < 1
         ):
             raise ValueError("max_iterations must be an integer >= 1")
+        if self.max_budget_usd is not None and (
+            isinstance(self.max_budget_usd, bool)
+            or not isinstance(self.max_budget_usd, (int, float))
+            or self.max_budget_usd <= 0
+        ):
+            raise ValueError("max_budget_usd must be a number > 0")
         if not all(isinstance(v, str) and v for v in self.pass_env):
             raise ValueError("pass_env must be a list of strings")
         blocked = sorted(BLOCKED_ENV & set(self.pass_env))
@@ -126,6 +134,8 @@ class OpenHandsConfig:
         ]
         if self.api_key_env:
             command += ["--api-key-env", self.api_key_env]
+        if self.max_budget_usd is not None:
+            command += ["--max-budget-usd", str(self.max_budget_usd)]
         return CommandConfig(
             command=tuple(command),
             pass_env=self.pass_env,
@@ -135,6 +145,7 @@ class OpenHandsConfig:
             describe={
                 "model": self.model,
                 "max_iterations": self.max_iterations,
+                "max_budget_usd": self.max_budget_usd,
                 "prompt_id": PROMPT_ID,
                 "prompt_sha256": PROMPT_SHA256,
                 "runner_sha256": _sha256(RUNNER),

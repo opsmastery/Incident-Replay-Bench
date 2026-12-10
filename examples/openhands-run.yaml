@@ -17,3 +17,4 @@ agent:
   pass_env: [ANTHROPIC_API_KEY]
   api_key_env: ANTHROPIC_API_KEY
   max_iterations: 40
+  max_budget_usd: 2.0             # the SDK stops the run once spend reaches it, per run

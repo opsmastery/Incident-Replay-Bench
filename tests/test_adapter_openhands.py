@@ -44,6 +44,9 @@ def test_config_requires_python_and_model_and_blocks_tracing_env():
         OpenHandsConfig.from_config({"python": "py", "model": "m", "max_iterations": 0})
     with pytest.raises(ValueError, match="can't include"):
         OpenHandsConfig.from_config({"python": "py", "model": "m", "pass_env": ["OTEL_ENDPOINT"]})
+    for bad in (0, -1, "2", True):
+        with pytest.raises(ValueError, match="max_budget_usd"):
+            OpenHandsConfig.from_config({"python": "py", "model": "m", "max_budget_usd": bad})
     with pytest.raises(ValueError, match="api_key_env"):
         OpenHandsConfig.from_config({"python": "py", "model": "m", "api_key_env": "K"})
 
@@ -54,6 +57,7 @@ def test_card_records_version_prompt_and_runner_hash_but_no_local_path():
     ).describe()
     assert card["agent_name"] == "OpenHands" and card["agent_version"] == OPENHANDS_SDK_VERSION
     assert card["model"] == "anthropic/x" and card["max_iterations"] == 40
+    assert card["max_budget_usd"] is None
     assert card["prompt_sha256"] == PROMPT_SHA256 and card["built_in_tools"] == ["finish"]
     assert len(card["runner_sha256"]) == 64
     command = json.dumps(card["command"])
@@ -160,7 +164,19 @@ def test_runner_final_text_prefers_the_last_finish_message(fake_sdk):
     assert runner.final_text(conv) == "thinking out loud"
 
 
-def _main(monkeypatch, tmp_path, names, allowed):
+def test_runner_stop_code_is_the_last_error_event():
+    class ConversationErrorEvent:
+        def __init__(self, code):
+            self.code = code
+
+    events = [ConversationErrorEvent("Other"), object(), ConversationErrorEvent("MaxBudgetReached")]
+    conv = types.SimpleNamespace(state=types.SimpleNamespace(events=events))
+    assert runner.stop_code(conv) == "MaxBudgetReached"
+    conv.state.events = [object()]
+    assert runner.stop_code(conv) is None
+
+
+def _main(monkeypatch, tmp_path, names, allowed, extra=()):
     sent = []
     conv = types.SimpleNamespace(
         send_message=sent.append,
@@ -171,12 +187,13 @@ def _main(monkeypatch, tmp_path, names, allowed):
     monkeypatch.setattr(runner, "tool_names", lambda c: sorted(names))
     monkeypatch.setattr(runner, "final_text", lambda c: "done")
     monkeypatch.setattr(runner, "usage", lambda c: [])
+    monkeypatch.setattr(runner, "stop_code", lambda c: None)
     (tmp_path / "page.md").write_text("PAGE")
     (tmp_path / "tools.json").write_text(json.dumps(allowed))
     monkeypatch.setenv("IRB_PROMPT_FILE", str(tmp_path / "page.md"))
     monkeypatch.setenv("IRB_OUTPUT_FILE", str(tmp_path / "answer.json"))
     monkeypatch.chdir(tmp_path)
-    args = ["--model", "m", "--allowed-tools-file", str(tmp_path / "tools.json")]
+    args = ["--model", "m", "--allowed-tools-file", str(tmp_path / "tools.json"), *extra]
     return runner.main(args), sent
 
 
@@ -187,8 +204,30 @@ def test_runner_runs_with_only_the_server_tools_and_finish(monkeypatch, tmp_path
     assert answer == {
         "final_text": "done",
         "usage": [],
-        "meta": {"openhands_status": "finished", "tools": 2},
+        "meta": {"openhands_status": "finished", "stop_code": None, "tools": 2},
     }
+
+
+def test_runner_refuses_a_budget_it_cant_price(monkeypatch, tmp_path, capsys):
+    monkeypatch.setattr(runner, "priced", lambda model: False)
+    code, sent = _main(
+        monkeypatch,
+        tmp_path,
+        ["finish", "list_changes"],
+        ["list_changes"],
+        ["--max-budget-usd", "2"],
+    )
+    assert code == 3 and sent == []
+    assert "no LiteLLM price" in capsys.readouterr().err
+    monkeypatch.setattr(runner, "priced", lambda model: True)
+    code, sent = _main(
+        monkeypatch,
+        tmp_path,
+        ["finish", "list_changes"],
+        ["list_changes"],
+        ["--max-budget-usd", "2"],
+    )
+    assert code == 0 and sent == ["PAGE"]
 
 
 @pytest.mark.parametrize(
@@ -228,6 +267,7 @@ report = {
     "model": value("--model"),
     "max_iterations": value("--max-iterations"),
     "api_key_env": value("--api-key-env"),
+    "max_budget_usd": value("--max-budget-usd"),
     "instructions": open(value("--instructions-file")).read(),
     "tools": tools,
 }
@@ -293,6 +333,7 @@ def _run(tmp_path, monkeypatch, exe, **env):
         pass_env=("FAKE_MODEL_KEY", "FAKE_OH_REPORT", "FAKE_OH_SUBMIT", *env),
         api_key_env="FAKE_MODEL_KEY",
         max_iterations=12,
+        max_budget_usd=1.5,
     )
 
     async def go():
@@ -324,7 +365,7 @@ def test_fake_openhands_investigates_and_submits(tmp_path, monkeypatch, fake_pyt
     assert Path(seen["oh_dir"]).resolve().parent == cwd
     assert seen["secret"] is None and seen["otel"] is None and seen["key"] == "model-key"
     assert seen["model"] == "anthropic/x" and seen["max_iterations"] == "12"
-    assert seen["api_key_env"] == "FAKE_MODEL_KEY"
+    assert seen["api_key_env"] == "FAKE_MODEL_KEY" and seen["max_budget_usd"] == "1.5"
     assert seen["instructions"] == BASELINE_PROMPT
     assert "submit_diagnosis" in seen["tools"] and "list_changes" in seen["tools"]
 
@@ -387,3 +428,22 @@ def test_real_sdk_agent_has_only_finish_and_the_server_tools(tmp_path):
     names = json.loads(out.stdout.strip().splitlines()[-1])
     assert "finish" in names and "submit_diagnosis" in names and "list_changes" in names
     assert not {"terminal", "file_editor", "browser", "task_tracker", "think"} & set(names)
+    # the budget check needs a LiteLLM price for the model
+    priced = subprocess.run(
+        [
+            os.environ["IRB_TEST_OPENHANDS_PYTHON"],
+            "-I",
+            "-c",
+            (
+                f"import sys; sys.path.insert(0, {str(RUNNER.parent)!r}); "
+                "import openhands_runner as r; "
+                "print(r.priced('anthropic/claude-sonnet-5-5'), r.priced('anthropic/not-a-model'))"
+            ),
+        ],
+        env={"PATH": os.environ["PATH"], "HOME": str(tmp_path / "home")},
+        capture_output=True,
+        text=True,
+        timeout=120,
+        check=True,
+    )
+    assert priced.stdout.split()[-2:] == ["True", "False"]

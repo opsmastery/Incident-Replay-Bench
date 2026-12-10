@@ -14,7 +14,7 @@ PR: <link>
 
 ## 2026-12-10 · IRB-311b · OpenHands baseline
 Plan: Jason chose the SDK route. A runner script on openhands-sdk 1.68.0 (MIT), run in its own Python 3.12, with `tools=[]` and only `FinishTool` plus the run's MCP server; an `openhands` adapter on CommandAdapter that writes the server's tool list and baseline instructions, sets a scratch HOME and OH_PERSISTENCE_DIR, and refuses tracing variables. Tests: config, card, runner usage and final text with stubs, refusal on extra tools, end to end with a stand-in interpreter, and an opt-in check against the real SDK.
-Result: done. Read the SDK source: default tools are only `finish`; `vision_inspect` auto-attaches when a saved vision profile exists (scratch OH_PERSISTENCE_DIR prevents it); the SDK names MCP tools by their bare names, so the runner checks against the server's list rather than a prefix. Real SDK with a served pack lists exactly `finish` plus the 11 server tools. Usage comes from `conversation_stats.usage_to_metrics`.
+Result: done. Read the SDK source: default tools are only `finish`; `vision_inspect` auto-attaches when a saved vision profile exists (scratch OH_PERSISTENCE_DIR prevents it); the SDK names MCP tools by their bare names, so the runner checks against the server's list rather than a prefix. Real SDK with a served pack lists exactly `finish` plus the 11 server tools. Usage comes from `conversation_stats.usage_to_metrics`. Added `max_budget_usd` after Jason asked for a per-run cap: the SDK checks it between steps and only counts what LiteLLM can price, so the runner refuses a cap for an unpriced model.
 Left / follow-ups: IRB-311d first paid run (key and budget from Jason). The runner uses the private `_ensure_agent_ready()`; re-check on any pin bump.
 PR: (this PR)
 
