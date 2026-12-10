@@ -12,6 +12,12 @@ Left / follow-ups: ...
 PR: <link>
 ```
 
+## 2026-12-10 · IRB-311b · OpenHands baseline
+Plan: Jason chose the SDK route. A runner script on openhands-sdk 1.68.0 (MIT), run in its own Python 3.12, with `tools=[]` and only `FinishTool` plus the run's MCP server; an `openhands` adapter on CommandAdapter that writes the server's tool list and baseline instructions, sets a scratch HOME and OH_PERSISTENCE_DIR, and refuses tracing variables. Tests: config, card, runner usage and final text with stubs, refusal on extra tools, end to end with a stand-in interpreter, and an opt-in check against the real SDK.
+Result: done. Read the SDK source: default tools are only `finish`; `vision_inspect` auto-attaches when a saved vision profile exists (scratch OH_PERSISTENCE_DIR prevents it); the SDK names MCP tools by their bare names, so the runner checks against the server's list rather than a prefix. Real SDK with a served pack lists exactly `finish` plus the 11 server tools. Usage comes from `conversation_stats.usage_to_metrics`.
+Left / follow-ups: IRB-311d first paid run (key and budget from Jason). The runner uses the private `_ensure_agent_ready()`; re-check on any pin bump.
+PR: (this PR)
+
 ## 2026-12-10 · IRB-311a · Claude Code baseline
 Plan: a thin adapter on the MCP-command adapter (like HolmesGPT): MCP config file naming only the run server, the page inline as the `-p` prompt, a fixed appended system prompt, built-in tools off, JSON result parsed for text, usage and cost; registry entry; stand-in CLI tests; ADAPTERS section with the prompt published.
 Result: `adapters/claude_code.py` and `--agent claude-code`. Flags checked against the installed 2.1.337 CLI's `--help` and the CLI reference (fetched 2026-12-10). The card carries the model, `prompt_id`, `prompt_sha256`, `built_in_tools: none` and the budget. OpenHands split out: its CLI is marked unmaintained, so the route needs a human decision.

@@ -42,3 +42,11 @@ agents:
     adapter: claude-code
     pack_tags: []               # works through the replay tools only, so every pack
     notes: a baseline, not an SRE product; built-in tools off, only the run server's tools allowed, fixed published prompt; see docs/ADAPTERS.md
+  openhands:
+    name: OpenHands (general-purpose baseline)
+    version: "1.68.0"           # the openhands-sdk release the runner targets (pip install "openhands-sdk==1.68.0", Python 3.12+)
+    license: MIT (the SDK); the model is a paid API
+    repo: https://github.com/OpenHands/software-agent-sdk
+    adapter: openhands
+    pack_tags: []               # works through the replay tools only, so every pack
+    notes: a baseline, not an SRE product; SDK runner with no terminal, file editor or browser, only finish and the run server's tools, fixed published prompt; see docs/ADAPTERS.md

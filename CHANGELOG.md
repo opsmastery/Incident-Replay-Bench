@@ -39,6 +39,8 @@ Everything so far; the first tagged release will be `v0.1.0-rc1`.
 
 - `--agent claude-code`: Claude Code as a general-purpose baseline, with its built-in
   tools off, only the run's MCP tools allowed and a fixed, published prompt.
+- `--agent openhands`: OpenHands as a second baseline, through a small runner on the
+  OpenHands SDK (pinned to 1.68.0) with no host tools, only `finish` and the run's MCP tools.
 - `bench run`: k runs per pack and agent, each with a fresh clock and server. Adapters for
   Claude (paid API), HolmesGPT, Aurora, OpenSRE and any MCP-capable command, plus a free scripted example agent.
   Agent registry in `agents/registry.yaml`.
