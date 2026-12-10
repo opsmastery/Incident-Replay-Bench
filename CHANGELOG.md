@@ -37,6 +37,8 @@ Everything so far; the first tagged release will be `v0.1.0-rc1`.
 
 ### Runs and scoring
 
+- `--agent claude-code`: Claude Code as a general-purpose baseline, with its built-in
+  tools off, only the run's MCP tools allowed and a fixed, published prompt.
 - `bench run`: k runs per pack and agent, each with a fresh clock and server. Adapters for
   Claude (paid API), HolmesGPT, Aurora, OpenSRE and any MCP-capable command, plus a free scripted example agent.
   Agent registry in `agents/registry.yaml`.

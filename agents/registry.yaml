@@ -34,3 +34,11 @@ agents:
     adapter: opensre
     pack_tags: []               # works through the replay tools only, so every pack
     notes: empty OPENSRE_HOME, only the run server's tools allowed; see docs/ADAPTERS.md
+  claude-code:
+    name: Claude Code (general-purpose baseline)
+    version: "2.1.337"          # the claude CLI release the adapter targets (npm install -g @anthropic-ai/claude-code@2.1.337)
+    license: proprietary (Anthropic commercial terms); the model is a paid API
+    repo: https://github.com/anthropics/claude-code
+    adapter: claude-code
+    pack_tags: []               # works through the replay tools only, so every pack
+    notes: a baseline, not an SRE product; built-in tools off, only the run server's tools allowed, fixed published prompt; see docs/ADAPTERS.md

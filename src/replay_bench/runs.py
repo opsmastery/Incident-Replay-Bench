@@ -50,6 +50,7 @@ BUILTIN_AGENTS = {
     "holmesgpt": "replay_bench.adapters.holmes:HolmesAdapter",
     "aurora": "replay_bench.adapters.aurora:AuroraAdapter",
     "opensre": "replay_bench.adapters.opensre:OpenSreAdapter",
+    "claude-code": "replay_bench.adapters.claude_code:ClaudeCodeAdapter",
 }
 
 
