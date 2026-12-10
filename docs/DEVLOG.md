@@ -12,6 +12,12 @@ Left / follow-ups: ...
 PR: <link>
 ```
 
+## 2026-12-10 · IRB-510a · Novelty tag checked against incident history
+Plan: define the tags mechanism first (Jason's call, 2026-12-10); add optional `failure_mode` to history front matter; `novelty.py` compares truth with history and suggests a tag with its evidence; `bench pack novelty`; NOTE/WARN in `bench pack validate`; tests; PACK-SPEC section.
+Result: `bench pack novelty` and the validate hooks are in. Two shared cause keywords count as the same mechanism; an entry without `failure_mode` is compared on services only. All three example tags agree with their history. `failure_mode` is not returned by `search_past_incidents`; the leak scanner still reads it, so the example entries describe the mechanism without quoting truth. The reproducibility fixture was re-recorded (agent-visible history changed); checks.json is identical apart from the batch name.
+Left / follow-ups: IRB-510b, history and tags for the 10 public packs (needs a human to approve each tag).
+PR: (this PR)
+
 ---
 
 ## 2026-12-09 · IRB-310b · K8sGPT adapter: spike
