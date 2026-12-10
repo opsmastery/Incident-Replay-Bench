@@ -97,8 +97,11 @@ def _by(result, label):
         ("up[5m]", "must be wrapped in a function"),
         ("sum(up[5m])", "must be wrapped in a function"),
         ("rate(up)", "needs a range selector"),
-        ('{__name__="up"}', "must start with a metric name"),
-        ('up{__name__="x"}', "__name__ matchers are not supported"),
+        ("{}", "at least one matcher that does not match the empty string"),
+        ('{job=""}', "at least one matcher"),
+        ('{job=~".*", env!="prod"}', "at least one matcher"),
+        ('up{__name__="x"}', "metric name set twice"),
+        ('{__name__=~"("}', "bad regex"),
         ('up{job=~"("}', "bad regex"),
         ("histogram_quantile(up, x)", "needs a number"),
         ("sum(", "end of query"),
@@ -438,3 +441,68 @@ def test_duplicate_samples_in_a_series_count_once(tmp_path):
             store, "sum(rate(once_total[5m]))", T0 - timedelta(minutes=3), T0, timedelta(minutes=1)
         )
         assert res["result"] == []
+
+
+# -- selectors without a metric name (IRB-514) -------------------------------------------
+
+
+def _names(result):
+    return sorted({r["metric"].get("__name__", "") for r in result["result"]})
+
+
+def test_name_matcher_equals_the_metric_name(synthetic):
+    assert _values(instant_query(synthetic, '{__name__="pool_wait"}')) == _values(
+        instant_query(synthetic, "pool_wait")
+    )
+
+
+def test_label_only_selector_reads_every_metric_with_that_label(synthetic):
+    res = instant_query(synthetic, '{service="search-api"}')
+    assert res["result"][0]["metric"] == {"__name__": "pool_wait", "service": "search-api"}
+    assert _names(instant_query(synthetic, '{service="checkout-api"}')) == [
+        "lat_bucket",
+        "pool_wait",
+        "reqs_total",
+        "resets_total",
+    ]
+
+
+def test_name_regex_matchers_are_anchored_and_can_negate(synthetic):
+    assert _names(instant_query(synthetic, '{__name__=~"reqs_.*"}')) == ["reqs_total"]
+    assert _names(instant_query(synthetic, '{__name__=~"reqs"}')) == []  # fully anchored
+    assert _names(
+        instant_query(synthetic, '{__name__!~"reqs_.*|lat_.*", service="checkout-api"}')
+    ) == [
+        "pool_wait",
+        "resets_total",
+    ]
+    assert _names(instant_query(synthetic, '{__name__!="pool_wait", service="checkout-api"}')) == [
+        "lat_bucket",
+        "reqs_total",
+        "resets_total",
+    ]
+
+
+def test_metric_discovery_by_name(synthetic):
+    res = instant_query(synthetic, 'count by (__name__) ({service="checkout-api"})')
+    counts = {r["metric"]["__name__"]: r["value"][1] for r in res["result"]}
+    assert counts == {"lat_bucket": 4, "pool_wait": 1, "reqs_total": 2, "resets_total": 1}
+
+
+def test_name_less_range_selector_in_rate(synthetic):
+    assert _values(instant_query(synthetic, 'rate({__name__="reqs_total"}[5m])')) == _values(
+        instant_query(synthetic, "rate(reqs_total[5m])")
+    )
+
+
+def test_name_less_selector_is_clock_gated(synthetic):
+    res = instant_query(synthetic, '{service="checkout-api", __name__="pool_wait"}')
+    assert [r["value"][1] for r in res["result"]] == [0.4]  # not the 99.0 stamped after t0
+
+
+def test_name_less_selector_still_hits_the_sample_cap(synthetic, monkeypatch):
+    import replay_bench.store as store_module
+
+    monkeypatch.setattr(store_module, "MAX_SAMPLES", 3)
+    with pytest.raises(ValueError, match="more than 3 samples"):
+        instant_query(synthetic, '{service="checkout-api"}')

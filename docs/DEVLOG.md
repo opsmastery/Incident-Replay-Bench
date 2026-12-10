@@ -12,6 +12,12 @@ Left / follow-ups: ...
 PR: <link>
 ```
 
+## 2026-12-10 · IRB-514 · Metric-name discovery in PromQL
+Plan: the lab-pack probe showed agents had no way to list metric names: the PromQL subset rejected `{service="x"}` and `__name__` matchers, and no tool lists metrics. Support both, with Prometheus's rule that one matcher must not match the empty string; keep the clock gate and sample cap; tests.
+Result: `Selector.metric` may be None; `__name__` matchers filter the `metric` column (bound parameters, full-match regex); `TelemetryStore.samples(None, ...)` drops the name filter. All 8 queries OpenHands sent in the probe now parse and run on the lab packs. `count by (__name__) ({__name__=~".+"})` over a whole lab pack takes about 11 s of wall time (100K+ samples through the Python evaluator); simulated time is unaffected.
+Left / follow-ups: none required. Rerun the lab-pack probe so all runs use the same tool surface.
+PR: (this PR)
+
 ## 2026-12-10 · IRB-512 · Repeated metric samples crashed rate()
 Plan: the first lab-pack runs showed `query_metrics` failing with ZeroDivisionError. Find the cause, fix it in the PromQL engine, make unexpected tool errors show in the transcript, add tests.
 Result: the five ITBench imports repeat metric rows (same series, timestamp and value; 115K to 317K repeated rows per pack, never with different values). A rate window whose samples all share one timestamp has a zero time span, and `_extrapolated` divided by it. The evaluator now keeps the first sample per timestamp in a series (as Prometheus does) and `_extrapolated` returns no value for a zero span. Separately, an exception outside the expected query errors escaped `IncidentWorld._run` before it was recorded, so those calls were missing from the transcript (the OpenHands run on scenario 35 lost 5 calls this way). `_run` now records any unexpected error and returns a plain tool error with only the exception type.

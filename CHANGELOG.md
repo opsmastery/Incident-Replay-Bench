@@ -34,6 +34,8 @@ Everything so far; the first tagged release will be `v0.1.0-rc1`.
   current alerts, `request_approval` and `submit_diagnosis`.
 - Truth sealing through an audit hook, with isolation tests on every agent-facing surface.
 - Transcripts of every tool call; harness cards recording the conditions of each run.
+- PromQL selectors without a metric name (`{service="x"}`) and `__name__` matchers, so agents
+  can find which metrics exist, as they would in Prometheus.
 - Fixed: `rate()` and `increase()` crashed with a division by zero when a series repeated a
   sample at the same timestamp (found in the ITBench imports). Repeated samples now count
   once, as in Prometheus.

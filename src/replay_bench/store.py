@@ -85,9 +85,16 @@ def column_at_least(column: str, value: float) -> Filter:
     return Filter(f"{column} >= ?", (value,))
 
 
-def column_equals(column: str, value: Any) -> Filter:
+def column_equals(column: str, value: Any, negate: bool = False) -> Filter:
     _check_column(column)
-    return Filter(f"{column} = ?", (value,))
+    return Filter(f"{column} {'<>' if negate else '='} ?", (value,))
+
+
+def column_full_match(column: str, pattern: str, negate: bool = False) -> Filter:
+    """Full-match regex on a column, as PromQL ``__name__=~`` / ``!~`` do."""
+    _check_column(column)
+    op = "NOT " if negate else ""
+    return Filter(f"{op}regexp_full_match({column}, ?)", (pattern,))
 
 
 def contains(column: str, text: str, negate: bool = False) -> Filter:
@@ -230,16 +237,17 @@ class TelemetryStore:
 
     def samples(
         self,
-        metric: str,
+        metric: str | None,
         filters: list[Filter] | tuple[Filter, ...] = (),
         start: datetime | None = None,
         end: datetime | None = None,
     ) -> list[dict[str, Any]]:
         """Raw samples for the PromQL evaluator; may return up to ``MAX_SAMPLES`` rows.
 
-        Raises ``ValueError`` rather than silently truncating.
+        ``metric=None`` reads every metric the filters allow (a selector without a metric
+        name); the cap still applies. Raises ``ValueError`` rather than silently truncating.
         """
-        fs = [column_equals("metric", metric), *filters]
+        fs = [column_equals("metric", metric), *filters] if metric is not None else [*filters]
         rows = self._select("metrics", fs, start, end, limit=MAX_SAMPLES + 1, cap=MAX_SAMPLES + 1)
         if len(rows) > MAX_SAMPLES:
             raise ValueError(
