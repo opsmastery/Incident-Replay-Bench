@@ -380,3 +380,74 @@ needs a model key and a budget (IRB-311c), should confirm two things the docs do
 that `--allowedTools mcp__incident` allows every tool on that server (a wrong rule shows up
 as `permission_denials` and no diagnosis, never as extra access), and the `modelUsage`
 field names.
+
+## OpenHands baseline (`adapters/openhands.py`, `--agent openhands`)
+
+OpenHands is a general-purpose coding agent, so like Claude Code it runs as a baseline,
+not as an SRE product. Its CLI is marked no longer maintained, so the adapter runs a small
+script on the [OpenHands SDK](https://github.com/OpenHands/software-agent-sdk) (MIT):
+`replay_bench/runners/openhands_runner.py`. The script runs in a Python you install the
+SDK into. The harness never imports the SDK, and the script imports nothing from
+`replay_bench`.
+
+```bash
+uv venv --python 3.12 ~/.venvs/openhands
+VIRTUAL_ENV=~/.venvs/openhands uv pip install "openhands-sdk==1.68.0"
+export ANTHROPIC_API_KEY=...
+bench run --pack example-checkout-latency --agent openhands \
+    --config examples/openhands-run.yaml --runs 3
+```
+
+| `agent:` key | Default | Meaning |
+|---|---|---|
+| `python` | required | the interpreter with `openhands-sdk` installed (3.12+) |
+| `model` | required | a LiteLLM model string, for example `anthropic/claude-sonnet-5-5` |
+| `pass_env` | `[]` | variables passed through, such as the model key. `HOME`, `OH_PERSISTENCE_DIR` and the SDK's tracing variables are refused |
+| `api_key_env` | none | which passed variable to hand the SDK as the key; without it LiteLLM reads its provider variables |
+| `max_iterations` | `40` | the SDK's `max_iteration_per_run` |
+| `max_budget_usd` | none | the SDK's `max_budget_per_run`: the run stops once spend reaches it |
+| `version` | `1.68.0` | the SDK release recorded on the card |
+
+How it stays sealed and replay only:
+
+- **No host tools.** The agent is built with `tools=[]` (no terminal, file editor,
+  browser or task tracker) and `include_default_tools=["FinishTool"]`, so of the SDK's own
+  tools it has only `finish`. Its other tools come from the run's MCP server.
+- **Checked before the first model call.** The runner lists the agent's tools and compares
+  them with the server's list, which the adapter writes for it. Anything else, or a
+  missing `finish`, and it exits with code 3 without calling the model. That run ends as
+  `agent_error` ("openhands runner refused to start").
+- **Scratch state.** The process gets a scratch `HOME` and `OH_PERSISTENCE_DIR`, so it
+  finds no saved OpenHands profiles, skills or settings (a saved vision profile would
+  otherwise add a `vision_inspect` tool). No conversation is persisted.
+- **No tracing.** The SDK exports traces only when `LMNR_PROJECT_API_KEY` or an
+  `OTEL_*ENDPOINT` variable is set; the adapter refuses to pass those through.
+- Run it in a sandbox that can't see `packs/` all the same, as for every adapter.
+
+**Spend cap.** `max_budget_usd` is checked by the SDK between steps, so a run can pass it
+by one model call. It counts the cost LiteLLM can price, so with a cap set the runner
+refuses to start (exit code 3) if LiteLLM has no price for the model. A run that hits the
+cap ends with the SDK status `error` and `stop_code: MaxBudgetReached` in `meta`. For a
+hard limit, also give the key its own workspace with a spend limit at the provider.
+
+**Prompt.** The page is the user message. The same baseline instructions as the Claude
+Code baseline are appended to the system prompt (`agent_context.system_message_suffix`),
+recorded as `openhands-baseline-1` with their SHA-256. The SDK's own system prompt comes
+with the pinned release.
+
+**Card.** Model, `max_iterations`, prompt id and hash, and the runner's SHA-256 (not its
+path on your machine), plus `built_in_tools: [finish]`.
+
+**Usage and cost.** From the SDK's `conversation_stats`: one entry per LLM, sorted, with
+cached tokens moved out of input. Cost is the SDK's (LiteLLM's) figure; zero is recorded
+as no cost. `meta` holds the SDK's final status (`finished`, `error`, `stuck`) and the
+tool count, and `stop_code`, the SDK's code for why it stopped early (`MaxBudgetReached`,
+`MaxIterationsReached`), if it did.
+
+**Answer.** The agent should call `submit_diagnosis`. Its final text is the `finish`
+message, else its last plain message.
+
+**Pinned to SDK internals.** To see the tools before the first model call the runner calls
+`LocalConversation._ensure_agent_ready()`, a private method in 1.68.0. Re-check it when you
+move the pin. `IRB_TEST_OPENHANDS_PYTHON=/path/to/python pytest -k real_sdk` builds the
+agent against a served pack, with no model call, and checks its tools.

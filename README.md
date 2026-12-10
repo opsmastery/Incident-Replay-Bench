@@ -49,8 +49,9 @@ investigation from guessing.
   run HolmesGPT, Aurora and OpenSRE against the replay tools with their live integrations
   off (install the pinned versions yourself; [docs/ADAPTERS.md](docs/ADAPTERS.md)).
 - **General-purpose baseline**: `--agent claude-code` runs Claude Code with its built-in
-  tools off and a fixed, published prompt ([docs/ADAPTERS.md](docs/ADAPTERS.md)). It calls
-  the paid API on every run.
+  tools off and a fixed, published prompt ([docs/ADAPTERS.md](docs/ADAPTERS.md)), and
+  `--agent openhands` runs an OpenHands SDK agent the same way. Both call a paid model API
+  on every run.
 - **Interactively**: `bench serve --pack example-checkout-latency` serves the agent tools
   over stdio for an MCP client such as Claude Desktop.
 

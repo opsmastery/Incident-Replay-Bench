@@ -1,0 +1,20 @@
+# Run config for the OpenHands baseline (docs/ADAPTERS.md, IRB-311b).
+# Costs money: every run calls the model API with your key. Install the pinned SDK into
+# its own Python 3.12 first:
+#   uv venv --python 3.12 ~/.venvs/openhands
+#   VIRTUAL_ENV=~/.venvs/openhands uv pip install "openhands-sdk==1.68.0"
+# then export ANTHROPIC_API_KEY and set agent.python below.
+#   bench run --pack example-checkout-latency --agent openhands \
+#       --config examples/openhands-run.yaml --runs 3
+seed: 0
+limits:
+  wall_seconds: 900
+  max_tool_calls: 60
+  max_sim_minutes: 120
+agent:
+  python: /path/to/openhands-venv/bin/python
+  model: anthropic/claude-sonnet-5-5   # a LiteLLM model string
+  pass_env: [ANTHROPIC_API_KEY]
+  api_key_env: ANTHROPIC_API_KEY
+  max_iterations: 40
+  max_budget_usd: 2.0             # the SDK stops the run once spend reaches it, per run
