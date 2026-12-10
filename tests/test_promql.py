@@ -413,3 +413,28 @@ def test_comparison_binds_looser_than_arithmetic(synthetic):
 def test_scalar_comparison_needs_bool(synthetic):
     with pytest.raises(PromQLError, match="must use bool"):
         instant_query(synthetic, "time() > 1")
+
+
+def test_duplicate_samples_in_a_series_count_once(tmp_path):
+    """Imported packs can repeat a row (same series, timestamp and value). Prometheus keeps
+    the first sample per timestamp; rate() must not divide by a zero time span."""
+    dst = tmp_path / EXAMPLE.name
+    shutil.copytree(EXAMPLE, dst)
+    rows = []
+    for i, m in enumerate([4, 3, 2, 1, 0]):
+        rows += [_row(m, "reqs_total", 60 * i, "counter")] * 2  # every sample twice
+        rows.append(_row(m, "single_total", 60 * i, "counter"))  # the same series, once
+    rows += [_row(1, "once_total", 5, "counter")] * 3  # one instant, three copies
+    write_table("metrics", rows, dst / "telemetry" / "metrics.parquet")
+    pack = load_pack(dst)
+    with TelemetryStore(pack, SimulatedClock.starting_at(pack.t0)) as store:
+        for fn in ("rate", "increase"):
+            doubled = _values(instant_query(store, f"{fn}(reqs_total[5m])"))
+            single = _values(instant_query(store, f"{fn}(single_total[5m])"))
+            assert len(doubled) == 1 and list(doubled.values()) == list(single.values())
+        assert instant_query(store, "rate(once_total[5m])")["result"] == []
+        assert instant_query(store, "sum(rate(once_total[5m]))")["result"] == []
+        res = range_query(
+            store, "sum(rate(once_total[5m]))", T0 - timedelta(minutes=3), T0, timedelta(minutes=1)
+        )
+        assert res["result"] == []

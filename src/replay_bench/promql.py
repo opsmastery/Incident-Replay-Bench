@@ -465,7 +465,13 @@ class _Evaluator:
             for r in rows:
                 labels = tuple(sorted({**(r["labels"] or {}), NAME: r["metric"]}.items()))
                 s = series.setdefault(labels, _Series())
-                s.times.append(_epoch(r["timestamp"]))
+                ts = _epoch(r["timestamp"])
+                if s.times and s.times[-1] == ts:
+                    # A second sample at the same timestamp in one series (imported data can
+                    # repeat rows). Prometheus keeps the first and rejects the rest; so do we.
+                    # Rows come ordered by timestamp with a fixed tie-break, so the pick is stable.
+                    continue
+                s.times.append(ts)
                 s.values.append(float(r["value"]))
             self.data[sel] = series
 
@@ -677,6 +683,8 @@ def _extrapolated(
             result += prev
     range_start, range_end = t - rng, t
     sampled = ts[-1] - ts[0]
+    if sampled <= 0:  # every sample at one instant: no rate to extrapolate
+        return None
     avg_step = sampled / (len(ts) - 1)
     to_start = ts[0] - range_start
     to_end = range_end - ts[-1]

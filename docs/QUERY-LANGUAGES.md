@@ -19,12 +19,14 @@ are evaluated in Python with Prometheus semantics.
 | Selectors | `name{l="v", l!="v", l=~"re", l!~"re"}`; regexes are RE2 and fully anchored; a missing label equals `""` |
 | Range selectors | `name[5m]`, only as the argument of a range function |
 | Instant lookback | 5 minutes |
-| Functions | `rate`, `increase` (Prometheus extrapolation, counter resets), `avg_over_time`, `min_over_time`, `max_over_time`, `sum_over_time`, `count_over_time`, `histogram_quantile` (classic `_bucket` series with `le`), `abs`, `time()` (evaluation time in Unix seconds), `vector(scalar)` |
+| Functions | `rate`, `increase` (Prometheus extrapolation, counter resets; a range whose samples all share one timestamp has no rate), `avg_over_time`, `min_over_time`, `max_over_time`, `sum_over_time`, `count_over_time`, `histogram_quantile` (classic `_bucket` series with `le`), `abs`, `time()` (evaluation time in Unix seconds), `vector(scalar)` |
 | Aggregations | `sum`, `avg`, `min`, `max`, `count`, `topk`, `bottomk`; `by (...)` / `without (...)` before or after the arguments |
 | Arithmetic | `+ - * /` on scalars and vectors; vector-to-vector matching is one-to-one on identical label sets after dropping the metric name |
 | Comparisons | `== != > < >= <=`, lowest precedence. Without `bool` they filter, keeping the vector's samples and labels; with `bool` they return 1 or 0 and drop the metric name; two scalars need `bool`. Staleness alerts such as `time() - last_success_timestamp_seconds > 600` work as written |
 | Range queries | `start`, `end`, `step`; at most 11,000 points per series |
 | Limits | at most 1,000,000 raw samples read per selector |
+
+A series that repeats a sample at the same timestamp (imported data can) keeps the first one, as Prometheus does; the rest are ignored.
 
 Not supported (error): `offset`, `@`, subqueries, `on` / `ignoring` / `group_left` /
 `group_right`, `and` / `or` / `unless`, `%`, `^`,
