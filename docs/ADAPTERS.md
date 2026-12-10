@@ -374,12 +374,12 @@ model (sorted by model id) with Claude Code's own `costUSD`, or else from `usage
 `subtype`, `num_turns` and the number of `permission_denials` go in the outcome's metadata;
 `session_id` is left out because it differs between identical runs.
 
-**Not yet verified against a live Claude Code.** The flags come from the 2.1.337 CLI's own
-`--help` and the CLI reference; the tests use a stand-in CLI. The first real run, which
-needs a model key and a budget (IRB-311c), should confirm two things the docs don't settle:
-that `--allowedTools mcp__incident` allows every tool on that server (a wrong rule shows up
-as `permission_denials` and no diagnosis, never as extra access), and the `modelUsage`
-field names.
+**Checked against a live Claude Code (IRB-311c).** One run of 2.1.337 with
+`claude-sonnet-5-5` on `example-checkout-latency` (2026-12-10): `--allowedTools
+mcp__incident` allowed the server's tools (0 `permission_denials`), the agent submitted
+through `submit_diagnosis`, and usage and cost came through `modelUsage` (input, output,
+cache read and cache write tokens). 5 tool calls, $0.029, 11 s wall time. A wrong rule
+would show up as `permission_denials` and no diagnosis, never as extra access.
 
 ## OpenHands baseline (`adapters/openhands.py`, `--agent openhands`)
 
@@ -451,3 +451,9 @@ message, else its last plain message.
 `LocalConversation._ensure_agent_ready()`, a private method in 1.68.0. Re-check it when you
 move the pin. `IRB_TEST_OPENHANDS_PYTHON=/path/to/python pytest -k real_sdk` builds the
 agent against a served pack, with no model call, and checks its tools.
+
+**Checked against a live model (IRB-311d).** One run with `anthropic/claude-sonnet-5-5` on
+`example-checkout-latency` (2026-12-10): the agent had `finish` plus the 11 server tools,
+submitted through `submit_diagnosis`, and the SDK reported cost and cached tokens
+(`stop_code` empty, so neither the iteration limit nor the $2 cap was reached). 7 tool
+calls, $0.068, 39 s wall time.
