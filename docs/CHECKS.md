@@ -84,7 +84,7 @@ with `bench score --verify` on every Python version, and `tests/test_reproducibi
 does the same locally, so any change that alters a score, or the example pack's
 agent-visible files or truth, fails the build.
 
-When such a change is intended, re-record the fixture in the same PR and say why:
+When such a change is intended, re-record the fixture in the same PR and say why (IRB-510 did, after adding `failure_mode` to the example's history; the scores were unchanged):
 
 ```bash
 bench run --pack example-checkout-latency --agent mcp-command \

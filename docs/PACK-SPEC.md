@@ -66,7 +66,7 @@ Visibility is one of the two rules that protect results. The other is the simula
 | `review` | for real incidents | enum | `pending` · `approved`. Every pack whose `source` is a URL starts as `pending`. Only a human reviewer sets `approved` |
 | `telemetry_window_before_minutes` | no | int | Telemetry window before `t0` (default 360) |
 | `difficulty` | no | enum | `easy` · `medium` · `hard` |
-| `novelty` | no | enum | `seen-before` · `variant` · `novel`, relative to `incident_history/`. Used to break scores down by novelty |
+| `novelty` | no (public packs: yes) | enum | `seen-before` · `variant` · `novel`, relative to `incident_history/` (see [Novelty](#novelty)). Used to break scores down by novelty |
 | `entry_point` | no | enum | `alert` (default) · `page` · `customer_report`. How the run starts (S5) |
 | `start_offset_minutes` | no | int | Start the investigation this many minutes after `t0` (default 0) |
 | `tags` | no | list[string] | Free-form tags for filtering. Harness-only, because tags often name the cause |
@@ -230,11 +230,33 @@ don't copy them into `k8s/`. The file is optional, so packs without it stay vali
   title: "Inventory API timeouts" # required; like pack titles, write it as the on-call saw it
   services: [inventory-api]       # optional component ids (they need not exist in topology.json)
   severity: sev3                  # optional
+  failure_mode: "database client limit lowered; requests waiting"  # optional, for the novelty check
   ---
   What happened, how it was found and fixed.
   ```
 
-  Unknown front matter keys are rejected. The folder is agent-visible: `bench pack validate` checks it even without truth, and the tool only returns entries dated up to the current simulated time. An entry may resemble this pack's incident (that is what `seen-before` and `variant` mean), but it must never quote `truth.yaml`.
+  Unknown front matter keys are rejected. The folder is agent-visible: `bench pack validate` checks it even without truth, and the tool only returns entries dated up to the current simulated time. An entry may resemble this pack's incident (that is what `seen-before` and `variant` mean), but it must never quote `truth.yaml`. `failure_mode` feeds only the novelty check: `search_past_incidents` doesn't return it, but the leak scanner still reads it, so describe the mechanism in your own words.
+
+### Novelty
+
+The tag says whether this estate has seen the incident's mechanism before. It is judged mechanism first:
+
+| Tag | Meaning |
+| --- | --- |
+| `seen-before` | A past incident had the same failure mode, on any service. A playbook exists. |
+| `variant` | A past incident hit the same component, with a different failure mode. |
+| `novel` | Neither. |
+
+With several root causes, the pack gets the most familiar tag any of them earns. Every public pack carries the tag and at least one `incident_history/` entry; aim for at least 3 novel packs in the public set.
+
+`bench pack novelty` checks the tag against the history and shows its evidence. It reads `truth.yaml`, so it is harness-side only:
+
+```bash
+bench pack novelty packs/*            # one line per pack, the matching entries, and a novel count
+bench pack novelty --json packs/example-checkout-latency
+```
+
+It compares each root cause with each entry: the same component means `variant`, and two shared cause keywords between the root cause (`failure_mode` and `accepted_phrasings`) and the entry's `failure_mode` mean `seen-before`. Keywords are the leak scanner's content words, minus the component's own. An entry without `failure_mode` is compared on `services` only. The check is advice: the manifest's tag is what scorecards use. `bench pack validate` prints a NOTE when the two differ, and a WARN when a public pack (one whose `source` is not `synthetic`) has no tag or no history.
 
 ## `truth.yaml` (sealed)
 

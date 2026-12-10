@@ -3,6 +3,7 @@ date: "2025-06-02T18:40:00Z"
 title: "Search results stale after index rebuild (synthetic)"
 services: [search-api, search-index]
 severity: sev4
+failure_mode: "index rebuild fell behind; stale results served"
 ---
 Synthetic history entry (fictional company and services).
 

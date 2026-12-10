@@ -3,6 +3,7 @@ date: "2025-03-11T10:05:00Z"
 title: "Inventory API timeouts during restock import (synthetic)"
 services: [inventory-api, orders-db]
 severity: sev3
+failure_mode: "database client limit lowered; requests waiting for a free client"
 ---
 Synthetic history entry (fictional company and services).
 

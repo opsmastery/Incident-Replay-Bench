@@ -42,6 +42,7 @@ src/replay_bench/
   approvals.py    ApprovalScript: scripted replies for request_approval (from run config)
   history.py      incident_history/ entries (front matter + Markdown) for search_past_incidents
   k8s.py          optional k8s/objects.jsonl: validation, sanitize (no Secrets), fault objects, clock-gated state for get_k8s_state
+  novelty.py      `bench pack novelty`: novelty tag vs incident_history/, mechanism first (reads truth: harness-side only)
   leaks.py        leak scanner for `bench pack validate` (reads truth: harness-side only)
   scrub.py        `bench pack scrub`: salted, stable pseudonyms for hosts, IPs, emails, secrets (operator-side)
   variants.py     `bench pack gap` / `stale-runbook`: pack variants (telemetry dropped, or a runbook that points the wrong way); fresh canary each

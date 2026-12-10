@@ -38,8 +38,57 @@ def _cmd_pack_validate(args: argparse.Namespace) -> int:
         )
     if report.allowlisted:
         print(f"NOTE  {len(report.allowlisted)} leak finding(s) allowlisted")
+    from .novelty import check_pack  # reads truth: harness-side, like the leak scan
+
+    nov = check_pack(args.path)
+    for w in nov.warnings():
+        print(f"WARN  {w}")
+    if nov.declared is not None and not nov.agrees:
+        print(
+            f"NOTE  novelty is {nov.declared}, history suggests {nov.suggested} "
+            f"(bench pack novelty {args.path} shows why)"
+        )
     if not parquet_checks_available() and any(Path(args.path, "telemetry").glob("*.parquet")):
         print('NOTE  Parquet telemetry not checked; install "incident-replay-bench[telemetry]"')
+    return 0
+
+
+def _cmd_pack_novelty(args: argparse.Namespace) -> int:
+    from .history import HistoryError
+    from .novelty import check_pack  # reads truth: harness-side only
+
+    reports = []
+    for path in args.paths:
+        problems = validate_pack(path)
+        if problems:
+            print(f"FAIL  {path} is not a valid pack; run bench pack validate")
+            return 1
+        try:
+            reports.append(check_pack(path))
+        except (PackError, HistoryError) as e:
+            print(f"FAIL  {e}")
+            return 1
+    if args.json:
+        print(json.dumps([r.to_dict() for r in reports], indent=2, sort_keys=True))
+        return 0
+    for r in reports:
+        verdict = "agrees" if r.agrees else ("untagged" if r.declared is None else "differs")
+        print(f"{r.pack}: declared {r.declared or '-'}, suggested {r.suggested} ({verdict})")
+        for m in r.matches:
+            why = []
+            if m.same_component:
+                why.append(f"same component {m.component}")
+            if m.shared_keywords:
+                why.append("failure mode words: " + ", ".join(m.shared_keywords))
+            print(f"  {m.tag:<11} {m.entry}: {'; '.join(why)}")
+        if r.entries_without_failure_mode:
+            names = ", ".join(r.entries_without_failure_mode)
+            print(f"  note: no failure_mode, mechanism not compared: {names}")
+        for w in r.warnings():
+            print(f"  WARN  {w}")
+    if len(reports) > 1:
+        novel = sum(r.declared == "novel" for r in reports)
+        print(f"novel (declared): {novel} of {len(reports)} packs")
     return 0
 
 
@@ -829,6 +878,17 @@ def build_parser() -> argparse.ArgumentParser:
     v = pack_sub.add_parser("validate", help="check a pack against the spec")
     v.add_argument("path")
     v.set_defaults(func=_cmd_pack_validate)
+    nv = pack_sub.add_parser(
+        "novelty",
+        help="check each pack's novelty tag against its incident_history/ (reads truth)",
+        description="Suggests seen-before (a past incident had the same failure mode), "
+        "variant (same component, other failure mode) or novel, and shows the matching "
+        "history entries. Advice only: the manifest's tag is what scorecards use. Reads "
+        "truth.yaml, so never run it where an agent under test can see the output.",
+    )
+    nv.add_argument("paths", nargs="+", metavar="path")
+    nv.add_argument("--json", action="store_true", help="print the reports as JSON")
+    nv.set_defaults(func=_cmd_pack_novelty)
     i = pack_sub.add_parser("info", help="show a pack summary (never shows truth)")
     i.add_argument("path")
     i.set_defaults(func=_cmd_pack_info)

@@ -7,11 +7,13 @@ Each entry is a Markdown file with YAML front matter::
     title: "Inventory API timeouts"   # required
     services: [inventory-api]         # optional: component ids involved
     severity: sev3                    # optional
+    failure_mode: "connection pool exhaustion"  # optional: for the novelty check only
     ---
     What happened, how it was found and fixed (Markdown).
 
 The folder is agent-visible through ``search_past_incidents``; ``novelty`` in the manifest
-is judged against it. Entries are gated by the clock on ``date`` (and the validator
+is judged against it (``bench pack novelty``, IRB-510). ``failure_mode`` feeds only that
+check: the tool does not return it, though the leak scanner still reads it. Entries are gated by the clock on ``date`` (and the validator
 requires every date to be before ``t0``).
 """
 
@@ -28,7 +30,7 @@ import yaml
 HISTORY_DIR = "incident_history"
 SEVERITIES = ("sev1", "sev2", "sev3", "sev4")
 _FRONT = re.compile(r"\A---[ \t]*\r?\n(.*?)\r?\n---[ \t]*(?:\r?\n|\Z)", re.DOTALL)
-_KEYS = {"date", "title", "services", "severity"}
+_KEYS = {"date", "title", "services", "severity", "failure_mode"}
 
 
 class HistoryError(ValueError):
@@ -43,6 +45,7 @@ class PastIncident:
     body: str
     services: list[str] = field(default_factory=list)
     severity: str | None = None
+    failure_mode: str | None = None
 
 
 def _parse_date(value: Any) -> datetime:
@@ -85,6 +88,9 @@ def parse_entry(name: str, text: str) -> PastIncident:
     severity = meta.get("severity")
     if severity is not None and severity not in SEVERITIES:
         raise HistoryError(f"severity must be one of {list(SEVERITIES)}")
+    failure_mode = meta.get("failure_mode")
+    if failure_mode is not None and (not isinstance(failure_mode, str) or not failure_mode.strip()):
+        raise HistoryError("failure_mode must be a non-empty string")
     return PastIncident(
         id=name.removesuffix(".md"),
         date=_parse_date(meta["date"]),
@@ -92,6 +98,7 @@ def parse_entry(name: str, text: str) -> PastIncident:
         body=text[m.end() :].strip(),
         services=list(services),
         severity=severity,
+        failure_mode=failure_mode.strip() if failure_mode else None,
     )
 
 

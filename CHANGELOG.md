@@ -20,6 +20,9 @@ Everything so far; the first tagged release will be `v0.1.0-rc1`.
   `bench pack import itbench` from ITBench-Lite scenarios.
 - Pack variants: `bench pack gap` (a signal removed) and `bench pack stale-runbook` (a
   misleading runbook), and `bench pack scrub` for consistent pseudonyms.
+- `bench pack novelty`: checks a pack's `novelty` tag against its `incident_history/`,
+  mechanism first, with the matching entries as evidence; history entries gain an optional
+  `failure_mode`.
 - Three synthetic example packs, including a belief-revision pack and a stale-runbook variant.
 
 ### Harness
