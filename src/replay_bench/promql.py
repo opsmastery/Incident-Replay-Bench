@@ -8,7 +8,9 @@ the same semantics as Prometheus for everything listed below.
 
 Supported:
 
-- selectors ``name{label="v", label!="v", label=~"re", label!~"re"}`` (RE2, fully anchored)
+- selectors ``name{label="v", label!="v", label=~"re", label!~"re"}`` (RE2, fully anchored),
+  and selectors without a name such as ``{service="x"}`` or ``{__name__=~"http_.+"}``
+  (at least one matcher must not match the empty string, as in Prometheus)
   with an optional range ``[5m]``; instant selectors look back 5 minutes
 - functions ``rate``, ``increase`` (Prometheus extrapolation and counter-reset handling),
   ``avg_over_time``, ``min_over_time``, ``max_over_time``, ``sum_over_time``,
@@ -38,7 +40,14 @@ from datetime import datetime, timedelta, timezone
 from itertools import pairwise
 from typing import Any
 
-from .store import Filter, TelemetryStore, label_compare, label_regex
+from .store import (
+    Filter,
+    TelemetryStore,
+    column_equals,
+    column_full_match,
+    label_compare,
+    label_regex,
+)
 
 LOOKBACK = timedelta(minutes=5)
 MAX_POINTS = 11_000  # per series in a range query, as Prometheus
@@ -127,7 +136,7 @@ class Matcher:
 
 @dataclass(frozen=True)
 class Selector:
-    metric: str
+    metric: str | None  # None: no metric name; the matchers (maybe on __name__) select
     matchers: tuple[Matcher, ...] = ()
     range: timedelta | None = None
 
@@ -264,7 +273,7 @@ class _Parser:
             self.take(")")
             return node
         if t.text == "{":
-            raise PromQLError("a selector must start with a metric name")
+            return self.selector()
         if t.kind == "ident":
             if t.text in AGGREGATIONS:
                 return self.aggregate()
@@ -277,7 +286,7 @@ class _Parser:
         raise PromQLError(f"expected an expression at position {t.pos}, got {got}")
 
     def selector(self) -> Selector:
-        name = self.take(kind="ident").text
+        name = self.take(kind="ident").text if self.tok.kind == "ident" else None
         matchers: list[Matcher] = []
         if self.tok.text == "{":
             self.take("{")
@@ -290,8 +299,10 @@ class _Parser:
                     )
                 self.take()
                 value = _unquote(self.take(kind="string").text)
-                if label == NAME:
-                    raise PromQLError("__name__ matchers are not supported; use the metric name")
+                if label == NAME and name is not None:
+                    raise PromQLError(
+                        f"metric name set twice: {name!r} and a __name__ matcher; use one"
+                    )
                 if op in {"=~", "!~"}:
                     try:
                         re.compile(value)
@@ -303,6 +314,12 @@ class _Parser:
                 elif self.tok.text != "}":
                     raise PromQLError(f"expected ',' or '}}' at position {self.tok.pos}")
             self.take("}")
+        if name is None and all(_matches_empty(m) for m in matchers):
+            # Prometheus's rule: without it the selector would read every series.
+            raise PromQLError(
+                "a selector without a metric name needs at least one matcher that does not "
+                'match the empty string, such as {service="checkout-api"} or {__name__=~"http_.+"}'
+            )
         rng = None
         if self.tok.text == "[":
             self.take("[")
@@ -424,10 +441,24 @@ def _dt(t: float) -> datetime:
     return datetime.fromtimestamp(t, tz=timezone.utc)
 
 
+def _matches_empty(m: Matcher) -> bool:
+    if m.op == "=":
+        return m.value == ""
+    if m.op == "!=":
+        return m.value != ""
+    hit = re.fullmatch(m.value, "") is not None
+    return hit if m.op == "=~" else not hit
+
+
 def _filters(sel: Selector) -> list[Filter]:
     out: list[Filter] = []
     for m in sel.matchers:
-        if m.op in {"=", "!="}:
+        if m.label == NAME:  # the metric name is a column, not a label
+            if m.op in {"=", "!="}:
+                out.append(column_equals("metric", m.value, negate=m.op == "!="))
+            else:
+                out.append(column_full_match("metric", m.value, negate=m.op == "!~"))
+        elif m.op in {"=", "!="}:
             out.append(label_compare("labels", m.label, m.value, negate=m.op == "!="))
         else:
             out.append(label_regex("labels", m.label, m.value, negate=m.op == "!~"))

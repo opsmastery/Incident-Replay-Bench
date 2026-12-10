@@ -26,11 +26,13 @@ are evaluated in Python with Prometheus semantics.
 | Range queries | `start`, `end`, `step`; at most 11,000 points per series |
 | Limits | at most 1,000,000 raw samples read per selector |
 
+Selectors without a metric name work as in Prometheus: `{service="checkout-api"}` reads every metric with that label, and `__name__` matchers (`=`, `!=`, `=~`, `!~`) select by metric name, for example `{__name__=~"http_.+"}` or `count by (__name__) ({service="checkout-api"})` to list the metrics a service has. At least one matcher must not match the empty string, and `name{__name__="x"}` (the name set twice) is an error. The 1,000,000-sample cap still applies, so a broad selector over a long range fails with a message asking you to narrow it.
+
 A series that repeats a sample at the same timestamp (imported data can) keeps the first one, as Prometheus does; the rest are ignored.
 
 Not supported (error): `offset`, `@`, subqueries, `on` / `ignoring` / `group_left` /
 `group_right`, `and` / `or` / `unless`, `%`, `^`,
-`__name__` matchers, selectors without a metric name, and any function not listed.
+and any function not listed.
 
 Results follow the Prometheus HTTP API shapes: `vector` (instant), `matrix` (range) and
 `scalar`, sorted by label set. Instant selectors keep `__name__`; functions, aggregations
