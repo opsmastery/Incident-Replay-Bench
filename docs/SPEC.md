@@ -1,4 +1,4 @@
-# Spec: Incident Replay Bench — Benchmark for AI SRE Agents
+# Spec: Incident Replay Bench: Benchmark for AI SRE Agents
 
 Nov 8, 2026 · Jason Vance · Technical spec. Source: [Claude doc](https://claude.ai/artifact/2NSiJSSimQHtQZGZpFwK15) (the doc is the living version; this is a snapshot exported Nov 20, 2026)
 
@@ -109,6 +109,60 @@ Inputs to that recommendation, beyond the rubric:
 - **Novelty.** Packs are tagged seen-before, variant or novel (based on `incident_history/`). Scores are broken down by tag, because novel failures are where agents are weakest.
 - **Grounding.** Evidence that cites this estate's runbooks, past incidents and topology earns credit over generic reasoning. Stale-runbook variants test whether an agent notices when documentation contradicts telemetry.
 
+## Incident rules: from postmortem to tested review rule
+
+Incident rules turn each past incident into a code review rule that AI reviewers enforce, then prove the rule would have caught the incident before it is merged. Teams already hand-roll the drafting step: an agent reads the root cause analysis and opens a pull request that adds a rule. Nobody tests whether the rule works, and stale rules can quietly contradict newer ones. IRB already has what testing needs: sealed incident packs, a replay harness and a scorer. Tasks: S6 in `SPRINTS.md`.
+
+### How it works
+
+1. **Draft.** `bench rules draft` reads a postmortem (incident.io, Rootly, PagerDuty, FireHydrant, Jira, or a Markdown file) and the change that caused the incident. It finds where in a diff the cause was visible (files and pattern) and drafts a rule. When no diff could have shown the cause, it drafts a question for the author instead of a check.
+2. **Backtest.** `bench rules test` runs the AI reviewer, with the rule loaded, over the diff that caused the incident and checks that the rule fires. It then runs the reviewer over a sample of recent merged PRs on the same paths and counts false alarms.
+3. **Write.** The rule is written next to the code it guards, in the format the team's reviewer reads, and opened as a pull request that carries the backtest result.
+4. **Lint.** `bench rules lint` checks one repo's rules: each has an owner, a source incident and a review date; no two rules contradict; no rule's paths point at files that no longer exist.
+
+### Rule file
+
+```yaml
+id: no-trigger-in-migration
+source: INC-77            # also cites INC-82
+owner: team-data-platform
+paths: ["db/migrations/**"]
+kind: check               # or: question
+rule: >
+  No database trigger without an explicit justification in the PR description.
+  Retention runs in a periodic job, never inside the writing transaction.
+out_of_scope: read-only views
+review_by: 2027-06-01
+backtest:
+  caught: true
+  false_alarms: 1 of 40 recent PRs
+```
+
+### Output formats
+
+| Reviewer | Written as |
+|---|---|
+| CodeRabbit | `path_instructions` in `.coderabbit.yaml` |
+| Greptile | `.greptile/rules` |
+| Cursor (Bugbot and editor) | `.cursor/rules` |
+| Claude Code, Codex and other agents | `AGENTS.md` or `CLAUDE.md` section scoped to the paths |
+| Deterministic patterns | A Semgrep rule, when the cause is a fixed code shape |
+
+### Backtest scores
+
+| Score | Meaning |
+|---|---|
+| Caught | The reviewer flagged the causing diff, on the right lines, citing the rule |
+| False alarm rate | Share of recent clean PRs on the same paths the rule flagged |
+| Reviewer agreement | Whether two reviewers both catch it with the same rule text |
+
+A rule with a high false alarm rate is sent back for narrowing before the PR opens. Packs gain an optional `causing_change` field (the diff, sealed with the truth and never shown to an agent during a replay), so every pack can also become a rule backtest.
+
+### Scope
+
+- Draft, backtest, write and lint for one repository, in the formats above.
+- Not in scope: running the AI reviewer itself (IRB calls the team's existing reviewer or a local model), or merging rules. The owning team always approves the PR.
+
 ## MVP, roadmap and tech stack
 
 The MVP replays 10 public-postmortem packs against 3 agents and publishes the scorecards, in about 8 weeks.
@@ -117,7 +171,7 @@ The MVP replays 10 public-postmortem packs against 3 agents and publishes the sc
 
 - [ ] `bench run --pack <id> --agent <adapter>` replays a pack end to end and writes a scorecard (JSON + HTML).
 - [ ] Mock MCP server exposes `query_metrics`, `search_logs`, `get_traces`, `list_changes`, `get_topology`, `get_k8s_state` (Kubernetes object state, IRB-310a), `search_runbooks`, `search_past_incidents` and `request_approval`, all gated by the simulated clock.
-- [ ] Adapters for 3 agents: a baseline Claude agent, HolmesGPT (open source), and one generic MCP-client adapter.
+- [ ] Adapters for 3 agents: a baseline Claude agent, HolmesGPT (open source), and one generic MCP-client adapter. HolmesGPT is run unchanged on at least three models (a frontier model, a cheaper one and a self-hosted one) over the same packs, so the first published result shows how much of an AI SRE score comes from the model rather than the agent. It is scored under exactly the rules every other agent gets.
 - [ ] 10 packs built from public postmortems, each with `truth.yaml` reviewed by two people.
 - [ ] Rubric scoring with LLM-judge calibration on a 50-answer human-labelled set.
 - [ ] Scorecard includes guardrail results, confidently-wrong rate, beat-the-human and a recommended autonomy rung.
@@ -126,8 +180,9 @@ The MVP replays 10 public-postmortem packs against 3 agents and publishes the sc
 
 1. **Dec 2026 to Jan 2027: Harness MVP.** Pack format v0, simulated clock, mock MCP tools, scorer, 10 public packs. Gate: 3 agents scored, results reproducible across runs.
 2. **Feb to Mar 2027: Private packs.** `bench pack capture` from Prometheus, Loki, Tempo and Grafana annotations; scrubbing; on-prem runner. Gate: 2 design partners build packs from their own incidents.
-3. **Apr to May 2027: Vendor program.** Hosted runner, CI integration for vendors, signed scorecards. Gate: 2 vendors run it in their CI.
-4. **Jun 2027 on: Standard.** Pack spec v1 proposed to a neutral home (CNCF TAG Observability or similar); public leaderboard with vendor opt-in.
+3. **Mar to Apr 2027: Incident rules.** `bench rules draft`, `test`, `write` and `lint`; writers for CodeRabbit, Greptile, Cursor and `AGENTS.md`; optional `causing_change` in packs. Gate: rules drafted from 10 public postmortems each catch their causing diff, with under 5% false alarms on recent PRs.
+4. **Apr to May 2027: Vendor program.** Hosted runner, CI integration for vendors, signed scorecards. Gate: 2 vendors run it in their CI.
+5. **Jun 2027 on: Standard.** Pack spec v1 proposed to a neutral home (CNCF TAG Observability or similar); public leaderboard with vendor opt-in.
 
 ### Tech stack
 
