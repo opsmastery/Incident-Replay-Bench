@@ -164,6 +164,7 @@ Goal: enough real content and rigor to launch credibly.
   - [x] IRB-512 PromQL: repeated samples at one timestamp count once and no longer crash `rate()`; unexpected tool errors are recorded in the transcript (found in the first lab-pack runs) (0.25d)
   - [x] IRB-514 PromQL: selectors without a metric name and `__name__` matchers, so agents can discover metric names (lab-pack probe: OpenHands sent 8 such queries and had no other way to list the 63 metrics) (0.25d)
   - [x] IRB-515 ITBench importer: `t0` is the first paging alert at or after the fault's onset (lab-pack runs: scenarios 16, 34 and 7 started 3 to 19 minutes before their fault) (0.5d)
+  - [x] IRB-517 ITBench importer: ignore fault-onset signs from before recording starts (the lab's initial deployment events made every onset about 17:16Z on the real data) (0.1d)
   - [x] IRB-516 `bench compare` (and other batch commands) read packs outside `packs/`, such as `packs.local/` (0.25d)
   - [ ] IRB-513 ITBench importer: drop exact duplicate metric rows on import, and have `bench pack validate` warn about repeated samples (all five lab packs have them: 115K to 317K repeated rows each) (0.25d)
   - [ ] IRB-510b History entries and a `novelty` tag for the 10 public packs (5 ITBench imports on the lab machine, 5 postmortem packs once built); check with `bench pack novelty`, at least 3 novel; a human approves each tag with the `truth.yaml` review (1d)

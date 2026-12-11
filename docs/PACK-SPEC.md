@@ -442,7 +442,8 @@ What it does:
   counting only alerts that first fire at or after the fault's onset. The onset is the
   earliest Kubernetes event on the fault's own objects, rollout of a workload the fault
   names or reaches in one propagation hop, or error span from a service in or one hop
-  from the fault's groups. The lab's alerts flap on background noise, and an incident that
+  from the fault's groups, counting only signs after the first telemetry row (the lab
+  deploys every workload before recording starts). The lab's alerts flap on background noise, and an incident that
   starts before the fault shows the agent nothing of the cause. With no onset found, or no
   alert after it, the old choice stands and `bench pack import` says so.
   Always-on alerts (`Watchdog`, `InfoInhibitor`) and `severity: none` are dropped. Every
