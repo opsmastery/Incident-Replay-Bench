@@ -8,7 +8,7 @@ scenario folder onto the pack format:
 ==============================  =================================================
 ITBench file                    pack file
 ==============================  =================================================
-``alerts/alerts_at_*.json``     ``alert.json`` (first firing alert, sets ``t0``);
+``alerts/alerts_at_*.json``     ``alert.json`` (first paging alert after the fault's onset, sets ``t0``);
                                 every alert seen firing, as ``alarm`` events
 ``metrics/pod_*_raw.tsv``       ``telemetry/metrics.parquet`` (service from pod)
 ``metrics/service_*_raw.tsv``   ``telemetry/metrics.parquet``
@@ -87,6 +87,7 @@ class ImportReport:
     hidden_objects: int = 0
     withheld_objects: int = 0
     review: list[str] = field(default_factory=list)
+    fault_onset: datetime | None = None
 
 
 # ---------------------------------------------------------------- parsing helpers
@@ -268,11 +269,87 @@ def _active_at(alert: dict[str, Any], fallback: datetime) -> datetime:
         return fallback
 
 
-def entry_alert(alerts: list[dict[str, Any]], gt: dict[str, Any]) -> dict[str, Any]:
+def _root_patterns(gt: dict[str, Any]) -> tuple[list[str], list[str]]:
+    """``(root, near)``: name patterns of the groups the fault sits in (``root_cause`` or
+    the fault's entity), and of the groups one propagation hop away from them."""
+    groups = [g for g in gt.get("groups") or [] if isinstance(g, dict) and g.get("id")]
+    faults = [f for f in gt.get("fault") or [] if isinstance(f, dict)]
+    root_ids = {g["id"] for g in groups if g.get("root_cause")}
+    root_ids |= {g["id"] for g in groups for f in faults if _fault_matches(f, g)}
+    near_ids = {
+        str(p.get("target"))
+        for p in gt.get("propagations") or []
+        if isinstance(p, dict) and p.get("source") in root_ids
+    } - root_ids
+    for alias in gt.get("aliases") or []:  # an alias of a nearby group is nearby too
+        if isinstance(alias, list) and near_ids & set(alias):
+            near_ids |= set(alias) - root_ids
+    by_id = {g["id"]: g for g in groups}
+    root = [p for i in sorted(root_ids) for p in _filters(by_id[i]) or [i]]
+    near = [p for i in sorted(near_ids) if i in by_id for p in _filters(by_id[i])]
+    return root, near
+
+
+def _name_matches(patterns: list[str], name: str) -> bool:
+    for p in patterns:
+        try:
+            if re.match(p, name):
+                return True
+        except re.error:
+            if name == p or name.startswith(p + "-"):
+                return True
+    return False
+
+
+def fault_onset(
+    gt: dict[str, Any], events: list[dict[str, Any]], spans: list[dict[str, Any]]
+) -> datetime | None:
+    """The first sign of the fault: the earliest Kubernetes event on an object of the
+    fault's own groups, a rollout (``ScalingReplicaSet``) of a workload one propagation hop
+    away or named as a fault entity (a flag change makes the service restart), or the
+    earliest error span from a service in or one hop from the fault's groups. None when
+    nothing shows up. Operator-side: it reads the ground truth, and only ever moves ``t0``
+    later."""
+    root, near = _root_patterns(gt)
+    entities = [
+        re.escape(str((f.get("entity") or {}).get("name")))
+        for f in gt.get("fault") or []
+        if isinstance(f, dict) and (f.get("entity") or {}).get("name")
+    ]
+    found: list[datetime] = []
+    for e in events:
+        obj = str(e.get("object") or "")
+        name = obj.split("/", 1)[-1]
+        rollout = str(e.get("message") or "").startswith("ScalingReplicaSet")
+        if obj and (
+            _name_matches(root, name)
+            or (rollout and _name_matches(near + [rf"{n}\b" for n in entities], name))
+        ):
+            found.append(parse_ts(e["timestamp"]))
+    for s in spans:
+        service = s["service"]
+        # pod-shaped filters (``ad-.*``) name a service's pods: try the name as a pod prefix
+        if s["status_code"] == "error" and (
+            _name_matches(root + near, service) or _name_matches(root + near, service + "-")
+        ):
+            found.append(s["start_time"])
+    return min(found) if found else None
+
+
+def entry_alert(
+    alerts: list[dict[str, Any]], gt: dict[str, Any], onset: datetime | None = None
+) -> dict[str, Any]:
     """The alert that pages: the first firing alert the ground truth lists as an expected
     symptom (``alerts[].id``) on the service it names, else with that name anywhere, else
     the first in an application namespace, else the first. Cluster housekeeping alerts
-    (Prometheus, the kubelet) fire too, but nobody is paged for them."""
+    (Prometheus, the kubelet) fire too, but nobody is paged for them.
+
+    With ``onset``, only alerts that first fire at or after it count (when any do): the
+    lab's alerts flap on background noise before the fault, and an incident that starts
+    there shows the agent nothing of the cause."""
+    if onset is not None:
+        after = [a for a in alerts if a["timestamp"] >= onset]
+        alerts = after or alerts
     groups = {g.get("id"): g for g in gt.get("groups") or [] if isinstance(g, dict)}
     listed = [a for a in gt.get("alerts") or [] if isinstance(a, dict)]
     pairs = {
@@ -725,8 +802,6 @@ def import_scenario(
     alerts = firing_alerts(scenario)
     if not alerts:
         raise ImportError_("no firing alert in alerts/: nothing starts the incident")
-    first = entry_alert(alerts, gt)
-    t0 = first["timestamp"]
     everything = (
         datetime.min.replace(tzinfo=timezone.utc),
         datetime.max.replace(tzinfo=timezone.utc),
@@ -734,6 +809,9 @@ def import_scenario(
     metrics = metric_rows(scenario, everything)
     logs = log_rows(scenario, everything)
     spans = trace_rows(scenario, everything)
+    onset = fault_onset(gt, k8s_events(scenario, everything, False, app_namespaces(gt))[0], spans)
+    first = entry_alert(alerts, gt, onset)
+    t0 = first["timestamp"]
     stamps = [r["timestamp"] for r in metrics] + [r["timestamp"] for r in logs]
     stamps += [s["end_time"] for s in spans] + [a["timestamp"] for a in alerts]
     if not stamps:
@@ -803,6 +881,7 @@ def import_scenario(
         hidden_objects=objects.hidden,
         withheld_objects=objects.withheld,
         review=review,
+        fault_onset=onset,
     )
     report.rows["metrics"] = len(metrics)
     report.rows["logs"] = len(logs)
@@ -852,7 +931,8 @@ def _readme(name: str, snapshot: str, has_k8s: bool = False) -> str:
         f"Imported from [ITBench-Lite]({DATASET_URL}) snapshot `{snapshot}`, scenario `{name}`,",
         "with `bench pack import itbench`. ITBench-Lite is licensed under the Apache License",
         "2.0; this pack is a derived work under the same license. Telemetry was converted to the",
-        "pack layout and windowed to the incident.",
+        "pack layout and windowed to the incident. `t0` is the first paging alert at or after",
+        "the fault's first sign in the Kubernetes events or traces.",
         "",
         "The pack stays `review: pending` until a second reviewer checks it.",
         "",
