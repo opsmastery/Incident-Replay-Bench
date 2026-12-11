@@ -448,6 +448,9 @@ What it does:
   alert after it, the old choice stands and `bench pack import` says so.
   Always-on alerts (`Watchdog`, `InfoInhibitor`) and `severity: none` are dropped. Every
   alert seen firing also becomes an `alarm` event.
+- **Repeated samples**: ITBench exports some series two to four times over. The importer
+  keeps the first row per series and timestamp (as Prometheus does) and reports how many it
+  dropped; `bench pack validate` warns when a pack still has repeats.
 - **Window**: from the earliest to the latest telemetry row, so `telemetry_window_before_minutes`
   and `duration_minutes` are usually minutes, not hours.
 - **Metrics**: pod metrics get the workload as `service` (`ad-554b849958-fcl25` → `ad`);

@@ -154,6 +154,28 @@ def telemetry_window(manifest: dict[str, Any]) -> tuple[datetime, datetime] | No
     return t0 - timedelta(minutes=before), t0 + timedelta(minutes=after)
 
 
+def repeated_metric_samples(pack: str | Path) -> int | None:
+    """How many metric rows repeat a series (metric, service, labels) at a timestamp already
+    seen. None when there is no metrics table or DuckDB is not installed."""
+    path = Path(pack) / "telemetry" / "metrics.parquet"
+    if not path.is_file():
+        return None
+    try:
+        import duckdb
+    except ImportError:
+        return None
+    con = duckdb.connect()
+    try:
+        total, distinct = con.execute(
+            "SELECT (SELECT count(*) FROM read_parquet(?)), (SELECT count(*) FROM (SELECT 1 "
+            "FROM read_parquet(?) GROUP BY metric, service, labels, timestamp))",
+            [str(path), str(path)],
+        ).fetchone()
+    finally:
+        con.close()
+    return int(total) - int(distinct)
+
+
 def validate_telemetry(pack: str | Path, manifest: dict[str, Any]) -> list[str]:
     """Check a pack's telemetry folder against the layout. Missing files are allowed in v0."""
     folder = Path(pack) / "telemetry"

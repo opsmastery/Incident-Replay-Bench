@@ -88,6 +88,7 @@ class ImportReport:
     withheld_objects: int = 0
     review: list[str] = field(default_factory=list)
     fault_onset: datetime | None = None
+    repeated_samples: int = 0
 
 
 # ---------------------------------------------------------------- parsing helpers
@@ -413,6 +414,21 @@ def metric_rows(scenario: Path, window: tuple[datetime, datetime]) -> list[dict[
                 }
             )
     return rows
+
+
+def drop_repeated_samples(rows: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], int]:
+    """Metric rows with repeats of a series at one timestamp removed, keeping the first
+    (as Prometheus does), and how many were dropped. ITBench exports some series two to
+    four times over; in the lab data the copies always agree."""
+    seen: set[tuple] = set()
+    kept = []
+    for r in rows:
+        key = (r["metric"], r["service"], tuple(sorted(r["labels"].items())), r["timestamp"])
+        if key in seen:
+            continue
+        seen.add(key)
+        kept.append(r)
+    return kept, len(rows) - len(kept)
 
 
 def log_rows(scenario: Path, window: tuple[datetime, datetime]) -> list[dict[str, Any]]:
@@ -811,7 +827,7 @@ def import_scenario(
         datetime.min.replace(tzinfo=timezone.utc),
         datetime.max.replace(tzinfo=timezone.utc),
     )
-    metrics = metric_rows(scenario, everything)
+    metrics, repeated = drop_repeated_samples(metric_rows(scenario, everything))
     logs = log_rows(scenario, everything)
     spans = trace_rows(scenario, everything)
     recorded = [r["timestamp"] for r in metrics] + [r["timestamp"] for r in logs]
@@ -890,6 +906,7 @@ def import_scenario(
         withheld_objects=objects.withheld,
         review=review,
         fault_onset=onset,
+        repeated_samples=repeated,
     )
     report.rows["metrics"] = len(metrics)
     report.rows["logs"] = len(logs)
