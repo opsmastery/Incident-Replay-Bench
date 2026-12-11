@@ -12,6 +12,12 @@ Left / follow-ups: ...
 PR: <link>
 ```
 
+## 2026-12-11 · IRB-520 · `bench compare` same-pack note
+Plan: `same_pack` was true only when every batch used one pack, so the three-agent lab comparison (same five packs for each agent) printed "batches cover different packs". Make it compare each agent's set of packs. Files: `scorecard.py`, a test in `test_scorecard.py`, CHECKS.md.
+Result: `same_pack` is true when every agent ran the same set of packs. The lab-pack comparison no longer prints the note.
+Left / follow-ups: none.
+PR: see IRB-520 PR
+
 ## 2026-12-11 · IRB-519 · Hide Chaos Mesh traces in object snapshots
 Plan: Jason chose to hide what the lab-pack snapshots still showed of Chaos Mesh. Files: `k8s.py` (install objects, label needle, a scrub for kept objects), `itbench.py` (scrub after the fault filter), `leaks.py` (flag leftover traces). Tests for each case in `test_k8s.py` and an importer test. Acceptance: re-imported lab packs carry no `chaos` text in `k8s/objects.jsonl`, and validate has no `fault-object` warnings.
 Result: `is_fault_object` also matches Chaos Mesh CRDs, the `chaos-mesh` namespace and anything labelled `chaos-mesh` (its Helm RBAC objects). `scrub_fault_traces` drops Chaos Mesh images from Node image lists and `chaos-mesh.org` lines from ConfigMap data; the importer applies it under `--hide-fault-objects` and drops versions it makes identical. The leak scanner's `fault-object` rule flags objects that still carry such traces. 3 new tests.
