@@ -471,9 +471,12 @@ What it does:
   skipped (they come from `k8s_events_raw.tsv`). **Secrets are dropped whole**;
   `metadata.managedFields` and the `kubectl.kubernetes.io/last-applied-configuration`
   annotation (a copy of the spec that can carry fault details) are stripped.
-  `--hide-fault-objects` also drops Chaos Mesh objects and objects whose labels or
-  annotations name Chaos Mesh or an experiment; without it the scanner's `fault-object`
-  rule flags them.
+  `--hide-fault-objects` also drops Chaos Mesh objects (its experiments, its CRDs and the
+  `chaos-mesh` namespace) and objects whose labels or annotations name Chaos Mesh or an
+  experiment (such as its Helm-labelled RBAC objects). Objects that are kept lose the
+  traces it leaves in them: a Node's image list drops Chaos Mesh images, and a ConfigMap's
+  data drops lines naming `chaos-mesh.org`. Without the flag the scanner's `fault-object`
+  rule flags all of these.
 - **Truth**: from `ground_truth.yaml` only. A root cause that is not a service (a
   `JVMChaos` object) is attributed to the first service its `propagations` reach, and a
   `# review:` comment in `truth.yaml` says so. `failure_mode` is the fault mechanism;

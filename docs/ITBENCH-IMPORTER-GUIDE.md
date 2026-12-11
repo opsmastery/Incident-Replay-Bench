@@ -47,7 +47,7 @@ bench pack import itbench ./ITBench-Lite/snapshots/sre/v0.2-B96DF826-4BB2-4B62-9
 
 - `--out`: Required. The output pack folder name (kebab-case)
 - `--snapshot`: Optional. ITBench snapshot folder name for source URL (default: v0.2-B96DF826-...)
-- `--hide-fault-objects`: Optional. Drop Kubernetes events about the fault injector (Chaos Mesh objects)
+- `--hide-fault-objects`: Optional. Hide the fault injector (Chaos Mesh): its events, its objects, CRDs and namespace, and its traces in other objects (Node image lists, ConfigMap lines)
 
 ## What Gets Imported
 

@@ -39,7 +39,7 @@ import json
 import math
 import re
 from collections.abc import Iterator
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta, timezone
 from functools import lru_cache
 from pathlib import Path
@@ -624,6 +624,23 @@ def _object_rows(path: Path) -> Iterator[tuple[datetime, str, dict[str, Any]]]:
         yield ts, kind if kind in WATCH_TYPES else "SNAPSHOT", obj
 
 
+def _scrubbed(versions: list[k8s.K8sObject]) -> list[k8s.K8sObject]:
+    """Versions with the injector's traces scrubbed (:func:`k8s.scrub_fault_traces`).
+    Scrubbing can make two versions of a uid identical, so repeats are dropped again."""
+    out: list[k8s.K8sObject] = []
+    last: dict[str, tuple[bool, str]] = {}
+    for v in sorted(versions, key=lambda v: v.observed_at):
+        obj = k8s.scrub_fault_traces(v.object)
+        if obj is not v.object:
+            v = replace(v, object=obj)
+        fingerprint = (v.deleted, json.dumps(v.object, sort_keys=True))
+        if last.get(v.uid) == fingerprint:
+            continue
+        last[v.uid] = fingerprint
+        out.append(v)
+    return out
+
+
 def k8s_objects(
     scenario: Path, window: tuple[datetime, datetime], hide_fault_objects: bool
 ) -> K8sImport:
@@ -635,8 +652,9 @@ def k8s_objects(
     dropped; when a uid shows up under two API versions, the first one seen is kept.
     Events are skipped (they go to ``events.json``). Secrets are dropped whole;
     ``managedFields`` and the last-applied annotation are stripped (:func:`k8s.sanitize`).
-    With ``hide_fault_objects``, Chaos Mesh objects, and objects whose labels or annotations
-    name Chaos Mesh or one of its experiments, are dropped too.
+    With ``hide_fault_objects``, Chaos Mesh objects (its experiments, CRDs and namespace),
+    and objects whose labels or annotations name Chaos Mesh or one of its experiments, are
+    dropped too; Node image lists and ConfigMap lines that name it are scrubbed.
     """
     path = scenario / "k8s_objects_raw.tsv"
     result = K8sImport([])
@@ -688,7 +706,7 @@ def k8s_objects(
         names = k8s.fault_names(kept)
         visible = [v for v in kept if not k8s.is_fault_object(v, names)]
         result.hidden = len({v.uid for v in kept}) - len({v.uid for v in visible})
-        kept = visible
+        kept = _scrubbed(visible)
     result.objects = sorted(kept, key=k8s.K8sObject.sort_key)
     result.withheld = len(withheld)
     return result
