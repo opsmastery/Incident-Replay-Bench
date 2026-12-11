@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 296 120" role="img" aria-label="irb"><title>irb</title><style>
+#mark .bar,#mark .outline{transform-box:fill-box;transform-origin:50% 100%}
+#mark .bar{animation:grow .6s cubic-bezier(.2,.8,.2,1) both}
+#bar-1{animation-delay:.15s}#bar-2{animation-delay:.25s}#bar-3{animation-delay:.35s}#bar-4{animation-delay:.45s}
+#mark .outline{animation:fadein .3s .8s both,blink 1s 1.1s ease-in-out 2}
+#mark .trace-el{stroke-dashoffset:0;animation:fadein .4s .6s both,march 1.2s .6s linear 2}
+#wordmark .letter{animation:rise .5s .9s cubic-bezier(.2,.8,.2,1) both}
+@keyframes grow{from{transform:scaleY(0)}to{transform:scaleY(1)}}
+@keyframes fadein{from{opacity:0}to{opacity:1}}
+@keyframes blink{50%{opacity:.25}}
+@keyframes march{to{stroke-dashoffset:-24}}
+@keyframes rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+</style><g id="mark"><rect id="bar-1" class="bar" x="8" y="58" width="18" height="42" rx="4" fill="#5794F2"/><rect id="bar-2" class="bar" x="32" y="70" width="18" height="30" rx="4" fill="#A352CC"/><rect id="bar-3" class="bar" x="56" y="34" width="18" height="66" rx="4" fill="#FF9830"/><line class="trace-el" x1="86" y1="24" x2="86" y2="106" stroke="#73BF69" stroke-width="3" stroke-dasharray="7 5" stroke-linecap="round"/><path class="trace-el" d="M79 12 H93 L86 21 Z" fill="#73BF69" stroke="#73BF69" stroke-width="2" stroke-linejoin="round"/><rect class="outline" x="96" y="55" width="16" height="44" rx="3.5" fill="none" stroke="#5794F2" stroke-width="2" stroke-dasharray="4 3"/></g><g transform="translate(152 0)"><g fill="none" id="wordmark" stroke="#FFFFFF" stroke-width="15" stroke-linecap="round" stroke-linejoin="round"><path class="letter" d="M8 28 L8 28"/><path class="letter" d="M8 52 V100"/><path class="letter" d="M36 100 V52"/><path class="letter" d="M36 78 Q36 52 62 52"/><path class="letter" d="M80 28 V100"/><path class="letter" d="M80 76 A24 24 0 1 1 128 76 A24 24 0 1 1 80 76"/></g></g></svg>
