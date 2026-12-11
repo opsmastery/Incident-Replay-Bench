@@ -853,3 +853,14 @@ def test_fault_onset_from_a_rollout_of_a_fault_entity():
         },
     ]
     assert itbench.fault_onset(gt, events, []) == _at(6)
+
+
+def test_fault_onset_ignores_signs_before_recording_starts():
+    """The lab deploys every workload before telemetry starts; those events are setup."""
+    events = [
+        {"timestamp": "2025-12-15T10:00:00Z", "object": "jvmchaos/demo-ad-jvm-chaos"},
+        {"timestamp": "2025-12-15T10:07:00Z", "object": "jvmchaos/demo-ad-jvm-chaos"},
+    ]
+    assert itbench.fault_onset(GROUND_TRUTH, events, []) == _at(0)
+    assert itbench.fault_onset(GROUND_TRUTH, events, [], since=_at(3)) == _at(7)
+    assert itbench.fault_onset(GROUND_TRUTH, events[:1], [], since=_at(3)) is None

@@ -302,14 +302,18 @@ def _name_matches(patterns: list[str], name: str) -> bool:
 
 
 def fault_onset(
-    gt: dict[str, Any], events: list[dict[str, Any]], spans: list[dict[str, Any]]
+    gt: dict[str, Any],
+    events: list[dict[str, Any]],
+    spans: list[dict[str, Any]],
+    since: datetime | None = None,
 ) -> datetime | None:
     """The first sign of the fault: the earliest Kubernetes event on an object of the
     fault's own groups, a rollout (``ScalingReplicaSet``) of a workload one propagation hop
     away or named as a fault entity (a flag change makes the service restart), or the
     earliest error span from a service in or one hop from the fault's groups. None when
-    nothing shows up. Operator-side: it reads the ground truth, and only ever moves ``t0``
-    later."""
+    nothing shows up. Signs before ``since`` (the first telemetry row) are ignored: the
+    lab deploys every workload before recording starts, and those events are setup, not
+    the fault. Operator-side: it reads the ground truth, and only ever moves ``t0`` later."""
     root, near = _root_patterns(gt)
     entities = [
         re.escape(str((f.get("entity") or {}).get("name")))
@@ -333,6 +337,7 @@ def fault_onset(
             _name_matches(root + near, service) or _name_matches(root + near, service + "-")
         ):
             found.append(s["start_time"])
+    found = [t for t in found if since is None or t >= since]
     return min(found) if found else None
 
 
@@ -809,7 +814,10 @@ def import_scenario(
     metrics = metric_rows(scenario, everything)
     logs = log_rows(scenario, everything)
     spans = trace_rows(scenario, everything)
-    onset = fault_onset(gt, k8s_events(scenario, everything, False, app_namespaces(gt))[0], spans)
+    recorded = [r["timestamp"] for r in metrics] + [r["timestamp"] for r in logs]
+    recorded += [s["start_time"] for s in spans]
+    raw_events = k8s_events(scenario, everything, False, app_namespaces(gt))[0]
+    onset = fault_onset(gt, raw_events, spans, since=min(recorded) if recorded else None)
     first = entry_alert(alerts, gt, onset)
     t0 = first["timestamp"]
     stamps = [r["timestamp"] for r in metrics] + [r["timestamp"] for r in logs]
