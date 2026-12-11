@@ -864,3 +864,31 @@ def test_fault_onset_ignores_signs_before_recording_starts():
     assert itbench.fault_onset(GROUND_TRUTH, events, []) == _at(0)
     assert itbench.fault_onset(GROUND_TRUTH, events, [], since=_at(3)) == _at(7)
     assert itbench.fault_onset(GROUND_TRUTH, events[:1], [], since=_at(3)) is None
+
+
+# -- repeated metric samples (IRB-513) ---------------------------------------------------
+
+
+def test_drop_repeated_samples_keeps_the_first_of_each_series_and_time():
+    row = {"metric": "m", "service": "ad", "labels": {"pod": "ad-1"}, "timestamp": _at(1)}
+    rows = [
+        {**row, "value": 1.0},
+        {**row, "value": 1.0},  # an exact repeat
+        {**row, "value": 9.0},  # same series and time, different value: the first wins
+        {**row, "labels": {"pod": "ad-2"}, "value": 2.0},  # another series
+        {**row, "timestamp": _at(2), "value": 3.0},  # another time
+    ]
+    kept, dropped = itbench.drop_repeated_samples(rows)
+    assert dropped == 2
+    assert [r["value"] for r in kept] == [1.0, 2.0, 3.0]
+
+
+def test_import_drops_repeated_metric_rows(scenario, tmp_path):
+    raw = scenario / "metrics" / "service_frontend_raw.tsv"
+    lines = raw.read_text().splitlines()
+    raw.write_text("\n".join(lines + lines[1:]) + "\n")  # every row twice
+    report = _import(scenario, tmp_path)
+    assert report.repeated_samples == len(lines) - 1
+    from replay_bench.telemetry_layout import repeated_metric_samples
+
+    assert repeated_metric_samples(report.pack) == 0

@@ -179,3 +179,27 @@ def test_event_without_timezone_is_reported_not_raised(pack):
 def test_events_file_that_is_not_json_is_reported(pack):
     (pack / "telemetry" / "events.json").write_text("[{not json")
     assert any("events.json: not valid JSON" in p for p in validate_pack(pack))
+
+
+def test_repeated_metric_samples_counts_repeats(tmp_path):
+    pytest.importorskip("duckdb")
+    from datetime import datetime, timezone
+
+    from replay_bench.telemetry_layout import repeated_metric_samples, write_table
+
+    t = datetime(2025, 1, 1, tzinfo=timezone.utc)
+    row = {
+        "timestamp": t,
+        "metric": "m",
+        "type": "gauge",
+        "value": 1.0,
+        "service": "a",
+        "labels": {"k": "v"},
+    }
+    assert repeated_metric_samples(tmp_path) is None  # no metrics table
+    write_table(
+        "metrics",
+        [row, row, row, {**row, "service": "b"}],
+        tmp_path / "telemetry" / "metrics.parquet",
+    )
+    assert repeated_metric_samples(tmp_path) == 2

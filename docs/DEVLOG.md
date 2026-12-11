@@ -12,6 +12,12 @@ Left / follow-ups: ...
 PR: <link>
 ```
 
+## 2026-12-11 · IRB-513, IRB-311 · Repeated metric samples on import
+Plan: the five lab packs repeat 115K to 317K metric rows each (IRB-512 made queries cope). Drop repeats in the importer, keeping the first per series and timestamp; warn in `bench pack validate`; tests. Also tick IRB-311, whose four sub-tasks are done.
+Result: `drop_repeated_samples()` in the importer (key: metric, service, labels, timestamp), counted in `ImportReport.repeated_samples` and printed by `bench pack import`; `repeated_metric_samples()` (DuckDB) behind a WARN in `bench pack validate`. The existing lab packs are left as they are: scoring checks the pack fingerprint, so rewriting them would orphan their runs; they get the warning until they are next re-imported. 3 tests.
+Left / follow-ups: none.
+PR: (this PR)
+
 ## 2026-12-10 · IRB-517 · Onset ignores the lab's setup events
 Plan: re-importing scenarios 16, 34 and 7 with IRB-515 gave onsets of 17:15 to 17:17Z, before any telemetry: the lab deploys every workload (shipping, payment, valkey-cart) before recording starts, and those creation events matched the fault's objects. The IRB-515 check had used the packs' events, which are windowed to the telemetry, so it missed this. Ignore signs before the first telemetry row; test; re-import.
 Result: `fault_onset(..., since=)`; the importer passes the earliest metric, log or span time. Re-imported: 16 t0 17:53:43Z (onset 17:52:47Z), 34 t0 17:52:32Z (onset 17:48:37Z), 7 t0 17:50:01Z (onset 17:48:27Z), the same as the IRB-515 check. Truth and telemetry rows are identical to the old packs; only `t0`, the alert and the window split changed. Imported without `k8s_objects_raw.tsv` so the five lab packs stay alike (35 and 91 predate object import). 1 test.

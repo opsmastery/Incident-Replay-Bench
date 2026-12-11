@@ -34,6 +34,8 @@ Everything so far; the first tagged release will be `v0.1.0-rc1`.
   current alerts, `request_approval` and `submit_diagnosis`.
 - Truth sealing through an audit hook, with isolation tests on every agent-facing surface.
 - Transcripts of every tool call; harness cards recording the conditions of each run.
+- The ITBench importer drops repeated metric samples (same series and timestamp), and
+  `bench pack validate` warns about packs that still have them.
 - Pack ids resolve in `packs/` and then `packs.local/`, so `bench score`, `bench compare`,
   `bench bundle` and `bench serve` find local packs (such as ITBench imports) without `--pack`.
 - Fixed: the ITBench importer could start an incident on an alert that fired on background

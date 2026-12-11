@@ -12,7 +12,7 @@ from .canary import CanaryError, add_canary
 from .k8s import load_objects
 from .k8s import summary as k8s_summary
 from .pack import PackError, load_pack, load_pack_for_agent, validate_pack
-from .telemetry_layout import parquet_checks_available
+from .telemetry_layout import parquet_checks_available, repeated_metric_samples
 
 
 def _cmd_pack_validate(args: argparse.Namespace) -> int:
@@ -47,6 +47,12 @@ def _cmd_pack_validate(args: argparse.Namespace) -> int:
         print(
             f"NOTE  novelty is {nov.declared}, history suggests {nov.suggested} "
             f"(bench pack novelty {args.path} shows why)"
+        )
+    repeated = repeated_metric_samples(args.path)
+    if repeated:
+        print(
+            f"WARN  telemetry/metrics.parquet repeats {repeated} sample(s) (same series and "
+            "timestamp); queries keep the first, but re-importing drops them and shrinks the pack"
         )
     if not parquet_checks_available() and any(Path(args.path, "telemetry").glob("*.parquet")):
         print('NOTE  Parquet telemetry not checked; install "incident-replay-bench[telemetry]"')
@@ -369,6 +375,8 @@ def _cmd_pack_import(args: argparse.Namespace) -> int:
         print(f"FAIL  {e}")
         return 1
     print(f"OK    t0 {report.t0.isoformat().replace('+00:00', 'Z')}")
+    if report.repeated_samples:
+        print(f"OK    repeated metric samples dropped: {report.repeated_samples}")
     if report.fault_onset is not None:
         onset = report.fault_onset.isoformat(timespec="seconds").replace("+00:00", "Z")
         print(f"OK    fault onset {onset} (t0 is the first paging alert at or after it)")
