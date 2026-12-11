@@ -12,6 +12,12 @@ Left / follow-ups: ...
 PR: <link>
 ```
 
+## 2026-12-11 · IRB-519 · Hide Chaos Mesh traces in object snapshots
+Plan: Jason chose to hide what the lab-pack snapshots still showed of Chaos Mesh. Files: `k8s.py` (install objects, label needle, a scrub for kept objects), `itbench.py` (scrub after the fault filter), `leaks.py` (flag leftover traces). Tests for each case in `test_k8s.py` and an importer test. Acceptance: re-imported lab packs carry no `chaos` text in `k8s/objects.jsonl`, and validate has no `fault-object` warnings.
+Result: `is_fault_object` also matches Chaos Mesh CRDs, the `chaos-mesh` namespace and anything labelled `chaos-mesh` (its Helm RBAC objects). `scrub_fault_traces` drops Chaos Mesh images from Node image lists and `chaos-mesh.org` lines from ConfigMap data; the importer applies it under `--hide-fault-objects` and drops versions it makes identical. The leak scanner's `fault-object` rule flags objects that still carry such traces. 3 new tests.
+Left / follow-ups: the paid baselines from 2026-12-11 ran on packs that still showed Chaos Mesh; rerunning them on the re-imported packs needs Jason.
+PR: see IRB-519 PR
+
 ## 2026-12-11 · IRB-310b · K8sGPT adapter
 Plan: Jason gave the go-ahead to install K8sGPT v0.4.41 and build the adapter from the 2026-12-09 spike, leaving the findings-to-diagnosis mapping to me. Read-only fake API on 127.0.0.1; adapter that reads the snapshot through `get_k8s_state` (so every read is in the transcript) and serves it to `k8sgpt analyze`; mapping; registry entry; tests with a stand-in binary plus an opt-in test against the real one; run it on the five lab packs.
 Result:

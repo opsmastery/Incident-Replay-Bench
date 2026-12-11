@@ -38,6 +38,9 @@ Everything so far; the first tagged release will be `v0.1.0-rc1`.
   sorted (it wrote an invalid file for ITBench scenario 35).
 - The ITBench importer drops repeated metric samples (same series and timestamp), and
   `bench pack validate` warns about packs that still have them.
+- `bench pack import itbench --hide-fault-objects` also hides Chaos Mesh's install (CRDs,
+  namespace, Helm-labelled RBAC) and scrubs its traces from Node image lists and ConfigMap
+  data; the leak scanner flags them when they are left in.
 - Pack ids resolve in `packs/` and then `packs.local/`, so `bench score`, `bench compare`,
   `bench bundle` and `bench serve` find local packs (such as ITBench imports) without `--pack`.
 - Fixed: the ITBench importer could start an incident on an alert that fired on background

@@ -240,7 +240,7 @@ def _k8s_units(root: Path) -> Iterator[Unit]:
             f"{k8s.OBJECTS_FILE}:{n}",
             " | ".join(_strings(o.object)),
             f"{o.kind} {o.namespace or ''} {o.name}",
-            fault=k8s.is_fault_object(o, names),
+            fault=k8s.is_fault_object(o, names) or k8s.has_fault_traces(o.object),
         )
 
 

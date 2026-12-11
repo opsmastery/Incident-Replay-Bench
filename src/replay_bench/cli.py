@@ -981,8 +981,9 @@ def build_parser() -> argparse.ArgumentParser:
     ip.add_argument(
         "--hide-fault-objects",
         action="store_true",
-        help="drop Kubernetes events about the fault injector (Chaos Mesh objects), which "
-        "otherwise name the experiment outright",
+        help="hide the fault injector (Chaos Mesh): its events and objects, which otherwise "
+        "name the experiment outright, its CRDs and namespace, and its traces in other "
+        "objects (Node image lists, ConfigMap lines)",
     )
     ip.set_defaults(func=_cmd_pack_import)
     sb = pack_sub.add_parser(

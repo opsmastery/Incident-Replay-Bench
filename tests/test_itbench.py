@@ -640,6 +640,61 @@ def test_fault_objects_are_flagged_or_hidden(scenario, tmp_path):
     assert not [w for w in scan_pack(report.pack).warnings if w.rule == "fault-object"]
 
 
+def test_hide_fault_objects_hides_the_injectors_install(scenario, tmp_path):
+    from replay_bench.leaks import scan_pack
+
+    images = [
+        {"names": ["ghcr.io/chaos-mesh/chaos-daemon:v2.8.0"]},
+        {"names": ["ghcr.io/open-telemetry/demo:2.0.2-ad"]},
+    ]
+    extra = [
+        _k8s(
+            "CustomResourceDefinition",
+            "podchaos.chaos-mesh.org",
+            "crd-1",
+            ns=None,
+            api="apiextensions.k8s.io/v1",
+            spec={"group": "chaos-mesh.org"},
+        ),
+        _k8s("Namespace", "chaos-mesh", "ns-cm", ns=None),
+        _k8s(
+            "ClusterRole",
+            "chaos-mesh-manager",
+            "cr-1",
+            ns=None,
+            api="rbac.authorization.k8s.io/v1",
+            meta={"labels": {"app.kubernetes.io/part-of": "chaos-mesh"}},
+        ),
+        _k8s("Node", "node-1", "node-1", ns=None, status={"images": images}),
+        _k8s(
+            "ConfigMap",
+            "monitor",
+            "cm-1",
+            data={"kinds": "- v1/Pod\n- chaos-mesh.org/v1alpha1/PodChaos"},
+        ),
+    ]
+    path = scenario / "k8s_objects_raw.tsv"
+    with path.open("a", newline="", encoding="utf-8") as f:
+        w = csv.writer(f, delimiter="\t", lineterminator="\n")
+        for obj in extra:
+            w.writerow(
+                ["2025-12-15 10:00:40", "2025-12-15 10:00:40", "", "", _watch("ADDED", obj), ""]
+            )
+
+    shown = _import(scenario, tmp_path, "pack-shown").pack
+    flagged = {w.location for w in scan_pack(shown).warnings if w.rule == "fault-object"}
+    assert len(flagged) == 7  # the two from before, plus the five above
+
+    report = _import(scenario, tmp_path, "pack-hidden", hide_fault_objects=True)
+    by_name = {o["name"]: o["object"] for o in _objects(report.pack)}
+    assert {"podchaos.chaos-mesh.org", "chaos-mesh", "chaos-mesh-manager"}.isdisjoint(by_name)
+    assert by_name["node-1"]["status"]["images"] == [images[1]]
+    assert by_name["monitor"]["data"] == {"kinds": "- v1/Pod"}
+    assert report.hidden_objects == 5
+    assert not [w for w in scan_pack(report.pack).warnings if w.rule == "fault-object"]
+    assert validate_pack(report.pack) == []
+
+
 def test_agent_sees_imported_state_through_the_clock(scenario, tmp_path):
     pytest.importorskip("duckdb")
     from replay_bench.agent_tools import IncidentWorld

@@ -39,6 +39,9 @@ LAST_APPLIED = "kubectl.kubernetes.io/last-applied-configuration"
 FAULT_API_GROUP = "chaos-mesh.org"
 FAULT_KIND = re.compile(r"Chaos$|^Schedule$|^Workflow")
 FAULT_NAMESPACES = frozenset({"chaos-mesh"})
+# The injector's install leaves traces in objects that are not its own: Helm labels on its
+# RBAC objects, its images in a Node's image list, its kinds in other tools' configs.
+FAULT_PROJECT = "chaos-mesh"
 
 # kubectl short names; plural and case variants are derived from the kinds present.
 SHORT_NAMES = {
@@ -263,8 +266,60 @@ def marks_fault(obj: dict[str, Any], names: Iterable[str]) -> bool:
     return False
 
 
+def _is_fault_install(o: K8sObject) -> bool:
+    """The injector's install: its CRDs and its namespace."""
+    if o.kind == "CustomResourceDefinition":
+        group = str((o.object.get("spec") or {}).get("group") or "")
+        return o.name.endswith("." + FAULT_API_GROUP) or group == FAULT_API_GROUP
+    return o.kind == "Namespace" and o.name in FAULT_NAMESPACES
+
+
 def is_fault_object(o: K8sObject, names: Iterable[str] = ()) -> bool:
-    return is_fault_kind(o.kind, o.api_version, o.namespace) or marks_fault(o.object, names)
+    return (
+        is_fault_kind(o.kind, o.api_version, o.namespace)
+        or _is_fault_install(o)
+        or marks_fault(o.object, [FAULT_PROJECT, *names])
+    )
+
+
+def _is_fault_image(name: Any) -> bool:
+    return isinstance(name, str) and f"/{FAULT_PROJECT}/" in name
+
+
+def scrub_fault_traces(obj: dict[str, Any]) -> dict[str, Any]:
+    """``obj`` without the injector's traces in an object that is otherwise kept: a Node's
+    image list loses the injector's images, and a ConfigMap's data loses the lines that
+    name the injector's API group. Anything else is returned unchanged."""
+    kind = obj.get("kind")
+    if kind == "Node":
+        images = (obj.get("status") or {}).get("images")
+        if isinstance(images, list) and any(
+            any(_is_fault_image(n) for n in (i.get("names") or [])) for i in images
+        ):
+            out = copy.deepcopy(obj)
+            out["status"]["images"] = [
+                i for i in images if not any(_is_fault_image(n) for n in (i.get("names") or []))
+            ]
+            return out
+    elif kind == "ConfigMap":
+        data = obj.get("data")
+        if isinstance(data, dict) and any(
+            isinstance(v, str) and FAULT_API_GROUP in v for v in data.values()
+        ):
+            out = copy.deepcopy(obj)
+            out["data"] = {
+                k: "\n".join(line for line in v.split("\n") if FAULT_API_GROUP not in line)
+                if isinstance(v, str)
+                else v
+                for k, v in data.items()
+            }
+            return out
+    return obj
+
+
+def has_fault_traces(obj: dict[str, Any]) -> bool:
+    """``obj`` carries traces :func:`scrub_fault_traces` would remove."""
+    return scrub_fault_traces(obj) is not obj
 
 
 # -- the agent's view --------------------------------------------------------------------

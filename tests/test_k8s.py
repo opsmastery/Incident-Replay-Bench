@@ -226,6 +226,64 @@ def test_fault_objects():
     assert not k8s.is_fault_object(plain, names)
 
 
+def test_the_injectors_install_is_a_fault_object():
+    crd = _obj(
+        "2025-07-14T10:00:00Z",
+        "CustomResourceDefinition",
+        "podchaos.chaos-mesh.org",
+        "crd-1",
+        namespace=None,
+        api="apiextensions.k8s.io/v1",
+        spec={"group": "chaos-mesh.org"},
+    )
+    ns = _obj("2025-07-14T10:00:00Z", "Namespace", "chaos-mesh", "ns-2", namespace=None)
+    role = _obj(
+        "2025-07-14T10:00:00Z",
+        "ClusterRole",
+        "chaos-mesh-chaos-controller-manager-cluster-level",
+        "cr-1",
+        namespace=None,
+        api="rbac.authorization.k8s.io/v1",
+        meta={"labels": {"app.kubernetes.io/part-of": "chaos-mesh"}},
+    )
+    other_crd = _obj(
+        "2025-07-14T10:00:00Z",
+        "CustomResourceDefinition",
+        "servicemonitors.monitoring.coreos.com",
+        "crd-2",
+        namespace=None,
+        api="apiextensions.k8s.io/v1",
+        spec={"group": "monitoring.coreos.com"},
+    )
+    for line in (crd, ns, role):
+        assert k8s.is_fault_object(k8s.from_line(line)), line["name"]
+    assert not k8s.is_fault_object(k8s.from_line(other_crd))
+    assert not k8s.is_fault_object(k8s.from_line(OBJECTS[0]))  # Namespace "shop"
+
+
+def test_scrub_fault_traces():
+    node = {
+        "kind": "Node",
+        "status": {
+            "images": [
+                {"names": ["ghcr.io/chaos-mesh/chaos-daemon:v2.8.0"], "sizeBytes": 1},
+                {"names": ["ghcr.io/open-telemetry/demo:2.0.2-ad"], "sizeBytes": 2},
+            ]
+        },
+    }
+    clean = k8s.scrub_fault_traces(node)
+    assert clean["status"]["images"] == [node["status"]["images"][1]]
+    assert len(node["status"]["images"]) == 2  # the input is not changed
+    cm = {
+        "kind": "ConfigMap",
+        "data": {"config.yaml": "kinds:\n  - v1/Pod\n  - chaos-mesh.org/v1alpha1/PodChaos\n"},
+    }
+    assert k8s.scrub_fault_traces(cm)["data"] == {"config.yaml": "kinds:\n  - v1/Pod\n"}
+    assert k8s.has_fault_traces(node) and k8s.has_fault_traces(cm)
+    plain = OBJECTS[1]["object"]
+    assert k8s.scrub_fault_traces(plain) is plain and not k8s.has_fault_traces(plain)
+
+
 # ---------------------------------------------------------------- the state, gated by the clock
 
 
