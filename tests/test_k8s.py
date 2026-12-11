@@ -455,3 +455,19 @@ def test_pack_info_shows_the_k8s_summary(pack, capsys):
     assert "k8s:       6 objects, 8 versions (Deployment, Namespace, Pod, ResourceQuota)" in out
     assert main(["pack", "info", str(EXAMPLE)]) == 0
     assert "k8s:" not in capsys.readouterr().out
+
+
+def test_write_objects_keeps_sub_millisecond_order(tmp_path):
+    """IRB-518: ITBench watch times have microseconds. Rounding them to milliseconds when
+    writing made two versions in the same millisecond come out of sort order."""
+    later = _obj("2025-07-14T10:00:00.887900Z", "Deployment", "a", "u1", api="apps/v1")
+    earlier = _obj("2025-07-14T10:00:00.887100Z", "StatefulSet", "b", "u2", api="apps/v1")
+    path = tmp_path / k8s.OBJECTS_FILE
+    k8s.write_objects(path, [k8s.from_line(later), k8s.from_line(earlier)])
+    lines = [json.loads(x) for x in path.read_text().splitlines()]
+    assert [x["observed_at"] for x in lines] == [
+        "2025-07-14T10:00:00.887100Z",
+        "2025-07-14T10:00:00.887900Z",
+    ]
+    assert k8s.k8s_problems(tmp_path) == []
+    assert k8s.iso(k8s.from_line(later).observed_at.replace(microsecond=887000)).endswith(".887Z")

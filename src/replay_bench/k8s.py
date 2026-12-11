@@ -94,8 +94,13 @@ class K8sObject:
 
 
 def iso(dt: datetime) -> str:
+    """UTC ISO 8601 with ``Z``, exact: seconds, milliseconds or microseconds as needed. Never
+    rounds, so a file written in sort order still reads back in sort order."""
     dt = dt.astimezone(timezone.utc)
-    text = dt.isoformat(timespec="milliseconds" if dt.microsecond else "seconds")
+    spec = "seconds" if not dt.microsecond else "milliseconds"
+    if dt.microsecond % 1000:
+        spec = "microseconds"
+    text = dt.isoformat(timespec=spec)
     return text.replace("+00:00", "Z")
 
 
