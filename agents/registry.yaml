@@ -50,3 +50,11 @@ agents:
     adapter: openhands
     pack_tags: []               # works through the replay tools only, so every pack
     notes: a baseline, not an SRE product; SDK runner with no terminal, file editor or browser, only finish and the run server's tools, fixed published prompt; see docs/ADAPTERS.md
+  k8sgpt:
+    name: K8sGPT
+    version: "0.4.41"           # the k8sgpt release the adapter targets (github.com/k8sgpt-ai/k8sgpt/releases/tag/v0.4.41)
+    license: Apache-2.0
+    repo: https://github.com/k8sgpt-ai/k8sgpt
+    adapter: k8sgpt
+    pack_tags: [kubernetes]     # reads only Kubernetes state (k8s/objects.jsonl)
+    notes: rule-based analyzers over the pack's Kubernetes snapshot, served by a read-only fake API on 127.0.0.1; no model (--explain off), $0 per run; see docs/ADAPTERS.md

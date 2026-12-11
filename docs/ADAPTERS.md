@@ -457,3 +457,58 @@ agent against a served pack, with no model call, and checks its tools.
 submitted through `submit_diagnosis`, and the SDK reported cost and cached tokens
 (`stop_code` empty, so neither the iteration limit nor the $2 cap was reached). 7 tool
 calls, $0.068, 39 s wall time.
+
+## K8sGPT (`adapters/k8sgpt.py`, `--agent k8sgpt`)
+
+[K8sGPT](https://github.com/k8sgpt-ai/k8sgpt) (Apache 2.0) scans a Kubernetes cluster with
+rule-based analyzers and lists what looks broken. It is not an investigation agent: it
+reads cluster state once and reports, and it never sees metrics, logs, traces or changes.
+The registry pins v0.4.41 and limits it to packs tagged `kubernetes`; packs without
+`k8s/objects.jsonl` get an empty answer.
+
+K8sGPT reads a live API server only, so for each run the adapter:
+
+1. reads the cluster through the run's own tools: `get_topology`, then `get_k8s_state`
+   for the summary and for each kind the fake API serves (per namespace when a kind is
+   truncated). Every read is in the transcript, at the clock the run starts at;
+2. serves those objects with a read-only fake API (`adapters/k8s_api.py`) on 127.0.0.1:
+   `/version`, `/api` and `/apis` discovery, LIST cluster-wide and per namespace with
+   label and field selectors, GET by name; writes get 405. Kinds with no objects are
+   empty lists;
+3. runs `k8sgpt analyze --output json --no-cache --kubeconfig <generated>` with a scratch
+   `HOME`, `XDG_*` and config file, and only `PATH` besides. `--explain` (which sends
+   findings to an AI provider) is never passed and the config refuses backend settings,
+   so runs cost $0 and need no key;
+4. maps the findings to a diagnosis and submits it.
+
+How findings become a diagnosis (mapping `irb-310b-1`, on the harness card). K8sGPT gives
+no ranking, confidence or evidence, so the adapter adds as little as it can:
+
+- one root cause per workload: the finding's parent object (a pod's Deployment, for
+  example), or the object itself. A workload named like a topology component, or
+  starting with `<component>-`, maps to that component;
+- causes on topology components come first, then the rest; within each group, K8sGPT's
+  analyzer order, then by name;
+- every cause gets the same confidence, `1 / number of causes`;
+- one evidence claim per cause, the finding text, citing the `get_k8s_state` calls that
+  returned the objects it names.
+
+Run config (`examples/k8sgpt-run.yaml`):
+
+```yaml
+agent:
+  k8sgpt: k8sgpt            # the executable, or its full path
+  timeout_seconds: 120
+```
+
+Known limits of the replay:
+
+- K8sGPT sees one snapshot, taken when the run starts. A fault that shows up in object
+  state later in the window is not seen.
+- The ITBench snapshots don't include IngressClasses, Events or Secrets (Secrets are
+  dropped on import), so K8sGPT reports "ingress class nginx does not exist" for every
+  ingress, and analyzers that read events or secrets see none. These are artifacts of the
+  data, not cluster problems.
+
+`tests/test_adapter_k8sgpt.py` checks the fake API with a stand-in binary; set
+`IRB_K8SGPT` to a k8sgpt binary to also run the real one against it.

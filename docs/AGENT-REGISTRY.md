@@ -20,7 +20,7 @@ agents:
 | Field | Required | Meaning |
 | --- | --- | --- |
 | `name`, `version`, `license`, `repo` | yes | what the agent is; `version` is the one runs pin |
-| `adapter` | yes | what `bench run` builds: a built-in (`claude`, `claude-code`, `openhands`, `holmesgpt`, `aurora`, `opensre`, `mcp-command`) or `package.module:Class` |
+| `adapter` | yes | what `bench run` builds: a built-in (`claude`, `claude-code`, `openhands`, `holmesgpt`, `aurora`, `opensre`, `k8sgpt`, `mcp-command`) or `package.module:Class` |
 | `pack_tags` | no | empty or missing: every pack. Otherwise the agent applies only to packs whose manifest `tags` include at least one of these (case-insensitive) |
 | `notes` | no | prose for people |
 
