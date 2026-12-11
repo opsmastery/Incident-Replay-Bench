@@ -273,7 +273,7 @@ class FakeApiServer:
         outer = self
 
         class Handler(BaseHTTPRequestHandler):
-            def do_GET(self) -> None:  # noqa: N802
+            def do_GET(self) -> None:
                 url = urlsplit(self.path)
                 outer.requests.append(url.path)
                 code, body = route(outer.snapshot, url.path, parse_qs(url.query))
@@ -282,7 +282,7 @@ class FakeApiServer:
             def _refuse(self) -> None:
                 self._send(405, _status(405, "MethodNotAllowed", "this API server is read-only"))
 
-            do_POST = do_PUT = do_PATCH = do_DELETE = _refuse  # noqa: N815
+            do_POST = do_PUT = do_PATCH = do_DELETE = _refuse
 
             def _send(self, code: int, body: Any) -> None:
                 data = json.dumps(body).encode()

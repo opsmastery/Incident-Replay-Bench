@@ -12,6 +12,16 @@ Left / follow-ups: ...
 PR: <link>
 ```
 
+## 2026-12-11 · IRB-310b · K8sGPT adapter
+Plan: Jason gave the go-ahead to install K8sGPT v0.4.41 and build the adapter from the 2026-12-09 spike, leaving the findings-to-diagnosis mapping to me. Read-only fake API on 127.0.0.1; adapter that reads the snapshot through `get_k8s_state` (so every read is in the transcript) and serves it to `k8sgpt analyze`; mapping; registry entry; tests with a stand-in binary plus an opt-in test against the real one; run it on the five lab packs.
+Result:
+- `adapters/k8s_api.py`: `/version`, `/api`, `/apis` and group-version discovery, LIST (cluster-wide and per namespace, label and field selectors), GET by name, 405 on writes. Plain JSON: client-go falls back from aggregated discovery and protobuf on its own. The real v0.4.41 binary ran against it with no errors (82 requests on scenario 7).
+- `adapters/k8sgpt.py`: `get_topology`, `get_k8s_state` summary, then one `get_k8s_state` per kind the fake API serves (per namespace when truncated); `k8sgpt analyze --output json --no-cache` with a scratch `HOME`, `XDG_*` and config file and only `PATH`; `--explain` never passed and backend settings refused, so it costs $0 and needs no key. Mapping `irb-310b-1`: one cause per workload (parent object, mapped to a topology component by name or `<component>-` prefix), topology components first, then K8sGPT's analyzer order and name, equal confidence `1/n`, one evidence claim per cause citing the `get_k8s_state` calls that returned its objects.
+- Registry entry pinned to 0.4.41, `pack_tags: [kubernetes]`; `examples/k8sgpt-run.yaml`. 10 tests (one opt-in with `IRB_K8SGPT`).
+- On the five lab packs, re-imported with `k8s/objects.jsonl`: 0/15. At t0 K8sGPT finds nothing in `otel-demo`; its 18 to 20 findings are the same on every pack: ingresses whose class isn't in the snapshot, two kube-prometheus Services with no endpoints, unused ConfigMaps, two StatefulSets with no service name. Runs are byte-identical across seeds.
+Left / follow-ups: the ITBench snapshots lack IngressClasses, Events and Secrets, which makes some findings artifacts (documented in ADAPTERS). K8sGPT sees one snapshot taken at the start; a later fault in object state is missed.
+PR: (this PR)
+
 ## 2026-12-11 · IRB-518 · Exact timestamps in k8s/objects.jsonl
 Plan: re-importing scenario 35 with its Kubernetes objects wrote a file that fails validation ("lines must be sorted"). Find why, fix, test.
 Result: `k8s.iso()` rounded to milliseconds on write, but `write_objects` sorts on the full time. Two ITBench versions 0.8 ms apart (17:33:25.887100 and .887900) were written with the same text in the order of the hidden microseconds, which reads back unsorted. `iso()` now writes microseconds when the time has them, so it never rounds. 1 test.

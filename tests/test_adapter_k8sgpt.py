@@ -65,7 +65,7 @@ def test_list_get_and_selectors():
         "checkout-api-7d9f-a",
         "checkout-api-7d9f-b",
     ]  # sorted by namespace, then name
-    names = lambda q: [i["metadata"]["name"] for i in route(snap, *q)[1]["items"]]  # noqa: E731
+    names = lambda q: [i["metadata"]["name"] for i in route(snap, *q)[1]["items"]]
     assert names(("/api/v1/namespaces/jobs/pods", {})) == ["worker-1"]
     assert names(("/api/v1/pods", {"labelSelector": ["tier=web"]})) == ["checkout-api-7d9f-b"]
     assert names(("/api/v1/namespaces/shop/pods", {"labelSelector": ["app,tier!=web"]})) == [
@@ -299,6 +299,7 @@ def test_real_k8sgpt_accepts_the_fake_api(tmp_path):
         p = subprocess.run(
             [os.environ["IRB_K8SGPT"], "analyze", "--output", "json", "--no-cache"]
             + ["--kubeconfig", str(tmp_path / "kubeconfig"), "--config", str(tmp_path / "c.yaml")],
+            check=False,
             env={"HOME": str(tmp_path), "PATH": os.defpath},
             capture_output=True,
             text=True,
