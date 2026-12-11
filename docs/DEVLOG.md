@@ -12,6 +12,12 @@ Left / follow-ups: ...
 PR: <link>
 ```
 
+## 2026-12-10 · IRB-515 · ITBench incidents start after the fault
+Plan: in the 30-run lab set, packs 16, 34 and 7 had `t0` on a frontend-proxy RequestErrorRate that flaps on background noise, 3 to 19 minutes before the fault took effect; runs last under a simulated minute, so the cause was never visible. Estimate the fault's onset from the ground truth plus events and spans, and pick the paging alert only among alerts at or after it. Tests; check against the real scenarios.
+Result: `fault_onset()` takes the earliest of: a Kubernetes event on the fault's own groups; a rollout of a workload one propagation hop away or named as a fault entity; an error span from a service in or one hop from the fault's groups. `entry_alert(..., onset)` keeps the old precedence among alerts at or after the onset, and falls back to the old choice when none fire after it. Against the real ITBench data: 16 moves to 17:53:43Z (PendingPodsDetected, 1 min after the shipping rollout), 34 to 17:52:32Z (4 min after the first cart errors), 7 to 17:50:01Z (1.5 min after the payment rollout); 35 and 91 are unchanged. 5 tests.
+Left / follow-ups: re-import packs 16, 34 and 7 (needs the raw scenario folders) and rerun them. IRB-516 (`bench compare` for packs outside `packs/`).
+PR: (this PR)
+
 ## 2026-12-10 · IRB-514 · Metric-name discovery in PromQL
 Plan: the lab-pack probe showed agents had no way to list metric names: the PromQL subset rejected `{service="x"}` and `__name__` matchers, and no tool lists metrics. Support both, with Prometheus's rule that one matcher must not match the empty string; keep the clock gate and sample cap; tests.
 Result: `Selector.metric` may be None; `__name__` matchers filter the `metric` column (bound parameters, full-match regex); `TelemetryStore.samples(None, ...)` drops the name filter. All 8 queries OpenHands sent in the probe now parse and run on the lab packs. `count by (__name__) ({__name__=~".+"})` over a whole lab pack takes about 11 s of wall time (100K+ samples through the Python evaluator); simulated time is unaffected.

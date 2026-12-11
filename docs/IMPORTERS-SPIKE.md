@@ -27,7 +27,7 @@ Each SRE scenario folder holds:
 
 | File | What | Maps to |
 | --- | --- | --- |
-| `alerts/alerts_at_<time>.json` | alert snapshots, one per minute | `alert.json` (the first firing alert sets `t0`), later ones as `events.json` |
+| `alerts/alerts_at_<time>.json` | alert snapshots, one per minute | `alert.json` (the first paging alert at or after the fault's onset sets `t0`; see PACK-SPEC), later ones as `events.json` |
 | `metrics/pod_*_raw.tsv`, `metrics/service_*_raw.tsv` | per-pod and per-service time series | `metrics.parquet` |
 | `otel_traces_raw.tsv` | OTel spans (ClickHouse export columns: `Timestamp`, `TraceId`, `SpanId`, `ParentSpanId`, `SpanName`, `SpanKind`, `ServiceName`, `Duration`, `StatusCode`, ...) | `traces.parquet` |
 | `otel_logs_raw.tsv` | OTel log records | `logs.parquet` |

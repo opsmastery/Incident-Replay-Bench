@@ -768,3 +768,88 @@ def test_fault_on_an_alias_of_the_root_group():
 def test_alert_files_prefer_per_minute_snapshots(scenario):
     files = itbench.alert_files(scenario)
     assert files and all(p.name.startswith("alerts_at_") for p in files)
+
+
+# -- fault onset and the paging alert (IRB-515) ------------------------------------------
+
+
+def _at(minute: int, second: int = 0) -> datetime:
+    return datetime(2025, 12, 15, 10, minute, second, tzinfo=timezone.utc)
+
+
+def _span(service: str, minute: int, status: str = "error") -> dict:
+    return {"service": service, "status_code": status, "start_time": _at(minute)}
+
+
+def _paging(name: str, service: str, minute: int) -> dict:
+    return {
+        "timestamp": _at(minute),
+        "name": name,
+        "service": service,
+        "labels": {"namespace": "otel-demo"},
+    }
+
+
+def test_fault_onset_from_events_on_the_fault_objects():
+    events = [
+        {"timestamp": "2025-12-15T10:01:00Z", "object": "pod/frontend-6f7d9-abcde"},
+        {"timestamp": "2025-12-15T10:07:00Z", "object": "jvmchaos/demo-ad-jvm-chaos"},
+    ]
+    assert itbench.fault_onset(GROUND_TRUTH, events, []) == _at(7)
+
+
+def test_fault_onset_from_error_spans_at_or_one_hop_from_the_fault():
+    spans = [
+        _span("frontend", 2),  # two hops away: background noise as far as onset goes
+        _span("ad", 4, status="ok"),
+        _span("ad", 5),  # ad-pod-1 is one propagation hop from the chaos object
+    ]
+    assert itbench.fault_onset(GROUND_TRUTH, [], spans) == _at(5)
+
+
+def test_fault_onset_is_the_earliest_sign_and_none_without_one():
+    events = [{"timestamp": "2025-12-15T10:07:00Z", "object": "jvmchaos/demo-ad-jvm-chaos"}]
+    assert itbench.fault_onset(GROUND_TRUTH, events, [_span("ad", 6)]) == _at(6)
+    assert itbench.fault_onset(GROUND_TRUTH, [], [_span("frontend", 2)]) is None
+    assert itbench.fault_onset({}, events, [_span("ad", 6)]) is None
+
+
+def test_entry_alert_skips_noise_that_fired_before_the_fault():
+    alerts = [
+        _paging("RequestLatency", "frontend", 1),  # flapping before the fault
+        _paging("RequestLatency", "frontend", 8),
+        _paging("RequestLatency", "ad", 9),
+    ]
+    assert itbench.entry_alert(alerts, GROUND_TRUTH)["timestamp"] == _at(1)
+    assert itbench.entry_alert(alerts, GROUND_TRUTH, onset=_at(7))["timestamp"] == _at(8)
+    # nothing fires after the onset: keep the old choice rather than fail the import
+    assert itbench.entry_alert(alerts, GROUND_TRUTH, onset=_at(30))["timestamp"] == _at(1)
+
+
+def test_fault_onset_from_a_rollout_of_a_fault_entity():
+    """A flag change (ConfigMap) shows as the affected service rolling out."""
+    gt = {
+        "fault": [
+            {"entity": {"name": "payment", "kind": "Service"}},
+            {"entity": {"name": "flagd-config", "kind": "ConfigMap"}},
+        ],
+        "groups": [{"id": "flagd-config", "kind": "ConfigMap", "root_cause": True}],
+    }
+    events = [
+        {
+            "timestamp": "2025-12-15T10:01:00Z",
+            "object": "pod/payment-55766-abcde",
+            "message": "Unhealthy: Readiness probe failed",
+        },
+        {
+            "timestamp": "2025-12-15T10:06:00Z",
+            "object": "deployment/payment",
+            "message": "ScalingReplicaSet: Scaled up replica set payment-7b6bf from 0 to 1",
+        },
+        {
+            "timestamp": "2025-12-15T10:02:00Z",
+            "object": "deployment/payments-legacy",
+            "message": "ScalingReplicaSet: Scaled up replica set payments-legacy-1 from 0 to 1",
+        },
+    ]
+    assert itbench.fault_onset(gt, events, []) == _at(6)

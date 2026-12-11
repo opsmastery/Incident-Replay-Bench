@@ -438,7 +438,13 @@ bench pack import itbench ~/data/itbench/Scenario-35 --out packs.local/itbench-s
 What it does:
 
 - **Alert and `t0`**: the first alert snapshot in which an alert listed in the ground
-  truth's `alerts` fires (else the first firing alert outside cluster housekeeping).
+  truth's `alerts` fires (else the first firing alert outside cluster housekeeping),
+  counting only alerts that first fire at or after the fault's onset. The onset is the
+  earliest Kubernetes event on the fault's own objects, rollout of a workload the fault
+  names or reaches in one propagation hop, or error span from a service in or one hop
+  from the fault's groups. The lab's alerts flap on background noise, and an incident that
+  starts before the fault shows the agent nothing of the cause. With no onset found, or no
+  alert after it, the old choice stands and `bench pack import` says so.
   Always-on alerts (`Watchdog`, `InfoInhibitor`) and `severity: none` are dropped. Every
   alert seen firing also becomes an `alarm` event.
 - **Window**: from the earliest to the latest telemetry row, so `telemetry_window_before_minutes`

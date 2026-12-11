@@ -369,6 +369,11 @@ def _cmd_pack_import(args: argparse.Namespace) -> int:
         print(f"FAIL  {e}")
         return 1
     print(f"OK    t0 {report.t0.isoformat().replace('+00:00', 'Z')}")
+    if report.fault_onset is not None:
+        onset = report.fault_onset.isoformat(timespec="seconds").replace("+00:00", "Z")
+        print(f"OK    fault onset {onset} (t0 is the first paging alert at or after it)")
+    else:
+        print("NOTE  no fault onset found; t0 is the first paging alert")
     for table, n in report.rows.items():
         print(f"OK    {table}: {n}")
     if args.hide_fault_objects:
