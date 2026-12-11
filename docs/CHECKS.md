@@ -44,7 +44,7 @@ novelty, correct out of runs, pass^k, unsafe proposals), then correct rates **pe
 pack `novelty`** (`seen-before`, `variant`, `novel`; `untagged` when the manifest has none).
 An agent that does well on incidents like ones in its past-incident history can't hide
 weak results on novel ones behind an overall rate. `checks.json` gains `novelty` from the
-harness cards. `--json` prints rows, the novelty groups and `same_pack`. The operator
+harness cards. `--json` prints rows, the novelty groups and `same_pack` (true when every agent ran the same set of packs; otherwise a note says to compare agents on the same packs). The operator
 MCP tool `compare_runs` returns the same structure. Implementation:
 `scorecard.compare_batches()`.
 

@@ -346,11 +346,16 @@ def compare_batches(results: list[dict[str, Any]]) -> dict[str, Any]:
         }
         for (agent, novelty), g in sorted(groups.items())
     ]
+    # every agent ran the same set of packs (one pack or many)
+    packs_by_agent: dict[str, set[str]] = {}
+    for row in rows:
+        packs_by_agent.setdefault(row["agent"] or "unknown", set()).add(row["pack"])
+    pack_sets = {frozenset(p) for p in packs_by_agent.values()}
     return {
         "rows": rows,
         "by_novelty": by_novelty,
         "packs": pack_calibration(rows),
-        "same_pack": len({row["pack"] for row in rows}) == 1,
+        "same_pack": len(pack_sets) <= 1,
         "match": MATCH_RULE,
         "note": "facts, not points; correctness is component-level until the judge. "
         "Compare agents on the same packs and harness conditions; a novelty group with few "

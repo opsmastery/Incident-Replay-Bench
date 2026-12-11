@@ -165,6 +165,15 @@ def test_compare_breaks_results_down_by_novelty():
     ]
 
 
+def test_same_pack_means_every_agent_ran_the_same_packs():
+    both = [_result(f"{p}__{a}__t", p, None, a, 1) for p in ("p1", "p2", "p3") for a in ("a", "b")]
+    assert compare_batches(both)["same_pack"] is True  # several packs, same for each agent
+    assert compare_batches(both[:1])["same_pack"] is True
+    one_agent = [_result("p1__a__t", "p1", None, "a", 1), _result("p2__a__t", "p2", None, "a", 1)]
+    assert compare_batches(one_agent)["same_pack"] is True
+    assert compare_batches(both[:-1])["same_pack"] is False  # b skipped p3
+
+
 def test_calibration_flags_packs_that_separate_no_one():
     out = compare_batches(
         [
