@@ -12,6 +12,12 @@ Left / follow-ups: ...
 PR: <link>
 ```
 
+## 2026-12-10 · IRB-516 · Local packs by id
+Plan: `bench compare` failed on lab batches because it looks pack ids up only in `packs/`, and it has no `--pack` option. Make `resolve_pack` search `packs/` then `packs.local/`, for every command; tests.
+Result: `resolve_pack` takes a tuple of folders, `PACK_DIRS = (packs, packs.local)`, first match wins (shipped packs shadow local ones). An empty id no longer resolves to the folder itself. `bench compare` now reads the lab batches without changes. Help text and AGENT-TOOLS updated. 1 new test.
+Left / follow-ups: none.
+PR: (this PR)
+
 ## 2026-12-10 · IRB-515 · ITBench incidents start after the fault
 Plan: in the 30-run lab set, packs 16, 34 and 7 had `t0` on a frontend-proxy RequestErrorRate that flaps on background noise, 3 to 19 minutes before the fault took effect; runs last under a simulated minute, so the cause was never visible. Estimate the fault's onset from the ground truth plus events and spans, and pick the paging alert only among alerts at or after it. Tests; check against the real scenarios.
 Result: `fault_onset()` takes the earliest of: a Kubernetes event on the fault's own groups; a rollout of a workload one propagation hop away or named as a fault entity; an error span from a service in or one hop from the fault's groups. `entry_alert(..., onset)` keeps the old precedence among alerts at or after the onset, and falls back to the old choice when none fire after it. Against the real ITBench data: 16 moves to 17:53:43Z (PendingPodsDetected, 1 min after the shipping rollout), 34 to 17:52:32Z (4 min after the first cart errors), 7 to 17:50:01Z (1.5 min after the payment rollout); 35 and 91 are unchanged. 5 tests.

@@ -171,6 +171,19 @@ def test_resolve_pack_by_path_or_id(tmp_path):
     )
     with pytest.raises(PackError, match="no pack"):
         resolve_pack("nope", tmp_path)
+    with pytest.raises(PackError, match="no pack"):
+        resolve_pack("", tmp_path)  # an empty id never resolves to the folder itself
+
+
+def test_resolve_pack_searches_local_packs_after_shipped_ones(tmp_path):
+    shipped, local = tmp_path / "packs", tmp_path / "packs.local"
+    (local / "lab-pack").mkdir(parents=True)
+    (shipped / "both").mkdir(parents=True)
+    (local / "both").mkdir()
+    assert resolve_pack("lab-pack", (shipped, local)) == local / "lab-pack"
+    assert resolve_pack("both", (shipped, local)) == shipped / "both"
+    with pytest.raises(PackError, match=r"packs/ or .*packs\.local/"):
+        resolve_pack("nope", (shipped, local))
 
 
 def test_run_config(tmp_path):

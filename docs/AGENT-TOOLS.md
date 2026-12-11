@@ -61,7 +61,7 @@ bench serve --pack packs/example-checkout-latency --transport http --port 8000
 
 | Option | Meaning |
 | --- | --- |
-| `--pack` | pack directory, or a pack id under `packs/` |
+| `--pack` | pack directory, or a pack id under `packs/` or `packs.local/` (local packs, gitignored) |
 | `--transport` | `stdio` (default) or `http` (streamable HTTP at `http://HOST:PORT/mcp`) |
 | `--host`, `--port` | HTTP bind address; default `127.0.0.1:8000`. A non-loopback host prints a warning |
 | `--start-offset` | minutes after `t0` to start the clock (default: the manifest's `start_offset_minutes`) |

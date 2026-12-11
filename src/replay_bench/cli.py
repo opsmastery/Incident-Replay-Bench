@@ -485,15 +485,22 @@ def _err(msg: str) -> None:
     print(msg, file=sys.stderr)
 
 
-def resolve_pack(ref: str, packs_dir: Path = Path("packs")) -> Path:
-    """A pack path, or a pack id looked up in ``packs_dir``."""
+PACK_DIRS = (Path("packs"), Path("packs.local"))  # shipped packs, then local (gitignored)
+
+
+def resolve_pack(ref: str, packs_dir: Path | tuple[Path, ...] = PACK_DIRS) -> Path:
+    """A pack path, or a pack id looked up in ``packs_dir`` (``packs/`` then
+    ``packs.local/`` by default; the first folder that has it wins)."""
     p = Path(ref)
-    if p.is_dir():
+    if ref and p.is_dir():
         return p
-    candidate = packs_dir / ref
-    if candidate.is_dir():
-        return candidate
-    raise PackError(f"no pack at {ref!r} and no pack with that id in {packs_dir}/")
+    dirs = (packs_dir,) if isinstance(packs_dir, Path) else packs_dir
+    for d in dirs:
+        candidate = d / ref
+        if ref and candidate.is_dir():
+            return candidate
+    where = " or ".join(f"{d}/" for d in dirs)
+    raise PackError(f"no pack at {ref!r} and no pack with that id in {where}")
 
 
 def load_run_config(path: str | None) -> dict:
@@ -1158,7 +1165,9 @@ def build_parser() -> argparse.ArgumentParser:
     )
     sc.add_argument("batch", nargs="?", help="batch folder written by bench run")
     sc.add_argument(
-        "--pack", help="pack directory or id (default: from the harness cards or the bundle)"
+        "--pack",
+        help="pack directory, or an id in packs/ or packs.local/ "
+        "(default: from the harness cards or the bundle)",
     )
     sc.add_argument("--seed", type=int, default=0, help="bootstrap seed (default 0)")
     sc.add_argument(
@@ -1184,7 +1193,10 @@ def build_parser() -> argparse.ArgumentParser:
         "bench score --verify. Deterministic; not signed yet.",
     )
     bd.add_argument("batch", help="batch folder written by bench run")
-    bd.add_argument("--pack", help="pack directory or id (default: from the harness cards)")
+    bd.add_argument(
+        "--pack",
+        help="pack directory, or an id in packs/ or packs.local/ (default: from the harness cards)",
+    )
     bd.add_argument("--out", help="bundle file (default: <batch>.bundle.tar.gz beside the batch)")
     bd.add_argument("--seed", type=int, default=0, help="bootstrap seed (default 0)")
     bd.set_defaults(func=_cmd_bundle)
