@@ -12,6 +12,12 @@ Left / follow-ups: ...
 PR: <link>
 ```
 
+## 2026-12-11 · IRB-518 · Exact timestamps in k8s/objects.jsonl
+Plan: re-importing scenario 35 with its Kubernetes objects wrote a file that fails validation ("lines must be sorted"). Find why, fix, test.
+Result: `k8s.iso()` rounded to milliseconds on write, but `write_objects` sorts on the full time. Two ITBench versions 0.8 ms apart (17:33:25.887100 and .887900) were written with the same text in the order of the hidden microseconds, which reads back unsorted. `iso()` now writes microseconds when the time has them, so it never rounds. 1 test.
+Left / follow-ups: none.
+PR: (this PR)
+
 ## 2026-12-11 · IRB-513, IRB-311 · Repeated metric samples on import
 Plan: the five lab packs repeat 115K to 317K metric rows each (IRB-512 made queries cope). Drop repeats in the importer, keeping the first per series and timestamp; warn in `bench pack validate`; tests. Also tick IRB-311, whose four sub-tasks are done.
 Result: `drop_repeated_samples()` in the importer (key: metric, service, labels, timestamp), counted in `ImportReport.repeated_samples` and printed by `bench pack import`; `repeated_metric_samples()` (DuckDB) behind a WARN in `bench pack validate`. The existing lab packs are left as they are: scoring checks the pack fingerprint, so rewriting them would orphan their runs; they get the warning until they are next re-imported. 3 tests.
