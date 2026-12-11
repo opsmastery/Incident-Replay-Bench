@@ -34,6 +34,8 @@ Everything so far; the first tagged release will be `v0.1.0-rc1`.
   current alerts, `request_approval` and `submit_diagnosis`.
 - Truth sealing through an audit hook, with isolation tests on every agent-facing surface.
 - Transcripts of every tool call; harness cards recording the conditions of each run.
+- Pack ids resolve in `packs/` and then `packs.local/`, so `bench score`, `bench compare`,
+  `bench bundle` and `bench serve` find local packs (such as ITBench imports) without `--pack`.
 - Fixed: the ITBench importer could start an incident on an alert that fired on background
   noise before the fault, so the agent never saw the cause. `t0` is now the first paging
   alert at or after the fault's onset, and `bench pack import` prints the onset.
