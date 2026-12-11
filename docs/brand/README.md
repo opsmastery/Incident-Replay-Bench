@@ -56,3 +56,10 @@ What every OpsMastery Labs tool shares, so a new one fits in:
 - For a PNG, export from the SVG at the size you need, for example
   `rsvg-convert -h 512 irb-logo-stacked-dark.svg > irb-512.png`, or on a Mac
   `qlmanage -t -s 512 -o . irb-logo-stacked-dark.svg`.
+
+## Added Dec 2, 2026 (to match the other Labs tools)
+
+| File | Use |
+| --- | --- |
+| `irb-logo-animated.svg` | Self-playing intro (CSS): bars grow, the green line marches, the outline blinks, the letters rise. Respects reduced motion |
+| `png/` | Transparent PNG exports of the logos and mark, the favicon at 512 px, and the card at 1x and 2x |
