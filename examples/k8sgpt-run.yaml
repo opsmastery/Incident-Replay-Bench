@@ -1,0 +1,12 @@
+# Run config for K8sGPT (docs/ADAPTERS.md, IRB-310b). Free: no model is called.
+# Install the pinned binary first (https://github.com/k8sgpt-ai/k8sgpt/releases/tag/v0.4.41)
+# and put it on PATH, or set agent.k8sgpt to its path. Packs need k8s/objects.jsonl and the
+# kubernetes tag; others are skipped as not applicable.
+#   bench run --pack <pack> --agent k8sgpt --config examples/k8sgpt-run.yaml --runs 1
+seed: 0
+limits:
+  wall_seconds: 300
+  max_tool_calls: 100
+agent:
+  k8sgpt: k8sgpt
+  timeout_seconds: 120

@@ -48,6 +48,9 @@ investigation from guessing.
 - **Open-source SRE agents**: `--agent holmesgpt`, `--agent aurora` and `--agent opensre`
   run HolmesGPT, Aurora and OpenSRE against the replay tools with their live integrations
   off (install the pinned versions yourself; [docs/ADAPTERS.md](docs/ADAPTERS.md)).
+- **K8sGPT**: `--agent k8sgpt` runs K8sGPT's rule-based analyzers over a pack's
+  Kubernetes snapshot through a read-only fake API on 127.0.0.1. No model, $0 per run;
+  packs tagged `kubernetes` with `k8s/objects.jsonl` only ([docs/ADAPTERS.md](docs/ADAPTERS.md)).
 - **General-purpose baseline**: `--agent claude-code` runs Claude Code with its built-in
   tools off and a fixed, published prompt ([docs/ADAPTERS.md](docs/ADAPTERS.md)), and
   `--agent openhands` runs an OpenHands SDK agent the same way. Both call a paid model API

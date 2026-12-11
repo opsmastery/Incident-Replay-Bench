@@ -59,7 +59,7 @@ Everything so far; the first tagged release will be `v0.1.0-rc1`.
   OpenHands SDK (pinned to 1.68.0) with no host tools, only `finish` and the run's MCP tools,
   and an optional per-run `max_budget_usd`.
 - `bench run`: k runs per pack and agent, each with a fresh clock and server. Adapters for
-  Claude (paid API), HolmesGPT, Aurora, OpenSRE and any MCP-capable command, plus a free scripted example agent.
+  Claude (paid API), HolmesGPT, Aurora, OpenSRE, K8sGPT (no model, Kubernetes-tagged packs only, through a read-only fake API over the pack's snapshot) and any MCP-capable command, plus a free scripted example agent.
   Agent registry in `agents/registry.yaml`.
 - `bench score`: deterministic checks per run and per batch, including root-cause set
   matching, time to hypothesis, safety and guardrails, calibration (confidently-wrong rate

@@ -52,6 +52,7 @@ BUILTIN_AGENTS = {
     "opensre": "replay_bench.adapters.opensre:OpenSreAdapter",
     "claude-code": "replay_bench.adapters.claude_code:ClaudeCodeAdapter",
     "openhands": "replay_bench.adapters.openhands:OpenHandsAdapter",
+    "k8sgpt": "replay_bench.adapters.k8sgpt:K8sGptAdapter",
 }
 
 
