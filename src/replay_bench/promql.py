@@ -20,7 +20,8 @@ Supported:
   ``by (...)`` or ``without (...)``, before or after the arguments
 - arithmetic ``+ - * /`` between scalars and vectors; vector-to-vector matches one-to-one on
   identical label sets (after dropping the metric name), or on the labels listed in
-  ``on (...)``, or on all but those in ``ignoring (...)``
+  ``on (...)``, or on all but those in ``ignoring (...)``; ``group_left`` / ``group_right``
+  (optionally with labels to copy from the "one" side) allow many-to-one matching
 - comparisons ``== != > < >= <=`` (lowest precedence), as Prometheus: without ``bool`` they
   filter, keeping the vector's samples (and labels) where the comparison holds; with
   ``bool`` they return 1 or 0 and drop the metric name. Two scalars need ``bool``. So a
@@ -28,8 +29,7 @@ Supported:
 - set operators ``and``, ``or``, ``unless`` between vectors (``or`` lowest, then ``and`` and
   ``unless``, then comparisons), with ``on (...)`` or ``ignoring (...)``, as Prometheus
 
-Anything else (``offset``, ``@``, subqueries, ``group_left``/``group_right``, ``%``,
-``^``, other functions) raises :class:`PromQLError` instead of returning
+Anything else (``offset``, ``@``, subqueries, ``%``, ``^``, other functions) raises :class:`PromQLError` instead of returning
 wrong data. Query times after ``clock.now`` are clamped to ``clock.now``.
 """
 
@@ -174,6 +174,9 @@ class Binary:
     # vector matching: on (...) when ``on``, else ignoring (...); the default is ignoring ()
     matching: tuple[str, ...] = ()
     on: bool = False
+    # many-to-one: "left" (group_left) or "right" (group_right), and labels to copy over
+    group: str | None = None
+    include: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -221,7 +224,7 @@ class _Parser:
         node = self.and_expr()
         while self.tok.text == "or":
             self.take()
-            labels, on = self._matching()
+            labels, on = self._set_matching("or")
             node = Binary("or", node, self.and_expr(), False, labels, on)
         return node
 
@@ -229,7 +232,7 @@ class _Parser:
         node = self.comparison()
         while self.tok.text in {"and", "unless"}:
             op = self.take().text
-            labels, on = self._matching()
+            labels, on = self._set_matching(op)
             node = Binary(op, node, self.comparison(), False, labels, on)
         return node
 
@@ -241,31 +244,27 @@ class _Parser:
             if self.tok.text == "bool":
                 self.take()
                 bool_mod = True
-            labels, on = self._matching()
-            node = Binary(op, node, self.expr(), bool_mod, labels, on)
+            m = self._matching()
+            node = Binary(op, node, self.expr(), bool_mod, *m)
         return node
 
     def expr(self) -> Node:
         node = self.term()
         while self.tok.text in {"+", "-"}:
             op = self.take().text
-            labels, on = self._matching()
-            node = Binary(op, node, self._operand(), False, labels, on)
+            m = self._matching()
+            node = Binary(op, node, self._operand(), False, *m)
         return node
 
     def term(self) -> Node:
         node = self.unary()
         while self.tok.text in {"*", "/"}:
             op = self.take().text
-            labels, on = self._matching()
-            node = Binary(op, node, self._operand(unary=True), False, labels, on)
+            m = self._matching()
+            node = Binary(op, node, self._operand(unary=True), False, *m)
         return node
 
-    def _matching(self) -> tuple[tuple[str, ...], bool]:
-        """An optional ``on (...)`` or ``ignoring (...)`` after a binary operator."""
-        if self.tok.text not in {"on", "ignoring"}:
-            return (), False
-        on = self.take().text == "on"
+    def _label_list(self) -> tuple[str, ...]:
         self.take("(")
         labels: list[str] = []
         while self.tok.text != ")":
@@ -273,12 +272,31 @@ class _Parser:
             if self.tok.text == ",":
                 self.take(",")
         self.take(")")
+        return tuple(labels)
+
+    def _matching(self) -> tuple[tuple[str, ...], bool, str | None, tuple[str, ...]]:
+        """An optional ``on (...)`` or ``ignoring (...)`` after a binary operator, then an
+        optional ``group_left`` or ``group_right`` with an optional label list."""
+        if self.tok.text not in {"on", "ignoring"}:
+            return (), False, None, ()
+        on = self.take().text == "on"
+        labels = self._label_list()
+        group: str | None = None
+        include: tuple[str, ...] = ()
         if self.tok.text in {"group_left", "group_right"}:
-            raise PromQLError(
-                f"{self.tok.text!r} (many-to-one matching) is not supported; "
-                "aggregate one side first, e.g. with sum by (...)"
-            )
-        return tuple(labels), on
+            group = "left" if self.take().text == "group_left" else "right"
+            if self.tok.text == "(":
+                include = self._label_list()
+            if on and set(include) & set(labels):
+                both = sorted(set(include) & set(labels))
+                raise PromQLError(f"label {both[0]!r} is in both on (...) and group_*(...)")
+        return labels, on, group, include
+
+    def _set_matching(self, op: str) -> tuple[tuple[str, ...], bool]:
+        labels, on, group, _ = self._matching()
+        if group:
+            raise PromQLError(f"no group_left or group_right allowed for {op!r}")
+        return labels, on
 
     def _operand(self, unary: bool = False) -> Node:
         if self.tok.text == "bool":
@@ -675,10 +693,64 @@ class _Evaluator:
         if isinstance(lhs, float) and isinstance(rhs, dict):
             return {_drop_name(k): _arith(op, lhs, v) for k, v in rhs.items()}
         assert isinstance(lhs, dict) and isinstance(rhs, dict)
-        return {
-            _result_labels(k, node, drop_name=True): _arith(op, lv, rv)
-            for k, lv, rv in _one_to_one(lhs, rhs, node)
-        }
+        return {k: _arith(op, lv, rv) for k, lv, rv in _matched(lhs, rhs, node, drop_name=True)}
+
+
+def _matched(
+    lhs: Vector, rhs: Vector, node: Binary, drop_name: bool
+) -> list[tuple[Labels, float, float]]:
+    """Matching samples as ``(result labels, lhs value, rhs value)``: one-to-one, or
+    many-to-one with ``group_left`` / ``group_right``."""
+    if node.group:
+        return _many_to_one(lhs, rhs, node, drop_name)
+    return [
+        (_result_labels(k, node, drop_name), lv, rv) for k, lv, rv in _one_to_one(lhs, rhs, node)
+    ]
+
+
+def _many_to_one(
+    lhs: Vector, rhs: Vector, node: Binary, drop_name: bool
+) -> list[tuple[Labels, float, float]]:
+    """Prometheus ``group_left`` / ``group_right``: each sample on the "many" side matches at
+    most one on the "one" side. Result labels are the many side's (without the metric name
+    for arithmetic and ``bool``), plus the ``group_*(...)`` labels copied from the one side
+    (removed when the one side lacks them)."""
+    left = node.group == "left"
+    many, one = (lhs, rhs) if left else (rhs, lhs)
+    ones: dict[Labels, tuple[dict[str, str], float]] = {}
+    for k, v in one.items():
+        sig = _signature(k, node)
+        if sig in ones:
+            side = "right" if left else "left"
+            raise PromQLError(
+                f"many-to-many matching: the {side}-hand side has more than one sample for "
+                f"{dict(sig)}; group_{node.group} needs one sample per match on that side"
+            )
+        ones[sig] = (dict(k), v)
+    out: list[tuple[Labels, float, float]] = []
+    seen: set[Labels] = set()
+    for k, v in many.items():
+        sig = _signature(k, node)
+        if sig not in ones:
+            continue
+        one_labels, one_value = ones[sig]
+        labels = dict(k)
+        if drop_name:
+            labels.pop(NAME, None)
+        for name in node.include:
+            if name in one_labels:
+                labels[name] = one_labels[name]
+            else:
+                labels.pop(name, None)
+        result = tuple(sorted(labels.items()))
+        if result in seen:
+            raise PromQLError(
+                f"two results with labels {dict(result)}; the grouping labels must make "
+                "each result unique"
+            )
+        seen.add(result)
+        out.append((result, v, one_value) if left else (result, one_value, v))
+    return out
 
 
 def _signature(labels: Labels, node: Binary) -> Labels:
@@ -707,7 +779,8 @@ def _one_to_one(lhs: Vector, rhs: Vector, node: Binary) -> list[tuple[Labels, fl
         if sig in right:
             raise PromQLError(
                 "many-to-many matching on the right-hand side is not supported; "
-                "use on (...) or ignoring (...) so each side has one sample per match"
+                "use on (...) or ignoring (...) so each side has one sample per match, "
+                "or group_left / group_right for many-to-one"
             )
         right[sig] = v
     pairs: list[tuple[Labels, float, float]] = []
@@ -719,7 +792,8 @@ def _one_to_one(lhs: Vector, rhs: Vector, node: Binary) -> list[tuple[Labels, fl
         if sig in matched:
             raise PromQLError(
                 "many-to-many matching on the left-hand side is not supported; "
-                "use on (...) or ignoring (...) so each side has one sample per match"
+                "use on (...) or ignoring (...) so each side has one sample per match, "
+                "or group_left / group_right for many-to-one"
             )
         matched.add(sig)
         pairs.append((k, v, right[sig]))
@@ -769,8 +843,7 @@ def _compare(op: str, lhs: float | Vector, rhs: float | Vector, node: Binary) ->
     else:
         assert isinstance(lhs, dict) and isinstance(rhs, dict)
         pairs = [
-            (_result_labels(k, node, drop_name=False), lv, _holds(op, lv, rv))
-            for k, lv, rv in _one_to_one(lhs, rhs, node)
+            (k, lv, _holds(op, lv, rv)) for k, lv, rv in _matched(lhs, rhs, node, drop_name=False)
         ]
     if bool_mod:
         return {_drop_name(k): 1.0 if ok else 0.0 for k, _v, ok in pairs}

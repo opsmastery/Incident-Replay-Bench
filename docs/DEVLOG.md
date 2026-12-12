@@ -12,6 +12,12 @@ Left / follow-ups: ...
 PR: <link>
 ```
 
+## 2026-12-11 · IRB-524 · PromQL group_left and group_right
+Plan: finish vector matching after IRB-521. `group_left` / `group_right` (with an optional label list) after `on` or `ignoring`; Prometheus result labels (the many side's, name dropped for arithmetic and `bool`, listed labels copied from the one side or removed when it lacks them); errors for a non-unique one side, colliding results, grouping on set operators, and a label in both `on` and `group_*`. Files: `promql.py`, `test_promql.py`, QUERY-LANGUAGES.md.
+Result: as planned. Arithmetic and comparisons share one matcher (`_matched`), so grouping works for both. 4 new tests, parser error cases updated.
+Left / follow-ups: none.
+PR: see IRB-524 PR
+
 ## 2026-12-11 · IRB-523 · Cap log limits instead of refusing them
 Plan: same as IRB-522 for `search_logs`: cap a `limit` above 5,000 lines and say `capped_at`. Files: `logql.py`, `test_logql.py`, AGENT-TOOLS.md.
 Result: as planned. A limit below 1 or not an integer still errors. The tool description ("limit up to 5000") is still true and unchanged, so the tool hash is stable. 1 new test.
