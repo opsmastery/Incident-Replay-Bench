@@ -164,6 +164,7 @@ Goal: enough real content and rigor to launch credibly.
   - [x] IRB-512 PromQL: repeated samples at one timestamp count once and no longer crash `rate()`; unexpected tool errors are recorded in the transcript (found in the first lab-pack runs) (0.25d)
   - [x] IRB-514 PromQL: selectors without a metric name and `__name__` matchers, so agents can discover metric names (lab-pack probe: OpenHands sent 8 such queries and had no other way to list the 63 metrics) (0.25d)
   - [x] IRB-515 ITBench importer: `t0` is the first paging alert at or after the fault's onset (lab-pack runs: scenarios 16, 34 and 7 started 3 to 19 minutes before their fault) (0.5d)
+  - [x] IRB-522 `get_traces`: a `limit` above the cap returns the cap's worth with `capped_at`, instead of an error (lab-pack runs: OpenHands asked for 200 traces three times and got errors) (0.1d)
   - [x] IRB-521 PromQL: set operators `and`, `or`, `unless` and `on (...)` / `ignoring (...)` vector matching (lab-pack runs: OpenHands sent `or` and `on(...)` queries and got errors) (0.5d)
   - [x] IRB-520 `bench compare`: the "batches cover different packs" note fires only when agents ran different sets of packs (it fired on every multi-pack comparison) (0.1d)
   - [x] IRB-519 ITBench importer: `--hide-fault-objects` also hides the fault injector's install (Chaos Mesh CRDs, namespace, Helm-labelled RBAC) and scrubs its traces from kept objects (Node image lists, ConfigMap lines); the leak scanner flags them (lab-pack object snapshots showed agents Chaos Mesh was installed) (0.25d)

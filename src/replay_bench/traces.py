@@ -38,9 +38,17 @@ class TraceQueryError(ValueError):
     """Invalid trace query arguments."""
 
 
-def _check_limit(limit: int, cap: int) -> None:
-    if not 1 <= limit <= cap:
-        raise TraceQueryError(f"limit must be between 1 and {cap}")
+def _capped(limit: int, cap: int) -> int:
+    """``limit``, or ``cap`` when it asks for more (the result then says ``capped_at``)."""
+    if isinstance(limit, bool) or not isinstance(limit, int) or limit < 1:
+        raise TraceQueryError("limit must be a positive integer")
+    return min(limit, cap)
+
+
+def _with_cap(out: dict[str, Any], limit: int, cap: int) -> dict[str, Any]:
+    if limit > cap:
+        out["capped_at"] = cap
+    return out
 
 
 def _span_filters(
@@ -121,21 +129,21 @@ def search_traces(
     is false while the root span is still running), start, duration, span and error counts
     and the services involved.
     """
-    _check_limit(limit, MAX_TRACES)
+    n = _capped(limit, MAX_TRACES)
     fs = _span_filters(service, operation, status, min_duration_ms, attributes)
     matches = store.spans(fs, start, end, limit=MAX_ROWS, newest_first=True)
     ids: list[str] = []
     for s in matches:
         if s["trace_id"] not in ids:
             ids.append(s["trace_id"])
-            if len(ids) == limit:
+            if len(ids) == n:
                 break
     spans = store.spans([column_in("trace_id", ids)], limit=MAX_ROWS)
     by_trace: dict[str, list[dict[str, Any]]] = {}
     for s in spans:
         by_trace.setdefault(s["trace_id"], []).append(s)
     traces = [_summary(t, by_trace[t]) for t in ids if t in by_trace]
-    return {"traces": traces, "count": len(traces)}
+    return _with_cap({"traces": traces, "count": len(traces)}, limit, MAX_TRACES)
 
 
 def slowest_spans(
@@ -148,7 +156,7 @@ def slowest_spans(
     limit: int = 20,
 ) -> dict[str, Any]:
     """The slowest finished spans in the window, slowest first (ties broken by id)."""
-    _check_limit(limit, MAX_SPANS)
+    n = _capped(limit, MAX_SPANS)
     fs = _span_filters(service, operation, status, None, None)
-    spans = store.spans(fs, start, end, limit=limit, slowest_first=True)
-    return {"spans": spans, "count": len(spans)}
+    spans = store.spans(fs, start, end, limit=n, slowest_first=True)
+    return _with_cap({"spans": spans, "count": len(spans)}, limit, MAX_SPANS)

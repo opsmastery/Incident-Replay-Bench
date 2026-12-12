@@ -12,6 +12,12 @@ Left / follow-ups: ...
 PR: <link>
 ```
 
+## 2026-12-11 · IRB-522 · Cap trace limits instead of refusing them
+Plan: three `get_traces` calls with `limit: 200` failed in the lab-pack runs. Cap the limit at 100 traces (1,000 slowest spans) and say `capped_at`, as `get_k8s_state` caps at 200. Files: `traces.py`, `test_traces.py`, AGENT-TOOLS.md.
+Result: as planned. A limit below 1 or not an integer still errors. 1 new test.
+Left / follow-ups: `search_logs` still refuses a limit above 5,000; no agent has hit it.
+PR: see IRB-522 PR
+
 ## 2026-12-11 · IRB-521 · PromQL set operators and on/ignoring
 Plan: agents in the lab-pack runs sent `or` and `on(...)` and got "not supported". Add `and`, `or`, `unless` (Prometheus precedence: `or` lowest, then `and`/`unless`, then comparisons) and `on (...)` / `ignoring (...)` for arithmetic, comparisons and set operators, with Prometheus result labels. `group_left` / `group_right` stay unsupported with a hint. Files: `promql.py`, `test_promql.py`, QUERY-LANGUAGES.md.
 Result: as planned. One-to-one matching is shared by arithmetic and comparisons; a duplicate on the left now only errors when it matches, as in Prometheus. Set operators need vectors on both sides; `on`/`ignoring` with a scalar is an error. 5 new tests, error cases updated.
