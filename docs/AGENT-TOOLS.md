@@ -31,7 +31,7 @@ Time arguments accept ISO 8601 with a timezone (`2025-07-14T15:00:00Z`), `now`, 
 | Tool | Arguments | Returns |
 | --- | --- | --- |
 | `query_metrics` | `query` (PromQL), `time`, or `start` / `end` / `step` | `vector` / `scalar` (instant) or `matrix` (range); subset in `docs/QUERY-LANGUAGES.md` |
-| `search_logs` | `query` (LogQL), `start`, `end`, `limit` (≤ 5000), `direction`, `step` | `streams` for a log query; `vector` / `matrix` for `count_over_time` / `rate` |
+| `search_logs` | `query` (LogQL), `start`, `end`, `limit` (up to 5000), `direction`, `step` | `streams` for a log query; `vector` / `matrix` for `count_over_time` / `rate`. A larger `limit` is capped, and the result says `capped_at` |
 | `get_traces` | `trace_id`; or `service`, `operation`, `status`, `min_duration_ms`, `attributes`, `start`, `end`, `limit` (default 20; up to 100 traces or 1,000 spans), `slowest_spans` | one trace's finished spans, trace summaries, or the slowest spans; a larger `limit` is capped, and the result says `capped_at` |
 | `list_changes` | `service`, `type`, `start`, `end` | changes that have happened by now, oldest first |
 | `get_topology` | `service` | services with `depends_on` and `dependents` |
