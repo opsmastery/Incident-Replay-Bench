@@ -138,6 +138,22 @@ def test_direction_and_limit(synthetic):
         log_query(synthetic, '{service="checkout-api"}', limit=0)
 
 
+def test_a_limit_above_the_cap_is_capped_not_refused(synthetic, monkeypatch):
+    from replay_bench import logql
+
+    q = '{service="checkout-api"}'
+    full = log_query(synthetic, q, limit=logql.MAX_LINES)
+    assert "capped_at" not in full
+    big = log_query(synthetic, q, limit=logql.MAX_LINES + 1)
+    assert big["result"] == full["result"] and big["capped_at"] == logql.MAX_LINES
+    monkeypatch.setattr(logql, "MAX_LINES", 2)
+    capped = log_query(synthetic, q, limit=10)
+    assert sum(len(s["values"]) for s in capped["result"]) == 2 and capped["capped_at"] == 2
+    for bad in (-1, True, 2.5):
+        with pytest.raises(LogQLError, match="positive integer"):
+            log_query(synthetic, q, limit=bad)
+
+
 def test_line_filters(synthetic):
     q = '{service="checkout-api"}'
     assert set(_lines(log_query(synthetic, q + ' |= "payment"'))) == {"payment declined code=51"}

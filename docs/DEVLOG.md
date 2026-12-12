@@ -12,10 +12,16 @@ Left / follow-ups: ...
 PR: <link>
 ```
 
+## 2026-12-11 · IRB-523 · Cap log limits instead of refusing them
+Plan: same as IRB-522 for `search_logs`: cap a `limit` above 5,000 lines and say `capped_at`. Files: `logql.py`, `test_logql.py`, AGENT-TOOLS.md.
+Result: as planned. A limit below 1 or not an integer still errors. The tool description ("limit up to 5000") is still true and unchanged, so the tool hash is stable. 1 new test.
+Left / follow-ups: none.
+PR: see IRB-523 PR
+
 ## 2026-12-11 · IRB-522 · Cap trace limits instead of refusing them
 Plan: three `get_traces` calls with `limit: 200` failed in the lab-pack runs. Cap the limit at 100 traces (1,000 slowest spans) and say `capped_at`, as `get_k8s_state` caps at 200. Files: `traces.py`, `test_traces.py`, AGENT-TOOLS.md.
 Result: as planned. A limit below 1 or not an integer still errors. 1 new test.
-Left / follow-ups: `search_logs` still refuses a limit above 5,000; no agent has hit it.
+Left / follow-ups: `search_logs` still refuses a limit above 5,000; no agent has hit it (done in IRB-523).
 PR: see IRB-522 PR
 
 ## 2026-12-11 · IRB-521 · PromQL set operators and on/ignoring

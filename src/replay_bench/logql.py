@@ -407,27 +407,35 @@ def log_query(
 
     Each stream is ``{"stream": {labels}, "values": [(ts, line), ...]}``. ``end`` defaults to
     (and is clamped to) now; ``start`` defaults to one hour before ``end``. ``direction``
-    ``"backward"`` returns the newest ``limit`` lines, ``"forward"`` the oldest.
+    ``"backward"`` returns the newest ``limit`` lines, ``"forward"`` the oldest. A ``limit``
+    above :data:`MAX_LINES` is capped, and the result then says ``capped_at``.
     """
     node = parse(query)
     if not isinstance(node, LogQuery):
         raise LogQLError("this is a metric query; use instant_query or range_query")
     if direction not in {"backward", "forward"}:
         raise LogQLError("direction must be 'backward' or 'forward'")
-    if not 1 <= limit <= MAX_LINES:
-        raise LogQLError(f"limit must be between 1 and {MAX_LINES}")
+    if isinstance(limit, bool) or not isinstance(limit, int) or limit < 1:
+        raise LogQLError("limit must be a positive integer")
     end_dt = _clamp(store, end)
     start_dt = start if start is not None else end_dt - DEFAULT_SINCE
     rows = store.logs(
-        _filters(node), start_dt, end_dt, limit=limit, newest_first=direction == "backward"
+        _filters(node),
+        start_dt,
+        end_dt,
+        limit=min(limit, MAX_LINES),
+        newest_first=direction == "backward",
     )
     streams: dict[Labels, list[tuple[datetime, str]]] = {}
     for r in rows:
         streams.setdefault(_labels(r), []).append((r["timestamp"], r["body"]))
-    return {
+    out: dict[str, Any] = {
         "resultType": "streams",
         "result": [{"stream": dict(k), "values": v} for k, v in sorted(streams.items())],
     }
+    if limit > MAX_LINES:
+        out["capped_at"] = MAX_LINES
+    return out
 
 
 def _metric(query: str) -> MetricExpr:
