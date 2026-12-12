@@ -9,12 +9,15 @@
 
 Replay real past incidents against AI SRE agents and score how well they find the root cause.
 
-> Status: pre-alpha. The harness and deterministic checks work; the LLM judge, point
-> values and public packs are still to come.
+> Status: pre-alpha. The harness, the deterministic checks and an opt-in LLM judge work.
+> Point values and public real-incident packs are still to come. See
+> [known limitations](docs/limitations.md) before you rely on a score.
 
 An **incident pack** freezes a past incident: telemetry, topology, changes, the alert that fired, and a sealed ground truth. The **harness** serves that frozen world to an agent through mock MCP tools on a simulated clock. The **scorer** grades root-cause accuracy, evidence, speed, safety and cost, across several runs per agent.
 
 ## Quick start
+
+See [docs/INSTALL.md](docs/INSTALL.md) for requirements and [docs/QUICKSTART.md](docs/QUICKSTART.md) for what each step prints.
 
 Install, check the example pack, and replay it against a free scripted agent (no API key,
 no cost):
@@ -75,10 +78,11 @@ src/replay_bench/   pack loader, simulated clock, scoring, CLI
 examples/           run config for the free scripted agent
 packs/              incident packs (the example-* packs are synthetic)
 tests/              pytest suite
-docs/SPEC.md        technical spec
-docs/SPRINTS.md     sprint plan and task list
-docs/FEATURE-RESEARCH.md   prior art and features to add
+docs/                guides, command reference (docs/commands/), reference, limitations
+docs/SPEC.md         technical spec
 ```
+
+Docs: [install](docs/INSTALL.md), [quickstart](docs/QUICKSTART.md), [commands](docs/commands/README.md), [configuration reference](docs/reference.md), [known limitations](docs/limitations.md).
 
 ## Principles
 
