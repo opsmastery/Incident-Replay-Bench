@@ -88,10 +88,11 @@ def _by(result, label):
         ("up offset 5m", "'offset' is not supported"),
         ("up @ 100", "'@' modifiers"),
         ("rate(up[5m])[30m:1m]", "subqueries"),
-        ("up > on(job) group_left up", "'group_left' \\(many-to-one matching\\) is not supported"),
+        ("up and on(job) group_left other", "no group_left or group_right allowed for 'and'"),
+        ("up / on(job) group_left(job) other", "label 'job' is in both on"),
         ("time(1)", "time\\(\\) takes 0 argument"),
         ("vector()", "vector\\(\\) takes 1 argument"),
-        ("up / ignoring(job) group_right other", "'group_right'"),
+        ("up / ignoring(job) group_right(x other", "expected"),
         ("up + bool other", "'bool' applies only to comparisons"),
         ("up and on(job other", "expected"),
         ("predict_linear(up[5m], 60)", "function 'predict_linear' is not supported"),
@@ -459,6 +460,36 @@ def test_ignoring_and_on_match_vectors_with_different_labels(synthetic):
     # a filtering comparison with on() keeps only the on() labels, as Prometheus
     r = instant_query(synthetic, f"{errors} > on(service) pool_wait")
     assert _values(r) == {(("service", "checkout-api"),): 24.0}
+
+
+def test_group_left_matches_many_to_one(synthetic):
+    r = instant_query(synthetic, "reqs_total / on(service) group_left pool_wait")
+    assert _values(r) == {
+        (("code", "200"), ("service", "checkout-api")): 1240 / 0.4,
+        (("code", "500"), ("service", "checkout-api")): 24 / 0.4,
+    }
+    # a filtering comparison keeps the many side's labels, metric name included
+    r = instant_query(synthetic, "reqs_total > on(service) group_left pool_wait")
+    assert {x["metric"]["__name__"] for x in r["result"]} == {"reqs_total"}
+    assert _by(r, "code") == {"200": 1240.0, "500": 24.0}
+
+
+def test_group_left_copies_labels_from_the_one_side(synthetic):
+    r = instant_query(synthetic, 'pool_wait * on(service) group_left(code) reqs_total{code="500"}')
+    assert _values(r) == {(("code", "500"), ("service", "checkout-api")): 0.4 * 24}
+
+
+def test_group_right_keeps_the_operand_order(synthetic):
+    r = instant_query(synthetic, "pool_wait / on(service) group_right reqs_total")
+    assert _by(r, "code") == {"200": 0.4 / 1240, "500": 0.4 / 24}
+
+
+def test_group_errors(synthetic):
+    with pytest.raises(PromQLError, match="right-hand side has more than one sample"):
+        instant_query(synthetic, "pool_wait / on(service) group_left reqs_total")
+    # copying a label the one side lacks removes it, so the two results collide
+    with pytest.raises(PromQLError, match="grouping labels must make each result unique"):
+        instant_query(synthetic, "pool_wait * on(service) group_right(code) reqs_total")
 
 
 def test_matching_errors(synthetic):

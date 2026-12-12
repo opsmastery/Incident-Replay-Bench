@@ -54,7 +54,8 @@ Everything so far; the first tagged release will be `v0.1.0-rc1`.
 - `get_traces` caps a `limit` above 100 traces (1,000 slowest spans), and `search_logs` caps one
   above 5,000 lines; both report `capped_at` instead of refusing the call.
 - PromQL: set operators `and`, `or`, `unless`, and `on (...)` / `ignoring (...)` vector
-  matching for arithmetic, comparisons and set operators.
+  matching for arithmetic, comparisons and set operators, with `group_left` /
+  `group_right` for many-to-one matching.
 - Fixed: `bench compare` said "batches cover different packs" whenever a comparison spanned
   more than one pack, even when every agent ran the same packs.
 - Fixed: a tool that failed with an unexpected error left no transcript entry. The call is
