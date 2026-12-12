@@ -21,8 +21,9 @@ are evaluated in Python with Prometheus semantics.
 | Instant lookback | 5 minutes |
 | Functions | `rate`, `increase` (Prometheus extrapolation, counter resets; a range whose samples all share one timestamp has no rate), `avg_over_time`, `min_over_time`, `max_over_time`, `sum_over_time`, `count_over_time`, `histogram_quantile` (classic `_bucket` series with `le`), `abs`, `time()` (evaluation time in Unix seconds), `vector(scalar)` |
 | Aggregations | `sum`, `avg`, `min`, `max`, `count`, `topk`, `bottomk`; `by (...)` / `without (...)` before or after the arguments |
-| Arithmetic | `+ - * /` on scalars and vectors; vector-to-vector matching is one-to-one on identical label sets after dropping the metric name |
-| Comparisons | `== != > < >= <=`, lowest precedence. Without `bool` they filter, keeping the vector's samples and labels; with `bool` they return 1 or 0 and drop the metric name; two scalars need `bool`. Staleness alerts such as `time() - last_success_timestamp_seconds > 600` work as written |
+| Arithmetic | `+ - * /` on scalars and vectors; vector-to-vector matching is one-to-one on identical label sets after dropping the metric name, or on the labels in `on (...)`, or on all but those in `ignoring (...)` (the result keeps only the `on` labels, or drops the `ignoring` ones) |
+| Comparisons | `== != > < >= <=`, lowest precedence. Without `bool` they filter, keeping the vector's samples and labels; with `bool` they return 1 or 0 and drop the metric name; two scalars need `bool`. Staleness alerts such as `time() - last_success_timestamp_seconds > 600` work as written. `on (...)` and `ignoring (...)` work as for arithmetic |
+| Set operators | `and`, `or`, `unless` between two vectors, with optional `on (...)` / `ignoring (...)`; labels are kept as they are. `or` binds loosest, then `and` / `unless`, then comparisons, as in Prometheus |
 | Range queries | `start`, `end`, `step`; at most 11,000 points per series |
 | Limits | at most 1,000,000 raw samples read per selector |
 
@@ -30,8 +31,8 @@ Selectors without a metric name work as in Prometheus: `{service="checkout-api"}
 
 A series that repeats a sample at the same timestamp (imported data can) keeps the first one, as Prometheus does; the rest are ignored.
 
-Not supported (error): `offset`, `@`, subqueries, `on` / `ignoring` / `group_left` /
-`group_right`, `and` / `or` / `unless`, `%`, `^`,
+Not supported (error): `offset`, `@`, subqueries, `group_left` / `group_right`
+(many-to-one matching: aggregate one side first), `%`, `^`,
 and any function not listed.
 
 Results follow the Prometheus HTTP API shapes: `vector` (instant), `matrix` (range) and

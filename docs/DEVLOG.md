@@ -12,6 +12,12 @@ Left / follow-ups: ...
 PR: <link>
 ```
 
+## 2026-12-11 · IRB-521 · PromQL set operators and on/ignoring
+Plan: agents in the lab-pack runs sent `or` and `on(...)` and got "not supported". Add `and`, `or`, `unless` (Prometheus precedence: `or` lowest, then `and`/`unless`, then comparisons) and `on (...)` / `ignoring (...)` for arithmetic, comparisons and set operators, with Prometheus result labels. `group_left` / `group_right` stay unsupported with a hint. Files: `promql.py`, `test_promql.py`, QUERY-LANGUAGES.md.
+Result: as planned. One-to-one matching is shared by arithmetic and comparisons; a duplicate on the left now only errors when it matches, as in Prometheus. Set operators need vectors on both sides; `on`/`ignoring` with a scalar is an error. 5 new tests, error cases updated.
+Left / follow-ups: `group_left` / `group_right` if transcripts ask for them.
+PR: see IRB-521 PR
+
 ## 2026-12-11 · IRB-520 · `bench compare` same-pack note
 Plan: `same_pack` was true only when every batch used one pack, so the three-agent lab comparison (same five packs for each agent) printed "batches cover different packs". Make it compare each agent's set of packs. Files: `scorecard.py`, a test in `test_scorecard.py`, CHECKS.md.
 Result: `same_pack` is true when every agent ran the same set of packs. The lab-pack comparison no longer prints the note.
