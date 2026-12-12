@@ -88,11 +88,12 @@ def _by(result, label):
         ("up offset 5m", "'offset' is not supported"),
         ("up @ 100", "'@' modifiers"),
         ("rate(up[5m])[30m:1m]", "subqueries"),
-        ("up > on(job) up", "'on' modifiers are not supported"),
+        ("up > on(job) group_left up", "'group_left' \\(many-to-one matching\\) is not supported"),
         ("time(1)", "time\\(\\) takes 0 argument"),
         ("vector()", "vector\\(\\) takes 1 argument"),
-        ("up / on(job) other", "'on' modifiers"),
-        ("up and other", "set operator"),
+        ("up / ignoring(job) group_right other", "'group_right'"),
+        ("up + bool other", "'bool' applies only to comparisons"),
+        ("up and on(job other", "expected"),
         ("predict_linear(up[5m], 60)", "function 'predict_linear' is not supported"),
         ("up[5m]", "must be wrapped in a function"),
         ("sum(up[5m])", "must be wrapped in a function"),
@@ -411,6 +412,62 @@ def test_comparison_binds_looser_than_arithmetic(synthetic):
     assert (
         instant_query(synthetic, "time() - (pool_wait * 0 + time() - 900) > 1000")["result"] == []
     )
+
+
+def test_or_keeps_the_left_side_and_adds_unmatched_right(synthetic):
+    r = instant_query(synthetic, 'pool_wait{service="search-api"} * 10 or pool_wait')
+    assert _values(r) == {
+        (("service", "search-api"),): 1.0,  # from the left: arithmetic dropped the name
+        (("__name__", "pool_wait"), ("service", "checkout-api")): 0.4,
+    }
+    # the name is not part of the match, so the right side adds nothing here
+    assert _by(instant_query(synthetic, "pool_wait * 10 or pool_wait"), "service") == {
+        "checkout-api": 4.0,
+        "search-api": 1.0,
+    }
+
+
+def test_and_and_unless_filter_the_left_side(synthetic):
+    r = instant_query(synthetic, "pool_wait and pool_wait > 0.2")
+    assert [x["metric"] for x in r["result"]] == [
+        {"__name__": "pool_wait", "service": "checkout-api"}
+    ]
+    assert _by(instant_query(synthetic, "pool_wait unless pool_wait > 0.2"), "service") == {
+        "search-api": 0.1
+    }
+    r = instant_query(synthetic, 'pool_wait and on(service) reqs_total{code="500"}')
+    assert _by(r, "service") == {"checkout-api": 0.4}
+
+
+def test_set_operator_precedence(synthetic):
+    # or binds loosest, then and/unless, then comparisons
+    r = instant_query(synthetic, "pool_wait > 0.2 or pool_wait < 0.2")
+    assert _by(r, "service") == {"checkout-api": 0.4, "search-api": 0.1}
+    r = instant_query(synthetic, "pool_wait and pool_wait > 0.2 or pool_wait < 0.2")
+    assert _by(r, "service") == {"checkout-api": 0.4, "search-api": 0.1}
+    r = instant_query(synthetic, "pool_wait unless pool_wait > 0.2 or pool_wait > 0.2")
+    assert _by(r, "service") == {"checkout-api": 0.4, "search-api": 0.1}
+
+
+def test_ignoring_and_on_match_vectors_with_different_labels(synthetic):
+    errors, ok = 'reqs_total{code="500"}', 'reqs_total{code="200"}'
+    assert instant_query(synthetic, f"{errors} / {ok}")["result"] == []  # code differs
+    r = instant_query(synthetic, f"{errors} / ignoring(code) {ok}")
+    assert _values(r) == {(("service", "checkout-api"),): 24 / 1240}
+    r = instant_query(synthetic, f"{errors} / on(service) {ok}")
+    assert _values(r) == {(("service", "checkout-api"),): 24 / 1240}
+    # a filtering comparison with on() keeps only the on() labels, as Prometheus
+    r = instant_query(synthetic, f"{errors} > on(service) pool_wait")
+    assert _values(r) == {(("service", "checkout-api"),): 24.0}
+
+
+def test_matching_errors(synthetic):
+    with pytest.raises(PromQLError, match="many-to-many matching on the left-hand side"):
+        instant_query(synthetic, "reqs_total / on(service) pool_wait")
+    with pytest.raises(PromQLError, match="needs a vector on both sides"):
+        instant_query(synthetic, "1 or pool_wait")
+    with pytest.raises(PromQLError, match="only allowed between two vectors"):
+        instant_query(synthetic, "pool_wait + on(service) 1")
 
 
 def test_scalar_comparison_needs_bool(synthetic):

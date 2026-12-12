@@ -19,14 +19,17 @@ Supported:
 - aggregations ``sum``, ``avg``, ``min``, ``max``, ``count``, ``topk``, ``bottomk`` with
   ``by (...)`` or ``without (...)``, before or after the arguments
 - arithmetic ``+ - * /`` between scalars and vectors; vector-to-vector matches one-to-one on
-  identical label sets (after dropping the metric name)
+  identical label sets (after dropping the metric name), or on the labels listed in
+  ``on (...)``, or on all but those in ``ignoring (...)``
 - comparisons ``== != > < >= <=`` (lowest precedence), as Prometheus: without ``bool`` they
   filter, keeping the vector's samples (and labels) where the comparison holds; with
   ``bool`` they return 1 or 0 and drop the metric name. Two scalars need ``bool``. So a
   staleness alert such as ``time() - last_success_timestamp_seconds > 600`` works as written
+- set operators ``and``, ``or``, ``unless`` between vectors (``or`` lowest, then ``and`` and
+  ``unless``, then comparisons), with ``on (...)`` or ``ignoring (...)``, as Prometheus
 
-Anything else (``offset``, ``@``, subqueries, ``on``/``ignoring``/``group_left``, ``%``,
-``^``, set operators, other functions) raises :class:`PromQLError` instead of returning
+Anything else (``offset``, ``@``, subqueries, ``group_left``/``group_right``, ``%``,
+``^``, other functions) raises :class:`PromQLError` instead of returning
 wrong data. Query times after ``clock.now`` are clamped to ``clock.now``.
 """
 
@@ -65,6 +68,7 @@ RANGE_FUNCTIONS = {
 }
 FUNCTIONS = RANGE_FUNCTIONS | {"histogram_quantile", "abs", "time", "vector"}
 COMPARISONS = {"==", "!=", ">", "<", ">=", "<="}
+SET_OPERATORS = {"and", "or", "unless"}
 _ARITY = {"histogram_quantile": 2, "time": 0}
 
 
@@ -167,6 +171,9 @@ class Binary:
     lhs: Node
     rhs: Node
     bool_mod: bool = False  # comparisons only: return 1/0 instead of filtering
+    # vector matching: on (...) when ``on``, else ignoring (...); the default is ignoring ()
+    matching: tuple[str, ...] = ()
+    on: bool = False
 
 
 @dataclass(frozen=True)
@@ -199,7 +206,7 @@ class _Parser:
         return t
 
     def parse(self) -> Node:
-        node = self.comparison()
+        node = self.or_expr()
         if self.tok.kind != "eof":
             self._unsupported_or_fail()
         return node
@@ -208,9 +215,23 @@ class _Parser:
         t = self.tok
         if t.text in {"%", "^"}:
             raise PromQLError(f"operator {t.text!r} is not supported")
-        if t.text in {"and", "or", "unless"}:
-            raise PromQLError(f"set operator {t.text!r} is not supported")
         raise PromQLError(f"unexpected {t.text!r} at position {t.pos}")
+
+    def or_expr(self) -> Node:
+        node = self.and_expr()
+        while self.tok.text == "or":
+            self.take()
+            labels, on = self._matching()
+            node = Binary("or", node, self.and_expr(), False, labels, on)
+        return node
+
+    def and_expr(self) -> Node:
+        node = self.comparison()
+        while self.tok.text in {"and", "unless"}:
+            op = self.take().text
+            labels, on = self._matching()
+            node = Binary(op, node, self.comparison(), False, labels, on)
+        return node
 
     def comparison(self) -> Node:
         node = self.expr()
@@ -220,28 +241,48 @@ class _Parser:
             if self.tok.text == "bool":
                 self.take()
                 bool_mod = True
-            if self.tok.text in {"on", "ignoring"}:
-                raise PromQLError(f"{self.tok.text!r} modifiers are not supported")
-            node = Binary(op, node, self.expr(), bool_mod)
+            labels, on = self._matching()
+            node = Binary(op, node, self.expr(), bool_mod, labels, on)
         return node
 
     def expr(self) -> Node:
         node = self.term()
         while self.tok.text in {"+", "-"}:
             op = self.take().text
-            node = Binary(op, node, self._operand())
+            labels, on = self._matching()
+            node = Binary(op, node, self._operand(), False, labels, on)
         return node
 
     def term(self) -> Node:
         node = self.unary()
         while self.tok.text in {"*", "/"}:
             op = self.take().text
-            node = Binary(op, node, self._operand(unary=True))
+            labels, on = self._matching()
+            node = Binary(op, node, self._operand(unary=True), False, labels, on)
         return node
 
+    def _matching(self) -> tuple[tuple[str, ...], bool]:
+        """An optional ``on (...)`` or ``ignoring (...)`` after a binary operator."""
+        if self.tok.text not in {"on", "ignoring"}:
+            return (), False
+        on = self.take().text == "on"
+        self.take("(")
+        labels: list[str] = []
+        while self.tok.text != ")":
+            labels.append(self.take(kind="ident").text)
+            if self.tok.text == ",":
+                self.take(",")
+        self.take(")")
+        if self.tok.text in {"group_left", "group_right"}:
+            raise PromQLError(
+                f"{self.tok.text!r} (many-to-one matching) is not supported; "
+                "aggregate one side first, e.g. with sum by (...)"
+            )
+        return tuple(labels), on
+
     def _operand(self, unary: bool = False) -> Node:
-        if self.tok.text in {"on", "ignoring", "bool"}:
-            raise PromQLError(f"{self.tok.text!r} modifiers are not supported")
+        if self.tok.text == "bool":
+            raise PromQLError("'bool' applies only to comparisons")
         return self.unary() if unary else self.term()
 
     def unary(self) -> Node:
@@ -619,8 +660,14 @@ class _Evaluator:
     def _binary(self, node: Binary, t: float) -> float | Vector:
         lhs, rhs = self.eval(node.lhs, t), self.eval(node.rhs, t)
         op = node.op
+        if (node.matching or node.on) and not (isinstance(lhs, dict) and isinstance(rhs, dict)):
+            raise PromQLError("'on' and 'ignoring' are only allowed between two vectors")
+        if op in SET_OPERATORS:
+            if not (isinstance(lhs, dict) and isinstance(rhs, dict)):
+                raise PromQLError(f"set operator {op!r} needs a vector on both sides")
+            return _set_op(op, lhs, rhs, node)
         if op in COMPARISONS:
-            return _compare(op, lhs, rhs, node.bool_mod)
+            return _compare(op, lhs, rhs, node)
         if isinstance(lhs, float) and isinstance(rhs, float):
             return _arith(op, lhs, rhs)
         if isinstance(lhs, dict) and isinstance(rhs, float):
@@ -628,20 +675,70 @@ class _Evaluator:
         if isinstance(lhs, float) and isinstance(rhs, dict):
             return {_drop_name(k): _arith(op, lhs, v) for k, v in rhs.items()}
         assert isinstance(lhs, dict) and isinstance(rhs, dict)
-        right: dict[Labels, float] = {}
-        for k, v in rhs.items():
-            key = _drop_name(k)
-            if key in right:
-                raise PromQLError("many-to-many matching on the right-hand side is not supported")
-            right[key] = v
-        out: Vector = {}
-        for k, v in lhs.items():
-            key = _drop_name(k)
-            if key in out:
-                raise PromQLError("many-to-many matching on the left-hand side is not supported")
-            if key in right:
-                out[key] = _arith(op, v, right[key])
-        return out
+        return {
+            _result_labels(k, node, drop_name=True): _arith(op, lv, rv)
+            for k, lv, rv in _one_to_one(lhs, rhs, node)
+        }
+
+
+def _signature(labels: Labels, node: Binary) -> Labels:
+    """The labels two samples must share to match: those in ``on (...)``, or all but the
+    metric name and those in ``ignoring (...)``."""
+    if node.on:
+        return tuple(kv for kv in labels if kv[0] in node.matching)
+    return tuple(kv for kv in labels if kv[0] != NAME and kv[0] not in node.matching)
+
+
+def _result_labels(labels: Labels, node: Binary, drop_name: bool) -> Labels:
+    """Prometheus one-to-one result labels: only the ``on`` labels, or all but the
+    ``ignoring`` ones; arithmetic and ``bool`` comparisons also drop the metric name."""
+    if node.on:
+        return tuple(kv for kv in labels if kv[0] in node.matching)
+    return tuple(
+        kv for kv in labels if kv[0] not in node.matching and not (drop_name and kv[0] == NAME)
+    )
+
+
+def _one_to_one(lhs: Vector, rhs: Vector, node: Binary) -> list[tuple[Labels, float, float]]:
+    """Pairs of matching samples ``(lhs labels, lhs value, rhs value)``, in lhs order."""
+    right: dict[Labels, float] = {}
+    for k, v in rhs.items():
+        sig = _signature(k, node)
+        if sig in right:
+            raise PromQLError(
+                "many-to-many matching on the right-hand side is not supported; "
+                "use on (...) or ignoring (...) so each side has one sample per match"
+            )
+        right[sig] = v
+    pairs: list[tuple[Labels, float, float]] = []
+    matched: set[Labels] = set()
+    for k, v in lhs.items():
+        sig = _signature(k, node)
+        if sig not in right:
+            continue
+        if sig in matched:
+            raise PromQLError(
+                "many-to-many matching on the left-hand side is not supported; "
+                "use on (...) or ignoring (...) so each side has one sample per match"
+            )
+        matched.add(sig)
+        pairs.append((k, v, right[sig]))
+    return pairs
+
+
+def _set_op(op: str, lhs: Vector, rhs: Vector, node: Binary) -> Vector:
+    """Prometheus ``and``, ``or`` and ``unless``: labels are kept as they are."""
+    right = {_signature(k, node) for k in rhs}
+    if op == "and":
+        return {k: v for k, v in lhs.items() if _signature(k, node) in right}
+    if op == "unless":
+        return {k: v for k, v in lhs.items() if _signature(k, node) not in right}
+    left = {_signature(k, node) for k in lhs}
+    out = dict(lhs)
+    for k, v in rhs.items():
+        if _signature(k, node) not in left:
+            out.setdefault(k, v)
+    return out
 
 
 def _holds(op: str, a: float, b: float) -> bool:
@@ -658,8 +755,9 @@ def _holds(op: str, a: float, b: float) -> bool:
     return a <= b
 
 
-def _compare(op: str, lhs: float | Vector, rhs: float | Vector, bool_mod: bool) -> float | Vector:
+def _compare(op: str, lhs: float | Vector, rhs: float | Vector, node: Binary) -> float | Vector:
     """Prometheus comparison semantics (filter, or 1/0 with ``bool``)."""
+    bool_mod = node.bool_mod
     if isinstance(lhs, float) and isinstance(rhs, float):
         if not bool_mod:
             raise PromQLError("comparisons between scalars must use bool, e.g. 1 > bool 0")
@@ -670,21 +768,10 @@ def _compare(op: str, lhs: float | Vector, rhs: float | Vector, bool_mod: bool) 
         pairs = [(k, v, _holds(op, lhs, v)) for k, v in rhs.items()]
     else:
         assert isinstance(lhs, dict) and isinstance(rhs, dict)
-        right: dict[Labels, float] = {}
-        for k, v in rhs.items():
-            key = _drop_name(k)
-            if key in right:
-                raise PromQLError("many-to-many matching on the right-hand side is not supported")
-            right[key] = v
-        pairs = []
-        seen: set[Labels] = set()
-        for k, v in lhs.items():
-            key = _drop_name(k)
-            if key in seen:
-                raise PromQLError("many-to-many matching on the left-hand side is not supported")
-            seen.add(key)
-            if key in right:
-                pairs.append((k, v, _holds(op, v, right[key])))
+        pairs = [
+            (_result_labels(k, node, drop_name=False), lv, _holds(op, lv, rv))
+            for k, lv, rv in _one_to_one(lhs, rhs, node)
+        ]
     if bool_mod:
         return {_drop_name(k): 1.0 if ok else 0.0 for k, _v, ok in pairs}
     return {k: v for k, v, ok in pairs if ok}

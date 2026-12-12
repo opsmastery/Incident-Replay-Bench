@@ -51,6 +51,8 @@ Everything so far; the first tagged release will be `v0.1.0-rc1`.
 - Fixed: `rate()` and `increase()` crashed with a division by zero when a series repeated a
   sample at the same timestamp (found in the ITBench imports). Repeated samples now count
   once, as in Prometheus.
+- PromQL: set operators `and`, `or`, `unless`, and `on (...)` / `ignoring (...)` vector
+  matching for arithmetic, comparisons and set operators.
 - Fixed: `bench compare` said "batches cover different packs" whenever a comparison spanned
   more than one pack, even when every agent ran the same packs.
 - Fixed: a tool that failed with an unexpected error left no transcript entry. The call is
