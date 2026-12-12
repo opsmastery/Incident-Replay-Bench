@@ -154,6 +154,21 @@ def test_search_window_and_limit(synthetic):
     assert [t["trace_id"] for t in search_traces(synthetic, limit=1)["traces"]] == [A]
     with pytest.raises(TraceQueryError, match="limit"):
         search_traces(synthetic, limit=0)
+
+
+def test_a_limit_above_the_cap_is_capped_not_refused(synthetic, monkeypatch):
+    from replay_bench import traces
+
+    full = search_traces(synthetic, limit=100)
+    assert "capped_at" not in full
+    big = search_traces(synthetic, limit=200)
+    assert big["traces"] == full["traces"] and big["capped_at"] == traces.MAX_TRACES
+    monkeypatch.setattr(traces, "MAX_TRACES", 1)
+    assert search_traces(synthetic, limit=5)["count"] == 1
+    assert slowest_spans(synthetic, limit=5000)["capped_at"] == traces.MAX_SPANS
+    for bad in (0, -1, True, 2.5):
+        with pytest.raises(TraceQueryError, match="positive integer"):
+            search_traces(synthetic, limit=bad)
     with pytest.raises(TraceQueryError, match="status"):
         search_traces(synthetic, status="broken")
     with pytest.raises(TraceQueryError, match="negative"):

@@ -51,6 +51,8 @@ Everything so far; the first tagged release will be `v0.1.0-rc1`.
 - Fixed: `rate()` and `increase()` crashed with a division by zero when a series repeated a
   sample at the same timestamp (found in the ITBench imports). Repeated samples now count
   once, as in Prometheus.
+- `get_traces` caps a `limit` above 100 traces (1,000 slowest spans) and reports `capped_at`,
+  instead of refusing the call.
 - PromQL: set operators `and`, `or`, `unless`, and `on (...)` / `ignoring (...)` vector
   matching for arithmetic, comparisons and set operators.
 - Fixed: `bench compare` said "batches cover different packs" whenever a comparison spanned

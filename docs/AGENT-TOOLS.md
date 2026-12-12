@@ -32,7 +32,7 @@ Time arguments accept ISO 8601 with a timezone (`2025-07-14T15:00:00Z`), `now`, 
 | --- | --- | --- |
 | `query_metrics` | `query` (PromQL), `time`, or `start` / `end` / `step` | `vector` / `scalar` (instant) or `matrix` (range); subset in `docs/QUERY-LANGUAGES.md` |
 | `search_logs` | `query` (LogQL), `start`, `end`, `limit` (≤ 5000), `direction`, `step` | `streams` for a log query; `vector` / `matrix` for `count_over_time` / `rate` |
-| `get_traces` | `trace_id`; or `service`, `operation`, `status`, `min_duration_ms`, `attributes`, `start`, `end`, `limit`, `slowest_spans` | one trace's finished spans, trace summaries, or the slowest spans |
+| `get_traces` | `trace_id`; or `service`, `operation`, `status`, `min_duration_ms`, `attributes`, `start`, `end`, `limit` (default 20; up to 100 traces or 1,000 spans), `slowest_spans` | one trace's finished spans, trace summaries, or the slowest spans; a larger `limit` is capped, and the result says `capped_at` |
 | `list_changes` | `service`, `type`, `start`, `end` | changes that have happened by now, oldest first |
 | `get_topology` | `service` | services with `depends_on` and `dependents` |
 | `get_k8s_state` | `kind`, `namespace`, `name`, `limit` (default 50, ≤ 200) | Kubernetes objects as they are now, from `k8s/objects.jsonl`: per object, the latest version observed by now; deleted objects are gone. Without `kind` or `name`: `summary` (count per kind and namespace) and `total`. With them: `objects` (`kind`, `api_version`, `namespace`, `name`, `uid`, `observed_at`, `object`), `count`, `total`, `truncated` and a `hint` to narrow. `kind` is case-insensitive and takes plurals and kubectl short names (`pods`, `Pod`, `po`); an unknown kind gives no objects and `kinds_present` |
