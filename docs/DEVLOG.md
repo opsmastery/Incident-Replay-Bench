@@ -12,6 +12,12 @@ Left / follow-ups: ...
 PR: <link>
 ```
 
+## 2026-12-12 · IRB-525 · ConfigMap data changes in changes.json
+Plan: pack 7 (ITBench scenario 7) separated no agent: the fault is a flagd ConfigMap edit, visible only in `k8s/objects.jsonl`, and no agent looked there. A real change feed lists config edits, so the importer should too. List ConfigMaps in the application namespaces whose `data` or `binaryData` changed inside the window as `config` changes, naming the changed keys but not the values. Created (by `creationTimestamp` in the window) and deleted ConfigMaps count; label and annotation edits do not. Files: `itbench.py`, `test_itbench.py`, PACK-SPEC, ITBENCH-IMPORTER-GUIDE.
+Result: as planned. Jason chose this over leaving the change in the object snapshot only, knowing it makes pack 7 easier.
+Left / follow-ups: re-import the five lab packs and rerun the agents (paid; Jason runs them).
+PR: see IRB-525 PR
+
 ## 2026-12-11 · IRB-524 · PromQL group_left and group_right
 Plan: finish vector matching after IRB-521. `group_left` / `group_right` (with an optional label list) after `on` or `ignoring`; Prometheus result labels (the many side's, name dropped for arithmetic and `bool`, listed labels copied from the one side or removed when it lacks them); errors for a non-unique one side, colliding results, grouping on set operators, and a label in both `on` and `group_*`. Files: `promql.py`, `test_promql.py`, QUERY-LANGUAGES.md.
 Result: as planned. Arithmetic and comparisons share one matcher (`_matched`), so grouping works for both. 4 new tests, parser error cases updated.

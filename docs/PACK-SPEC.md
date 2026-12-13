@@ -459,7 +459,10 @@ What it does:
 - **Traces, logs**: copied; spans whose parent is in another service give `topology.json`.
 - **Kubernetes events**: one per event uid (the export repeats each one). Deployment
   scaling in the ground truth's namespaces becomes `changes.json`; scaling elsewhere is
-  cluster or recording tooling and is left out. ITBench injects faults with Chaos Mesh,
+  cluster or recording tooling and is left out. ConfigMaps in those namespaces whose
+  `data` changes inside the window also become `config` changes, naming the keys that
+  changed (`ConfigMap otel-demo/flagd-config updated: demo.flagd.json`), never the new
+  values: those stay in `k8s/objects.jsonl`. Label and annotation edits are not changes. ITBench injects faults with Chaos Mesh,
   whose events name the experiment outright; `--hide-fault-objects` drops them (tag
   `fault-objects-hidden`). Without it the leak scanner flags them.
 - **Kubernetes objects** (`k8s_objects_raw.tsv`) become `k8s/objects.jsonl`. A row's

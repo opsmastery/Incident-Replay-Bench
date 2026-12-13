@@ -60,7 +60,7 @@ The importer converts ITBench files into Incident Replay Bench pack structure:
 | `otel_logs_raw.tsv` | `telemetry/logs.parquet` |
 | `otel_traces_raw.tsv` | `telemetry/traces.parquet` |
 | `k8s_events_raw.tsv` | `telemetry/events.json` and `changes.json` |
-| `k8s_objects_raw.tsv` | `k8s/objects.jsonl` (no Secrets; see PACK-SPEC, `k8s/`) |
+| `k8s_objects_raw.tsv` | `k8s/objects.jsonl` (no Secrets; see PACK-SPEC, `k8s/`); ConfigMap data changes also go to `changes.json` |
 | `ground_truth.yaml` | `truth.yaml` |
 
 ## Validation
@@ -86,7 +86,7 @@ OK    traces: 2345
 OK    events: 123
 OK    changes: 45
 OK    fault-injector events hidden: 12
-NOTE  no deployment changes in the window: changes.json is empty
+NOTE  no deployment or ConfigMap changes in the window: changes.json is empty
 OK    wrote my-imported-pack (valid; review: pending). Run bench pack validate for leaks.
 ```
 
@@ -110,8 +110,8 @@ OK    wrote my-imported-pack (valid; review: pending). Run bench pack validate f
    - A human reviewer should verify these mappings
 
 2. **Empty changes.json**: 
-   - Some scenarios have no application deployments in the window
-   - This is normal for ITBench scenarios that use fault injection tools rather than deployments
+   - Some scenarios have no application deployments or ConfigMap changes in the window
+   - This is normal for ITBench scenarios that use fault injection tools rather than deployments or config
 
 3. **Leak scanner warnings**:
    - These are expected false positives from system evidence (quota rejections, crash-loop events)
