@@ -17,7 +17,8 @@ ITBench file                    pack file
                                 ``topology.json``
 ``k8s_events_raw.tsv``          ``telemetry/events.json`` (one per event uid);
                                 deployment scaling becomes ``changes.json``
-``k8s_objects_raw.tsv``         ``k8s/objects.jsonl`` (see :func:`k8s_objects`)
+``k8s_objects_raw.tsv``         ``k8s/objects.jsonl`` (see :func:`k8s_objects`);
+                                ConfigMap data changes become ``changes.json``
 ``ground_truth.yaml``           ``truth.yaml`` (see :func:`truth_from_ground_truth`)
 ==============================  =================================================
 
@@ -712,6 +713,65 @@ def k8s_objects(
     return result
 
 
+def config_changes(
+    objects: list[k8s.K8sObject],
+    window: tuple[datetime, datetime],
+    app_namespaces: frozenset[str] = frozenset({"otel-demo"}),
+) -> list[dict[str, Any]]:
+    """ConfigMaps in the application namespaces whose ``data`` or ``binaryData`` changed
+    inside ``window``, as ``config`` changes. The description names the keys that changed,
+    not their values: the new contents stay in ``k8s/objects.jsonl``, as a real change feed
+    links to the object rather than quoting it. Label and annotation changes (leader
+    election, Helm bookkeeping) are not changes."""
+    by_uid: dict[str, list[k8s.K8sObject]] = {}
+    for o in objects:
+        if o.kind == "ConfigMap" and o.namespace in app_namespaces:
+            by_uid.setdefault(o.uid, []).append(o)
+    changes: list[dict[str, Any]] = []
+    for versions in by_uid.values():
+        versions.sort(key=k8s.K8sObject.sort_key)
+        before: dict[str, Any] | None = None
+        for v in versions:
+            data = {} if v.deleted else _config_data(v.object)
+            if before is None and not v.deleted and not _created_in(v, window):
+                before = data  # first sight of an older object: its starting state
+                continue
+            if v.observed_at >= window[0] and before != data:
+                ref = f"ConfigMap {v.namespace}/{v.name}"
+                if v.deleted:
+                    what = f"{ref} deleted"
+                elif before is None:
+                    what = f"{ref} created"
+                else:
+                    keys = sorted(
+                        k for k in before.keys() | data.keys() if before.get(k) != data.get(k)
+                    )
+                    what = f"{ref} updated: " + ", ".join(keys)
+                changes.append(
+                    {"timestamp": _iso(v.observed_at), "type": "config", "description": what}
+                )
+            before = None if v.deleted else data
+    return sorted(changes, key=lambda c: (c["timestamp"], c["description"]))
+
+
+def _created_in(o: k8s.K8sObject, window: tuple[datetime, datetime]) -> bool:
+    stamp = (o.object.get("metadata") or {}).get("creationTimestamp")
+    try:
+        created = parse_ts(str(stamp)) if stamp else None
+    except ValueError:
+        created = None
+    return created is not None and created >= window[0]
+
+
+def _config_data(obj: dict[str, Any]) -> dict[str, Any]:
+    out: dict[str, Any] = {}
+    for field_name in ("data", "binaryData"):
+        values = obj.get(field_name)
+        if isinstance(values, dict):
+            out.update(values)
+    return out
+
+
 # ---------------------------------------------------------------- truth
 
 
@@ -863,6 +923,8 @@ def import_scenario(
     window = (t0 - timedelta(minutes=before), t0 + timedelta(minutes=after))
     events, changes, hidden = k8s_events(scenario, window, hide_fault_objects, app_namespaces(gt))
     objects = k8s_objects(scenario, window, hide_fault_objects)
+    changes += config_changes(objects.objects, window, app_namespaces(gt))
+    changes.sort(key=lambda c: (c["timestamp"], c.get("type", ""), c["description"]))
     for a in alerts:
         events.append(
             {
@@ -956,7 +1018,9 @@ def import_scenario(
     )
     (out / "README.md").write_text(_readme(name, snapshot, bool(objects.objects)), encoding="utf-8")
     if not changes:
-        report.review.append("no deployment changes in the window: changes.json is empty")
+        report.review.append(
+            "no deployment or ConfigMap changes in the window: changes.json is empty"
+        )
     return report
 
 

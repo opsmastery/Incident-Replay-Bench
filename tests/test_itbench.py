@@ -695,6 +695,73 @@ def test_hide_fault_objects_hides_the_injectors_install(scenario, tmp_path):
     assert validate_pack(report.pack) == []
 
 
+def _configmap(name, uid, data, ns="otel-demo", created="2025-12-01T00:00:00Z", **meta):
+    return _k8s(
+        "ConfigMap", name, uid, ns=ns, data=data, meta={"creationTimestamp": created, **meta}
+    )
+
+
+def test_configmap_data_changes_become_config_changes(scenario, tmp_path):
+    flags = _configmap("flagd-config", "cm-f", {"flags.json": '{"pay": "off"}', "other": "x"})
+    flipped = {**flags, "data": {"flags.json": '{"pay": "on"}', "other": "x"}}
+    relabelled = {**flipped, "metadata": {**flipped["metadata"], "annotations": {"lease": "2"}}}
+    rows = [
+        ("2025-12-15 09:40:00", _watch("ADDED", flags)),  # starting state, before the window
+        ("2025-12-15 10:00:50", _watch("MODIFIED", flipped)),
+        ("2025-12-15 10:01:10", _watch("MODIFIED", relabelled)),  # annotations only
+        # first seen inside the window but created long before: not a change
+        ("2025-12-15 10:00:55", _watch("ADDED", _configmap("old", "cm-o", {"a": "1"}))),
+        # created inside the window, then deleted
+        (
+            "2025-12-15 10:01:20",
+            _watch("ADDED", _configmap("new", "cm-n", {"a": "1"}, created="2025-12-15T10:01:20Z")),
+        ),
+        (
+            "2025-12-15 10:01:40",
+            _watch(
+                "DELETED", _configmap("new", "cm-n", {"a": "1"}, created="2025-12-15T10:01:20Z")
+            ),
+        ),
+        # outside the application namespaces: tooling, not a change
+        (
+            "2025-12-15 10:00:51",
+            _watch(
+                "ADDED",
+                _configmap("rec", "cm-r", {"a": "2"}, ns="tooling", created="2025-12-15T10:00:51Z"),
+            ),
+        ),
+    ]
+    path = scenario / "k8s_objects_raw.tsv"
+    with path.open("a", newline="", encoding="utf-8") as f:
+        w = csv.writer(f, delimiter="\t", lineterminator="\n")
+        for when, body in rows:
+            w.writerow([when, when, "", "", body, ""])
+
+    report = _import(scenario, tmp_path)
+    changes = json.loads((report.pack / "changes.json").read_text())
+    config = [c for c in changes if c.get("type") == "config"]
+    assert config == [
+        {
+            "timestamp": "2025-12-15T10:00:50Z",
+            "type": "config",
+            "description": "ConfigMap otel-demo/flagd-config updated: flags.json",
+        },
+        {
+            "timestamp": "2025-12-15T10:01:20Z",
+            "type": "config",
+            "description": "ConfigMap otel-demo/new created",
+        },
+        {
+            "timestamp": "2025-12-15T10:01:40Z",
+            "type": "config",
+            "description": "ConfigMap otel-demo/new deleted",
+        },
+    ]
+    assert [c["timestamp"] for c in changes] == sorted(c["timestamp"] for c in changes)
+    assert "pay" not in json.dumps(config)  # names keys, never values
+    assert validate_pack(report.pack) == []
+
+
 def test_agent_sees_imported_state_through_the_clock(scenario, tmp_path):
     pytest.importorskip("duckdb")
     from replay_bench.agent_tools import IncidentWorld
