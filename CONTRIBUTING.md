@@ -64,6 +64,14 @@ them as a subprocess ([docs/ADAPTERS.md](docs/ADAPTERS.md)). Add the agent to
 `agents/registry.yaml` with a pinned version ([docs/AGENT-REGISTRY.md](docs/AGENT-REGISTRY.md)).
 Runs against paid model APIs cost money; say so in the pull request, and never commit keys.
 
+## Vendor parity rule
+
+The opsmastery tools share one list of supported observability vendors. When an adapter in any opsmastery tool gets a new vendor, every other opsmastery tool with vendor adapters is updated in the same pass: code, specs, docs, tests, vendor lists, and README or support matrices.
+
+- In irb, the observability adapters are the pack capture exporters in `src/replay_bench/lab/capture.py` (Prometheus, Loki, Tempo, Grafana) and the query layer in `src/replay_bench/promql.py`. The agent adapters in `src/replay_bench/adapters/` connect AI agents, not vendors, and are not covered by this rule.
+- If a vendor does not apply to this tool, the docs say so, with the reason, in the same pass. "Not yet" is not a reason.
+- A PR that adds a vendor links the matching PRs in the other opsmastery repos.
+
 ## Reporting a problem
 
 Open an issue with the command you ran, what you expected and what happened. If you find a
