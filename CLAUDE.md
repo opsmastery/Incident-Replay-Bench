@@ -6,7 +6,7 @@ Standing instructions for every Claude Code session in this repo. Read this firs
 
 Incident Replay Bench replays real past incidents against AI SRE agents and scores how well they find the root cause. An **incident pack** freezes an incident (telemetry, topology, changes, alert) plus a sealed `truth.yaml`. The **harness** serves the pack to an agent through mock MCP tools on a **simulated clock**. The **scorer** grades the agent's transcript against the truth.
 
-Source of truth for design: `docs/SPEC.md`. Plan and task list: `docs/SPRINTS.md`. Prior art and feature rationale: `docs/FEATURE-RESEARCH.md`.
+Source of truth for design: `docs/SPEC.md`. The plan, task list, devlog and feature research are the maintainer's working files and are kept outside this repository. Where this file says SPRINTS or DEVLOG, use the maintainer's copies.
 
 ## Commands
 
@@ -72,7 +72,7 @@ lab/scenarios/ lab seed scenarios (docs/LAB-SCENARIOS.md)
 examples/      scripted-run.yaml: run config for the scripted example agent; scenarios/: telemetry scenarios
 scripts/       example-pack generators; quickstart_check.sh (CI's clean-machine quickstart)
 tests/         pytest, one test file per module
-docs/          SPEC, SPRINTS, FEATURE-RESEARCH, PACK-SPEC, DIAGNOSIS-SPEC, QUERY-LANGUAGES, RUN-CONFIG, AGENT-TOOLS, TRANSCRIPT, LAB-SCENARIOS, LAB-GUIDE, CAPTURE, OPERATOR-MCP, ADAPTERS, AGENT-REGISTRY, CHECKS, JUDGE, SCRUB, PACK-AUTHORING, TELEMETRY-SCENARIOS, IMPORTERS-SPIKE, adr/, brand/ (logo set), DEVLOG
+docs/          SPEC, PACK-SPEC, DIAGNOSIS-SPEC, QUERY-LANGUAGES, RUN-CONFIG, AGENT-TOOLS, TRANSCRIPT, LAB-SCENARIOS, LAB-GUIDE, CAPTURE, OPERATOR-MCP, ADAPTERS, AGENT-REGISTRY, CHECKS, JUDGE, SCRUB, PACK-AUTHORING, TELEMETRY-SCENARIOS, IMPORTERS-SPIKE, adr/, brand/ (logo set)
 ```
 
 ## Invariants: never break these
