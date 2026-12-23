@@ -86,6 +86,14 @@ docs/          SPEC, SPRINTS, FEATURE-RESEARCH, PACK-SPEC, DIAGNOSIS-SPEC, QUERY
 7. **No invented ground truth.** Never write a `truth.yaml` for a real incident from memory. Public packs must cite the postmortem URL in `manifest.yaml` (`source:`) and set `review: pending` until a human reviews it.
 8. **No business content in this repo.** Pricing, customers, market and go-to-market material lives outside the repo. Do not add it, and do not read or write `../business/`.
 
+## Vendor parity rule
+
+The opsmastery tools share one list of supported observability vendors. When an adapter in any opsmastery tool gets a new vendor, every other opsmastery tool with vendor adapters is updated in the same pass: code, specs, docs, tests, vendor lists, and README or support matrices.
+
+- In this repo, observability adapters are the pack capture exporters in `src/replay_bench/lab/capture.py` and the query layer in `src/replay_bench/promql.py`. `src/replay_bench/adapters/` holds AI agent adapters, which are not vendors under this rule.
+- If a vendor does not apply to this tool, the docs say so, with the reason, in the same pass. "Not yet" is not a reason.
+- A PR that adds a vendor links the matching PRs in the other opsmastery repos.
+
 ## Conventions
 
 - Python 3.10+, type hints on public functions, dataclasses over dicts for internal models.
