@@ -8,6 +8,10 @@ All notable changes to this project are recorded here. The format follows
 
 Everything so far; the first tagged release will be `v0.1.0-rc1`.
 
+### Release
+
+- Release workflow (`.github/workflows/release.yml`, `scripts/release_build.sh`): a `v*` tag builds the sdist and wheel, an SBOM for each, and `checksums.txt` signed with keyless cosign as one Sigstore bundle, as a draft GitHub release. A pull request that changes the release setup builds the files unsigned; a manual run signs and verifies without publishing. See `docs/RELEASING.md`. No release has been tagged yet.
+
 ### Packs
 
 - Pack format v0 (`docs/PACK-SPEC.md`) with JSON Schemas for the manifest, truth, events,
