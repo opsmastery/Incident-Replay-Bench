@@ -103,7 +103,7 @@ class Truth:
 def parse_ts(value: str | datetime) -> datetime:
     if isinstance(value, datetime):
         return value
-    return datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    return datetime.fromisoformat(str(value))
 
 
 def _read_yaml(path: Path) -> Any:

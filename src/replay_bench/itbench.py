@@ -41,7 +41,7 @@ import math
 import re
 from collections.abc import Iterator
 from dataclasses import dataclass, field, replace
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
@@ -98,12 +98,8 @@ class ImportReport:
 def parse_ts(value: str) -> datetime:
     """A TSV timestamp (``2025-12-15 17:29:22.148794667``, no zone) as aware UTC.
     Nanoseconds are cut to microseconds."""
-    text = value.strip().replace("T", " ").rstrip("Z")
-    if "." in text:
-        head, frac = text.split(".", 1)
-        text = f"{head}.{frac[:6].ljust(6, '0')}"  # 3.10 needs 6 digits
-    dt = datetime.fromisoformat(text)
-    return dt.replace(tzinfo=timezone.utc) if dt.tzinfo is None else dt.astimezone(timezone.utc)
+    dt = datetime.fromisoformat(value.strip().rstrip("Z"))
+    return dt.replace(tzinfo=UTC) if dt.tzinfo is None else dt.astimezone(UTC)
 
 
 def parse_zulu(value: str) -> datetime:
@@ -149,7 +145,7 @@ def service_of_pod(pod: str) -> str:
 
 
 def _iso(dt: datetime) -> str:
-    return dt.astimezone(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
+    return dt.astimezone(UTC).isoformat(timespec="seconds").replace("+00:00", "Z")
 
 
 def _metric_type(name: str) -> str:
@@ -181,7 +177,7 @@ def _snapshot_time(path: Path) -> datetime | None:
         if not m:
             return None
         stamp = f"{m.group(1)}T{m.group(2)}:{m.group(3)}:{m.group(4)}"
-    return datetime.fromisoformat(stamp).replace(tzinfo=timezone.utc)
+    return datetime.fromisoformat(stamp).replace(tzinfo=UTC)
 
 
 def alert_files(scenario: Path) -> list[Path]:
@@ -902,8 +898,8 @@ def import_scenario(
     if not alerts:
         raise ImportError_("no firing alert in alerts/: nothing starts the incident")
     everything = (
-        datetime.min.replace(tzinfo=timezone.utc),
-        datetime.max.replace(tzinfo=timezone.utc),
+        datetime.min.replace(tzinfo=UTC),
+        datetime.max.replace(tzinfo=UTC),
     )
     metrics, repeated = drop_repeated_samples(metric_rows(scenario, everything))
     logs = log_rows(scenario, everything)

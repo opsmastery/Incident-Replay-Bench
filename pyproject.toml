@@ -3,7 +3,7 @@ name = "incident-replay-bench"
 version = "0.0.1"
 description = "Replay real past incidents against AI SRE agents and score how well they find the root cause."
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 license = { text = "Apache-2.0" }
 authors = [{ name = "Jason Vance" }]
 dependencies = [

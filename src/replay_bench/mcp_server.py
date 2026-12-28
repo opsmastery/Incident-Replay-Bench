@@ -11,11 +11,11 @@ Transports (stdio, streamable HTTP) and ``bench serve`` arrive in IRB-205.
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, NotRequired
 
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError as MCPToolError
-from typing_extensions import NotRequired, TypedDict  # pydantic needs these on < 3.12
+from typing_extensions import TypedDict  # pydantic needs this one on < 3.12
 
 from .agent_tools import IncidentWorld, ToolError
 from .pack import agent_visible_manifest

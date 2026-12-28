@@ -5,7 +5,7 @@ No real Docker or Grafana: a fake runner and a fake HTTP client stand in for bot
 
 import copy
 import json
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -18,7 +18,7 @@ from replay_bench.scenario import Scenario, load_scenario
 
 ROOT = Path(__file__).parent.parent
 EXAMPLE = load_scenario(ROOT / "lab" / "scenarios" / "example-payment-flag.yaml")
-T = datetime(2026, 1, 10, 14, 0, tzinfo=timezone.utc)
+T = datetime(2026, 1, 10, 14, 0, tzinfo=UTC)
 FLAGD = {
     "flags": {
         "paymentFailure": {

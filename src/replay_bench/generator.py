@@ -23,7 +23,7 @@ import math
 import random
 import re
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -51,7 +51,7 @@ def duration(value: str) -> timedelta:
 
 
 def _iso(dt: datetime) -> str:
-    return dt.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return dt.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 @dataclass
@@ -120,7 +120,7 @@ def parse_scenario(data: Any, seed: int | None = None) -> TelemetryScenario:
         raise GeneratorError("; ".join(problems))
     if _OFFSET.match(str(data["t0"])):
         raise GeneratorError("t0 must be an absolute ISO timestamp")
-    t0 = resolve_time(data["t0"], datetime(1970, 1, 1, tzinfo=timezone.utc))
+    t0 = resolve_time(data["t0"], datetime(1970, 1, 1, tzinfo=UTC))
     win = data["window"]
     sc = TelemetryScenario(
         data=data,

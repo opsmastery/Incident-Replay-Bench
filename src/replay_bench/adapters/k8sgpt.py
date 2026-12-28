@@ -281,7 +281,7 @@ class K8sGptAdapter(AgentAdapter):
                     out, err = await asyncio.wait_for(
                         proc.communicate(), timeout=self.config.timeout_seconds
                     )
-                except asyncio.TimeoutError:
+                except TimeoutError:
                     proc.kill()
                     await proc.wait()
                     raise RuntimeError(

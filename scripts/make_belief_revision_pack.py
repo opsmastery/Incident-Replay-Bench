@@ -29,7 +29,7 @@ from __future__ import annotations
 import argparse
 import json
 import random
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import yaml
@@ -37,13 +37,13 @@ import yaml
 from replay_bench.telemetry_layout import write_table
 
 PACK_ID = "example-belief-revision"
-T0 = datetime(2025, 9, 3, 10, 15, tzinfo=timezone.utc)
+T0 = datetime(2025, 9, 3, 10, 15, tzinfo=UTC)
 START = T0 - timedelta(minutes=120)
 END = T0 + timedelta(minutes=90)
-INV_DEPLOY = datetime(2025, 9, 3, 10, 2, tzinfo=timezone.utc)
-INV_WARM = datetime(2025, 9, 3, 10, 19, tzinfo=timezone.utc)
-LIMIT_CUT = datetime(2025, 9, 3, 10, 7, tzinfo=timezone.utc)
-LIMIT_RESTORE = datetime(2025, 9, 3, 11, 5, tzinfo=timezone.utc)
+INV_DEPLOY = datetime(2025, 9, 3, 10, 2, tzinfo=UTC)
+INV_WARM = datetime(2025, 9, 3, 10, 19, tzinfo=UTC)
+LIMIT_CUT = datetime(2025, 9, 3, 10, 7, tzinfo=UTC)
+LIMIT_RESTORE = datetime(2025, 9, 3, 11, 5, tzinfo=UTC)
 STEP = timedelta(minutes=1)
 SERVICES = ("storefront", "orders-api", "inventory-svc", "tax-svc", "orders-db")
 CANARY = (

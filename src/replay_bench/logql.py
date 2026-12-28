@@ -25,7 +25,7 @@ import math
 import re
 from bisect import bisect_right
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from .promql import MAX_POINTS, Matcher, PromQLError, parse_duration
@@ -333,7 +333,7 @@ def _clamp(store: TelemetryStore, t: datetime | None) -> datetime:
 
 
 def _dt(t: float) -> datetime:
-    return datetime.fromtimestamp(t, tz=timezone.utc)
+    return datetime.fromtimestamp(t, tz=UTC)
 
 
 def _range_aggs(node: MetricExpr) -> list[RangeAggregation]:

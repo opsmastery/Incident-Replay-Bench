@@ -16,7 +16,7 @@ column (``CLOCK_COLUMN``) that the simulated clock filters on.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -264,4 +264,4 @@ def utc(value: str) -> datetime:
     """Parse an ISO 8601 string to an aware UTC datetime (helper for writers and tests)."""
     from .pack import parse_ts
 
-    return parse_ts(value).astimezone(timezone.utc)
+    return parse_ts(value).astimezone(UTC)

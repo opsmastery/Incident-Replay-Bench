@@ -22,18 +22,18 @@ import argparse
 import json
 import math
 import random
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from replay_bench.telemetry_layout import write_table
 
-T0 = datetime(2025, 7, 14, 15, 42, tzinfo=timezone.utc)
+T0 = datetime(2025, 7, 14, 15, 42, tzinfo=UTC)
 START = T0 - timedelta(minutes=360)
 END = T0 + timedelta(minutes=120)
-POOL_CUT = datetime(2025, 7, 14, 15, 20, tzinfo=timezone.utc)
-POOL_REVERT = datetime(2025, 7, 14, 16, 10, tzinfo=timezone.utc)
-SEARCH_DEPLOY = datetime(2025, 7, 14, 14, 5, tzinfo=timezone.utc)
-BANNER_FLAG = datetime(2025, 7, 14, 15, 35, tzinfo=timezone.utc)
+POOL_CUT = datetime(2025, 7, 14, 15, 20, tzinfo=UTC)
+POOL_REVERT = datetime(2025, 7, 14, 16, 10, tzinfo=UTC)
+SEARCH_DEPLOY = datetime(2025, 7, 14, 14, 5, tzinfo=UTC)
+BANNER_FLAG = datetime(2025, 7, 14, 15, 35, tzinfo=UTC)
 
 SERVICES = ("web-frontend", "checkout-api", "search-api", "payments-gateway")
 BUCKETS = (0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0, 10.0)

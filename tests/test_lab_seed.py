@@ -6,7 +6,7 @@ symptom check and for capture, the flagd file in a temp folder and a fake Grafan
 """
 
 import json
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -25,7 +25,7 @@ from replay_bench.scenario import load_scenario
 ROOT = Path(__file__).parent.parent
 SCENARIO_PATH = ROOT / "lab" / "scenarios" / "example-payment-flag.yaml"
 SCENARIO = load_scenario(SCENARIO_PATH)
-START = datetime(2026, 1, 10, 13, 30, tzinfo=timezone.utc)
+START = datetime(2026, 1, 10, 13, 30, tzinfo=UTC)
 FAULT = START + timedelta(minutes=30)  # baseline_minutes
 FLAGD = {
     "flags": {
@@ -270,7 +270,7 @@ def test_prometheus_query_reads_vectors_and_scalars():
     query = prometheus_query(
         Capturer(CaptureConfig.from_mapping({"prometheus_url": "http://prom.test"}), get=get)
     )
-    at = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    at = datetime(2026, 1, 1, tzinfo=UTC)
     assert query("q", at) is None
     assert query("q", at) == 0.4
     assert query("q", at) == 2.0

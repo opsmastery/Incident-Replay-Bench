@@ -53,7 +53,7 @@ def _parse_date(value: Any) -> datetime:
         dt = value
     elif isinstance(value, str):
         try:
-            dt = datetime.fromisoformat(value.replace("Z", "+00:00"))
+            dt = datetime.fromisoformat(value)
         except ValueError:
             raise HistoryError("date must be an ISO 8601 timestamp") from None
     else:

@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -113,8 +113,9 @@ def _check_column(column: str) -> None:
 
 
 def _naive_utc(dt: datetime) -> datetime:
-    """Bind times as naive UTC: DuckDB needs pytz for tz-aware values on Python 3.10."""
-    return dt.astimezone(timezone.utc).replace(tzinfo=None) if dt.tzinfo else dt
+    """Bind times as naive UTC, so comparisons and results stay naive UTC. Older DuckDB
+    (1.1.3) needs pytz to return tz-aware values, on any Python. DuckDB 2.0.1 does not."""
+    return dt.astimezone(UTC).replace(tzinfo=None) if dt.tzinfo else dt
 
 
 class TelemetryStore:
@@ -219,7 +220,7 @@ class TelemetryStore:
             if c.type == "map" and v is not None:
                 out[c.name] = dict(sorted(v.items()))
             elif c.type == "timestamp" and v is not None:
-                out[c.name] = v.replace(tzinfo=timezone.utc)
+                out[c.name] = v.replace(tzinfo=UTC)
         return out
 
     # -- public reads -----------------------------------------------------------------

@@ -94,5 +94,9 @@ Everything so far; the first tagged release will be `v0.1.0-rc1`.
 
 ### Project
 
+- The oldest supported Python is now 3.11, up from 3.10. Python 3.10 can no longer install
+  from `main`. The local CI runs on 3.11, 3.12, 3.13, 3.14 and 3.15. Code that existed only
+  for 3.10 is gone: the `Z` rewrite before `datetime.fromisoformat`, the
+  `asyncio.TimeoutError` alias and the fraction padding in the ITBench importer (IRB-610).
 - Apache 2.0 license, NOTICE, CONTRIBUTING, SECURITY, CODE_OF_CONDUCT, decision records,
   and an irb logo set in `docs/brand/`.

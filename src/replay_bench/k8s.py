@@ -23,7 +23,7 @@ import re
 from bisect import bisect_right
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -99,7 +99,7 @@ class K8sObject:
 def iso(dt: datetime) -> str:
     """UTC ISO 8601 with ``Z``, exact: seconds, milliseconds or microseconds as needed. Never
     rounds, so a file written in sort order still reads back in sort order."""
-    dt = dt.astimezone(timezone.utc)
+    dt = dt.astimezone(UTC)
     spec = "seconds" if not dt.microsecond else "milliseconds"
     if dt.microsecond % 1000:
         spec = "microseconds"
@@ -110,7 +110,7 @@ def iso(dt: datetime) -> str:
 def _parse_aware(value: Any) -> datetime:
     if not isinstance(value, str):
         raise TypeError("not a string")
-    dt = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    dt = datetime.fromisoformat(value)
     if dt.tzinfo is None:
         raise ValueError("no timezone")
     return dt

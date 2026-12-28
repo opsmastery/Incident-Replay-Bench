@@ -183,11 +183,11 @@ def test_events_file_that_is_not_json_is_reported(pack):
 
 def test_repeated_metric_samples_counts_repeats(tmp_path):
     pytest.importorskip("duckdb")
-    from datetime import datetime, timezone
+    from datetime import UTC, datetime
 
     from replay_bench.telemetry_layout import repeated_metric_samples, write_table
 
-    t = datetime(2025, 1, 1, tzinfo=timezone.utc)
+    t = datetime(2025, 1, 1, tzinfo=UTC)
     row = {
         "timestamp": t,
         "metric": "m",
