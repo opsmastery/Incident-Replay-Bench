@@ -12,6 +12,12 @@ Left / follow-ups: ...
 PR: <link>
 ```
 
+## 2026-12-28 · IRB-611 · Only a separate run may merge a PR
+Plan: `CLAUDE.md` let the session that wrote a PR merge it after a self-review. Change "How to work a task" so the writing session stops after opening the PR (step 7) and only a separate verifying run merges (step 8); add self-merge to "Out of scope for autonomous sessions". Files: `CLAUDE.md`, `docs/SPRINTS.md`, this log. No code or tests change. Acceptance: no wording in the repo lets a session merge its own PR, and `scripts/ci.sh` passes.
+Result: as planned. The verifying run is a new session or agent given only the PR number. It checks out the PR head merged with current `main`, runs `scripts/ci.sh` itself, reads the whole diff, posts the real output and its findings as a PR comment, and merges only on exit 0 with no correctness, security or data-leak problem. A verifier that pushes a fix has become a writer and cannot merge that PR. Reason: a second reader catches what the writer misses.
+Left / follow-ups: none.
+PR: see the IRB-611 PR
+
 ## 2026-12-28 · IRB-610 · Python floor 3.11, CI on 3.14 and 3.15
 Plan: `requires-python >=3.11`; `scripts/ci.sh` loops 3.11 to 3.15; `ruff check . --fix` for the rules the new floor turns on; remove 3.10-only code; update `tests/test_ci.py` and the docs. Acceptance: `scripts/ci.sh` passes on all five versions with no skipped version and no new `noqa`.
 Result: 56 `timezone.utc` uses became `datetime.UTC`. `except TimeoutError` replaces the `asyncio.TimeoutError` pairs in `adapters/runner.py`, `command.py` and `k8sgpt.py`. `fromisoformat` reads `Z` itself in `history.py`, `k8s.py`, `pack.py`, `scenario.py` and `tests/test_store.py`. `mcp_server.py` takes `NotRequired` from `typing`; only `TypedDict` still comes from `typing_extensions` (pydantic needs it below 3.12). `itbench.parse_ts` drops its fraction padding: old and new agree on 200,000 random timestamps with no zone or a `Z`; a timestamp with both a fraction and an offset used to fail or lose the offset and is now read correctly. `_naive_utc` in `store.py` stays: the comment blamed Python 3.10, but the cause is older DuckDB (1.1.3 needs pytz to return tz-aware values on 3.11 too, 2.0.1 does not; checked on both). The two naive `datetime(...)` comparisons in `tests/test_example_telemetry.py` are UTC-aware on both sides (ruff DTZ001). The unused `UTC` constant in `tests/test_store.py` is gone.

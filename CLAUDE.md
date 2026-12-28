@@ -117,8 +117,22 @@ The opsmastery tools share one list of supported observability vendors. When an 
    - task checkbox ticked in `docs/SPRINTS.md`
    - DEVLOG entry finished: what changed, what's left, any follow-up tasks (add those to the backlog in SPRINTS.md)
 6. **Commit.** Conventional, imperative messages that reference the task: `feat(clock): gate trace queries by simulated time (IRB-106)`. No AI attribution anywhere: no `Co-Authored-By` trailer, no "Generated with" or "built by Claude" line in commits, PR descriptions, PR or issue comments, or code comments.
-7. **Push and open a PR** titled `IRB-XXX: <task title>`, with a body covering summary, how it was tested, invariants checked, and follow-ups.
-8. **Merge.** Once CI is green and the PR has been reviewed (a self-review against the definition of done counts), merge it with a merge commit and delete its branch (`gh pr merge --merge --delete-branch`). For stacked PRs, merge bottom-up, or top-down into each base and then the bottom one into `main`; delete each branch once no open PR targets it (deleting a base branch closes the PRs on top of it).
+7. **Push and open a PR** titled `IRB-XXX: <task title>`, with a body covering summary, how it was tested, invariants checked, and follow-ups. Then stop. The session that wrote a change never merges it, approves it or marks it verified. Check your own work against the definition of done before you open the PR, but that check is not the review: a second reader catches what the writer misses.
+8. **Merge (a separate run only).** A PR is merged by a verifying run: a new session, or a new agent, that wrote none of the change and was given only the PR number. If you wrote or pushed any commit on the PR, you are not that run. Stop at step 7. The verifying run does this, in order:
+   - Leave the PR alone if it is a draft or needs a human (see "Stop and ask"). Those wait for a human.
+   - Check out the PR head merged with current `main`, in a clean worktree:
+     ```bash
+     git fetch origin main
+     git worktree add --detach ../irb-verify-<N> origin/main && cd ../irb-verify-<N>
+     git fetch origin pull/<N>/head
+     git merge --no-ff --no-commit FETCH_HEAD
+     ```
+     A merge conflict is a finding. Comment and leave the PR open.
+   - Run `scripts/ci.sh` yourself, in full. Output pasted in the PR by the writer does not count.
+   - Read the whole diff (`gh pr diff <N>`) and check it against the task line in `docs/SPRINTS.md`, the definition of done and the invariants.
+   - Post the real `scripts/ci.sh` output and your findings as a PR comment before merging.
+   - Merge only if `scripts/ci.sh` exited 0 and you found no correctness, security or data-leak problem (a truth leak is one). Use a merge commit and delete the branch: `gh pr merge <N> --merge --delete-branch --match-head-commit <sha you verified>`. For stacked PRs, verify each one, then merge bottom-up, or top-down into each base and then the bottom one into `main`; delete each branch once no open PR targets it (deleting a base branch closes the PRs on top of it).
+   - If you find a problem, comment and leave the PR open. A writing session fixes it, and a new verifying run starts over. A verifier that pushes a fix has become a writer and cannot merge that PR.
 9. **One task per PR.** If a task turns out larger than about 2 ideal days, split it: finish a coherent slice, open the PR, and add the remainder as new task IDs in SPRINTS.md.
 
 ## Stop and ask a human, rather than guessing
@@ -134,6 +148,7 @@ Stop, leave the branch in a clean state, write what you found in DEVLOG and the 
 
 ## Out of scope for autonomous sessions
 
+- Merging, approving or marking as verified a PR that the same session wrote
 - Merging a PR whose CI is red, or one that needs a human (see "Stop and ask"); force-pushing, rewriting history, deleting branches other than your own
 - Changing CI to make failing checks pass
 - Making the repo public, tagging releases, publishing packages
