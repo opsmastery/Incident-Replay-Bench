@@ -12,7 +12,7 @@ pytest -q
 ruff check . && ruff format --check .
 ```
 
-Python 3.10 or later. CI runs the tests on 3.10 to 3.13, plus ruff and CodeQL.
+Python 3.11 or later. CI runs the tests on 3.11 to 3.15, plus ruff and CodeQL.
 
 ## The rules that matter
 

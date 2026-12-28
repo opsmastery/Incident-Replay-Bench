@@ -251,7 +251,7 @@ def _cmd_lab_undo(args: argparse.Namespace) -> int:
 
 
 def _cmd_lab_seed(args: argparse.Namespace) -> int:
-    from datetime import datetime, timezone
+    from datetime import UTC, datetime
 
     from .lab.capture import CaptureConfig, CaptureError, Capturer
     from .lab.config import LabConfig, LabConfigError
@@ -276,9 +276,7 @@ def _cmd_lab_seed(args: argparse.Namespace) -> int:
         lab = LabConfig.load(args.config)
         capturer = Capturer(CaptureConfig.load(args.capture_config))
         record = args.record or str(
-            Path("runs")
-            / "lab"
-            / f"{scenario.id}-{datetime.now(timezone.utc):%Y%m%dT%H%M%SZ}.jsonl"
+            Path("runs") / "lab" / f"{scenario.id}-{datetime.now(UTC):%Y%m%dT%H%M%SZ}.jsonl"
         )
         inj = FaultInjector(lab, record_path=record)
         seeder = Seeder(

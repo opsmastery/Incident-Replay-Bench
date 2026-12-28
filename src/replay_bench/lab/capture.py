@@ -29,7 +29,7 @@ import urllib.parse
 import urllib.request
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -213,13 +213,13 @@ def _ns(dt: datetime) -> int:
 
 def _from_ns(value: Any) -> datetime:
     ns = int(value)
-    return datetime.fromtimestamp(ns // 1_000_000_000, tz=timezone.utc) + timedelta(
+    return datetime.fromtimestamp(ns // 1_000_000_000, tz=UTC) + timedelta(
         microseconds=(ns % 1_000_000_000) // 1000
     )
 
 
 def _iso(dt: datetime) -> str:
-    return dt.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
+    return dt.astimezone(UTC).isoformat().replace("+00:00", "Z")
 
 
 def _service(labels: dict[str, str], keys: tuple[str, ...]) -> str | None:
@@ -355,7 +355,7 @@ class Capturer:
                     )
                     service = _service(labels, self.config.service_labels)
                     for ts, value in series.get("values", []):
-                        when = datetime.fromtimestamp(float(ts), tz=timezone.utc)
+                        when = datetime.fromtimestamp(float(ts), tz=UTC)
                         key = (name, tuple(sorted(labels.items())), when)
                         rows[key] = {
                             "timestamp": when, "metric": name, "type": mtype,
@@ -465,7 +465,7 @@ class Capturer:
             if ANNOTATION_TAG not in tags:
                 continue
             tagmap = dict(t.split(":", 1) for t in tags if ":" in t)
-            when = datetime.fromtimestamp(int(a["time"]) / 1000, tz=timezone.utc)
+            when = datetime.fromtimestamp(int(a["time"]) / 1000, tz=UTC)
             if not start <= when <= end:
                 continue
             entry = {"timestamp": _iso(when), "type": tagmap.get("type", "infra")}

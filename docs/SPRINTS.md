@@ -36,6 +36,7 @@ Goal: a clean, tested repo that anyone can clone and validate a pack with.
 - [x] IRB-012 Pick the first 10 public postmortems for packs; list them with links and licenses in `docs/PACK-CANDIDATES.md` (1d)
 - [x] IRB-013 Pack format additions (fold into IRB-009/010): `truth.yaml` gets `human_timeline` (detected_at, cause_identified_at, mitigated_at), `timeline` (ground-truth events), `owner_team` and `action_policy` (max blast radius, reversible actions, actions needing approval); `manifest.yaml` gets `novelty` (seen-before / variant / novel) (0.5d)
 - [x] IRB-014 Diagnosis schema: a confidence (0–1) per named root cause; every proposed action declares target scope, reversible yes/no and needs-approval yes/no (0.5d)
+- [x] IRB-610 Raise the Python floor to 3.11 and run the local CI on 3.11 to 3.15 (0.25d)
 
 ## S1: Telemetry store and query layer (Dec 7 – Dec 18)
 

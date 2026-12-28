@@ -29,7 +29,7 @@ import json
 import re
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -170,7 +170,7 @@ def _slug(text: str) -> str:
 
 
 def batch_folder(out: Path, pack: Pack, agent: str, now: datetime | None = None) -> Path:
-    stamp = (now or datetime.now(timezone.utc)).strftime("%Y%m%dT%H%M%SZ")
+    stamp = (now or datetime.now(UTC)).strftime("%Y%m%dT%H%M%SZ")
     base = out / f"{_slug(pack.id)}__{_slug(agent)}__{stamp}"
     folder, n = base, 1
     while folder.exists():

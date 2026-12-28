@@ -5,7 +5,7 @@ No network: a fake GET serves canned API responses keyed by path.
 
 import base64
 import json
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from itertools import pairwise
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -34,8 +34,8 @@ from replay_bench.scenario import load_scenario, render, write_rendered
 
 ROOT = Path(__file__).parent.parent
 SCENARIO = ROOT / "lab" / "scenarios" / "example-payment-flag.yaml"
-FAULT_AT = datetime(2026, 1, 10, 14, 0, tzinfo=timezone.utc)
-ALERT_AT = datetime(2026, 1, 10, 14, 4, 30, tzinfo=timezone.utc)
+FAULT_AT = datetime(2026, 1, 10, 14, 0, tzinfo=UTC)
+ALERT_AT = datetime(2026, 1, 10, 14, 4, 30, tzinfo=UTC)
 START = ALERT_AT - timedelta(minutes=35)  # rendered window: 35 min before t0
 END = ALERT_AT + timedelta(minutes=45)
 TRACE_A = "0af7651916cd43dd8448eb211c80319c"
@@ -577,7 +577,7 @@ def test_manifestation_check_sends_the_extra_headers():
         {"prometheus_url": "http://prom.test", "headers": {"prometheus": {"X-Query-Tags": "a=b"}}}
     )
     query = prometheus_query(Capturer(config, get=get, env={}))
-    assert query("up", datetime(2026, 1, 1, tzinfo=timezone.utc)) == 5.0
+    assert query("up", datetime(2026, 1, 1, tzinfo=UTC)) == 5.0
     assert calls == [{"X-Query-Tags": "a=b"}]
 
 

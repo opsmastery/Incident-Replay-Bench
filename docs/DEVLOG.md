@@ -12,6 +12,12 @@ Left / follow-ups: ...
 PR: <link>
 ```
 
+## 2026-12-28 · IRB-610 · Python floor 3.11, CI on 3.14 and 3.15
+Plan: `requires-python >=3.11`; `scripts/ci.sh` loops 3.11 to 3.15; `ruff check . --fix` for the rules the new floor turns on; remove 3.10-only code; update `tests/test_ci.py` and the docs. Acceptance: `scripts/ci.sh` passes on all five versions with no skipped version and no new `noqa`.
+Result: 56 `timezone.utc` uses became `datetime.UTC`. `except TimeoutError` replaces the `asyncio.TimeoutError` pairs in `adapters/runner.py`, `command.py` and `k8sgpt.py`. `fromisoformat` reads `Z` itself in `history.py`, `k8s.py`, `pack.py`, `scenario.py` and `tests/test_store.py`. `mcp_server.py` takes `NotRequired` from `typing`; only `TypedDict` still comes from `typing_extensions` (pydantic needs it below 3.12). `itbench.parse_ts` drops its fraction padding: old and new agree on 200,000 random timestamps with no zone or a `Z`; a timestamp with both a fraction and an offset used to fail or lose the offset and is now read correctly. `_naive_utc` in `store.py` stays: the comment blamed Python 3.10, but the cause is older DuckDB (1.1.3 needs pytz to return tz-aware values on 3.11 too, 2.0.1 does not; checked on both). The two naive `datetime(...)` comparisons in `tests/test_example_telemetry.py` are UTC-aware on both sides (ruff DTZ001). The unused `UTC` constant in `tests/test_store.py` is gone.
+Left / follow-ups: the docs still say CI runs on Linux; it runs locally (`scripts/ci.sh`). The `duckdb>=1.1` floor in the `telemetry` extra is why `_naive_utc` has to stay.
+PR: see the IRB-610 PR
+
 ## 2026-12-12 · IRB-525 · ConfigMap data changes in changes.json
 Plan: pack 7 (ITBench scenario 7) separated no agent: the fault is a flagd ConfigMap edit, visible only in `k8s/objects.jsonl`, and no agent looked there. A real change feed lists config edits, so the importer should too. List ConfigMaps in the application namespaces whose `data` or `binaryData` changed inside the window as `config` changes, naming the changed keys but not the values. Created (by `creationTimestamp` in the window) and deleted ConfigMaps count; label and annotation edits do not. Files: `itbench.py`, `test_itbench.py`, PACK-SPEC, ITBENCH-IMPORTER-GUIDE.
 Result: as planned. Jason chose this over leaving the change in the object snapshot only, knowing it makes pack 7 easier.

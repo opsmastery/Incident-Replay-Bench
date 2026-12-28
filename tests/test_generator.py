@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import shutil
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -30,11 +30,11 @@ from replay_bench.store import TelemetryStore
 ROOT = Path(__file__).resolve().parents[1]
 EXAMPLE_SCENARIO = ROOT / "examples" / "scenarios" / "checkout-pool-exhaustion.yaml"
 EXAMPLE_PACK = ROOT / "packs" / "example-checkout-latency"
-T0 = datetime(2025, 7, 14, 15, 42, tzinfo=timezone.utc)
+T0 = datetime(2025, 7, 14, 15, 42, tzinfo=UTC)
 
 
 def at(hh: int, mm: int) -> datetime:
-    return datetime(2025, 7, 14, hh, mm, tzinfo=timezone.utc)
+    return datetime(2025, 7, 14, hh, mm, tzinfo=UTC)
 
 
 def small() -> dict:

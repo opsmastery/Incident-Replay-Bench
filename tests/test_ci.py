@@ -21,7 +21,7 @@ def test_ci_script_is_executable() -> None:
 def test_matrix_covers_supported_pythons() -> None:
     match = re.search(r"^for py in (.+); do$", _script(), re.MULTILINE)
     assert match, "scripts/ci.sh no longer loops over Python versions"
-    assert match.group(1).split() == ["3.10", "3.11", "3.12", "3.13"]
+    assert match.group(1).split() == ["3.11", "3.12", "3.13", "3.14", "3.15"]
 
 
 def test_required_checks_run() -> None:

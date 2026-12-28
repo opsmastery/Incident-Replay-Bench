@@ -132,7 +132,7 @@ async def run_adapter(
             budget.task = asyncio.ensure_future(adapter.investigate(task, endpoint))
             remaining = task.limits.wall_seconds - (time.perf_counter() - wall_start)
             result = await asyncio.wait_for(budget.task, timeout=max(remaining, 0.001))
-        except (TimeoutError, asyncio.TimeoutError):  # distinct types on 3.10
+        except TimeoutError:
             reason, detail = "timeout", f"no answer within {task.limits.wall_seconds:g}s"
         except asyncio.CancelledError:
             if not budget.stopped:

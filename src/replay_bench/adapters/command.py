@@ -260,7 +260,7 @@ class CommandAdapter(AgentAdapter):
         self._signal(proc, signal.SIGTERM)
         try:
             await asyncio.wait_for(proc.wait(), timeout=self.config.stop_grace_seconds)
-        except (TimeoutError, asyncio.TimeoutError):
+        except TimeoutError:
             self._signal(proc, getattr(signal, "SIGKILL", signal.SIGTERM))
             with contextlib.suppress(Exception):
                 await asyncio.wait_for(proc.wait(), timeout=5)

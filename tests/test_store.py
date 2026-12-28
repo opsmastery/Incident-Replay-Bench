@@ -1,6 +1,6 @@
 """IRB-103: every read from the telemetry store is gated by the simulated clock."""
 
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -20,7 +20,6 @@ from replay_bench.store import (
 )
 
 PACK = load_pack(Path(__file__).parent.parent / "packs" / "example-checkout-latency")
-UTC = timezone.utc
 
 
 def _store(offset_minutes: float = 0) -> TelemetryStore:
@@ -37,10 +36,7 @@ def test_nothing_after_now_in_any_table():
         assert _latest(store.metrics()) <= now
         assert _latest(store.logs(limit=5000)) <= now
         assert _latest(store.spans(limit=5000), "end_time") <= now
-        assert all(
-            datetime.fromisoformat(e["timestamp"].replace("Z", "+00:00")) <= now
-            for e in store.events()
-        )
+        assert all(datetime.fromisoformat(e["timestamp"]) <= now for e in store.events())
 
 
 def test_advancing_the_clock_reveals_more():

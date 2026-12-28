@@ -4,7 +4,7 @@ import json
 import shutil
 import subprocess
 import sys
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -26,7 +26,7 @@ def _truth(*causes: RootCause) -> Truth:
 def _past(id_: str, services: list[str], failure_mode: str | None = None) -> PastIncident:
     return PastIncident(
         id=id_,
-        date=datetime(2025, 1, 1, tzinfo=timezone.utc),
+        date=datetime(2025, 1, 1, tzinfo=UTC),
         title=id_,
         body="",
         services=services,

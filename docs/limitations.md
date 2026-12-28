@@ -6,7 +6,7 @@ Read these before you rely on a score. irb is pre-alpha.
 
 - Three synthetic example packs ship in the repo. There are no public real-incident packs yet.
 - There is no PyPI package, no tagged release, and no signed archive. Install from source ([INSTALL.md](INSTALL.md)).
-- CI runs on Linux with Python 3.10 to 3.13. macOS and Windows are untested in CI. Windows is not supported.
+- CI runs on Linux with Python 3.11 to 3.15. macOS and Windows are untested in CI. Windows is not supported.
 
 ## Scoring
 

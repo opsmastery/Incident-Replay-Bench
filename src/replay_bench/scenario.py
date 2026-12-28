@@ -20,7 +20,7 @@ import json
 import math
 import re
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -166,18 +166,18 @@ def load_scenario(path: str | Path) -> Scenario:
 
 
 def _iso(dt: datetime) -> str:
-    return dt.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
+    return dt.astimezone(UTC).isoformat().replace("+00:00", "Z")
 
 
 def _utc(value: datetime | str, what: str) -> datetime:
     if isinstance(value, str):
         try:
-            value = datetime.fromisoformat(value.replace("Z", "+00:00"))
+            value = datetime.fromisoformat(value)
         except ValueError:
             raise ScenarioError(f"{what} must be an ISO 8601 timestamp") from None
     if value.tzinfo is None:
         raise ScenarioError(f"{what} needs a timezone")
-    return value.astimezone(timezone.utc)
+    return value.astimezone(UTC)
 
 
 def fault_summary(fault: dict[str, Any], with_change: bool = True) -> str:

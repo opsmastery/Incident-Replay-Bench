@@ -4,7 +4,7 @@
 
 ## Requirements
 
-- Python 3.10 or later (CI runs 3.10 to 3.13)
+- Python 3.11 or later (CI runs 3.11 to 3.15)
 - [uv](https://docs.astral.sh/uv/), or pip
 - Linux or macOS. CI runs on Linux only.
 

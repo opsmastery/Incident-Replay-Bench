@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import csv
 import json
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -428,7 +428,7 @@ def _import(scenario: Path, tmp_path: Path, name: str = "itbench-scenario-99", *
 
 def test_parse_ts_reads_nanoseconds_as_utc():
     dt = itbench.parse_ts("2025-12-15 17:29:22.148794667")
-    assert dt == datetime(2025, 12, 15, 17, 29, 22, 148794, tzinfo=timezone.utc)
+    assert dt == datetime(2025, 12, 15, 17, 29, 22, 148794, tzinfo=UTC)
     assert itbench.parse_zulu("2025-12-15T17:57:06.824140828Z").microsecond == 824140
     assert itbench.parse_ts("2025-12-15 10:00:30.1").microsecond == 100000  # any digit count
 
@@ -459,7 +459,7 @@ def test_firing_alerts_drop_always_on_and_pending(scenario):
     assert "Watchdog" not in names and "RequestErrorRate" not in names
     assert names == ["PrometheusDown", "RequestLatency"]
     latency = alerts[1]
-    assert latency["timestamp"] == datetime(2025, 12, 15, 10, 2, tzinfo=timezone.utc)
+    assert latency["timestamp"] == datetime(2025, 12, 15, 10, 2, tzinfo=UTC)
 
 
 def test_entry_alert_prefers_an_expected_symptom(scenario):
@@ -896,7 +896,7 @@ def test_alert_files_prefer_per_minute_snapshots(scenario):
 
 
 def _at(minute: int, second: int = 0) -> datetime:
-    return datetime(2025, 12, 15, 10, minute, second, tzinfo=timezone.utc)
+    return datetime(2025, 12, 15, 10, minute, second, tzinfo=UTC)
 
 
 def _span(service: str, minute: int, status: str = "error") -> dict:

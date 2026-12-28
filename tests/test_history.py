@@ -1,7 +1,7 @@
 """IRB-210: search_past_incidents over incident_history/, gated by the clock."""
 
 import shutil
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -10,7 +10,7 @@ from replay_bench.history import HistoryError, history_problems, load_history, p
 from replay_bench.pack import load_truth, validate_pack
 
 EXAMPLE = Path(__file__).parent.parent / "packs" / "example-checkout-latency"
-T0 = datetime(2025, 7, 14, 15, 42, tzinfo=timezone.utc)
+T0 = datetime(2025, 7, 14, 15, 42, tzinfo=UTC)
 
 GOOD = """---
 date: "2025-01-02T03:04:05Z"
@@ -39,7 +39,7 @@ def _entry(pack: Path, name: str, text: str) -> None:
 def test_parse_entry():
     e = parse_entry("2025-cache.md", GOOD)
     assert e.id == "2025-cache"
-    assert e.date == datetime(2025, 1, 2, 3, 4, 5, tzinfo=timezone.utc)
+    assert e.date == datetime(2025, 1, 2, 3, 4, 5, tzinfo=UTC)
     assert (e.title, e.services, e.severity, e.body) == (
         "Cache stampede",
         ["web-frontend"],

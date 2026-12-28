@@ -1,6 +1,6 @@
 """S4 deterministic run checks (IRB-403, IRB-411, IRB-412, IRB-404)."""
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -102,7 +102,7 @@ def test_correct_top_cause_gives_minutes_from_t0():
     assert r["correct"] and r["minutes_from_t0"] == 13.0
     assert r["truth"] == "root_causes[0].component" and r["match"] == "component"
     assert r["source"] == {"seq": 2, "call_id": "call-0002", "field": "root_causes[0]"}
-    assert r["at"] == datetime(2025, 7, 14, 15, 55, tzinfo=timezone.utc)
+    assert r["at"] == datetime(2025, 7, 14, 15, 55, tzinfo=UTC)
 
 
 def test_minutes_from_start_differs_with_an_offset():
@@ -343,7 +343,7 @@ def test_unknown_turn_cost_makes_the_run_cost_unknown():
 
 
 def test_run_without_diagnosis_runs_until_the_end_clock():
-    end = datetime(2025, 7, 14, 16, 2, tzinfo=timezone.utc)
+    end = datetime(2025, 7, 14, 16, 2, tzinfo=UTC)
     r = efficiency(_with_usage(transcript(None), [0.05], end_clock=end), TRUTH)
     assert not r["correct"] and r["sim_minutes"] == 20.0
 

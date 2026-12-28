@@ -1,7 +1,7 @@
 """IRB-305: bench run: k runs, fresh world per run, seeds, output layout."""
 
 import json
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -195,7 +195,7 @@ def test_claude_agent_builds_from_the_agent_section():
 
 def test_batch_folder_never_reuses_a_name(tmp_path):
     pack = load_pack_for_agent(EXAMPLE)
-    now = datetime(2026, 1, 2, 3, 4, 5, tzinfo=timezone.utc)
+    now = datetime(2026, 1, 2, 3, 4, 5, tzinfo=UTC)
     first = batch_folder(tmp_path, pack, "a/b c", now)
     first.mkdir()
     second = batch_folder(tmp_path, pack, "a/b c", now)
